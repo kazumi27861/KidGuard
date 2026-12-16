@@ -16,6 +16,7 @@ import '../services/parent_role_service.dart';
 import '../services/theme_service.dart';
 import '../services/update_check_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/firebase_error_formatter.dart';
 
 /// Tab 4 — Time limit configuration, PC parent PIN update (SHA-256), and sign out.
 class SettingsScreen extends StatefulWidget {
@@ -42,6 +43,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isSavingLimits = false;
   bool _isUpdatingAntiBypass = false;
   bool _isCheckingUpdate = false;
+  bool _isResyncingFcm = false;
   bool _isSavingPin = false;
   bool _isUpdatingAppLock = false;
   bool _isBackingUpOrRestoring = false;
@@ -125,9 +127,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Lưu thất bại: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Lưu thất bại: ${FirebaseErrorFormatter.format(e)}'),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -144,6 +148,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     bool? eyeCareEnabled,
     bool? blockExtraBrowsers,
     bool? blockUntrustedDownloadsExe,
+    bool? autoUpdatePc,
   }) async {
     if (_isUpdatingAntiBypass) {
       return;
@@ -161,6 +166,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         eyeCareEnabled: eyeCareEnabled,
         blockExtraBrowsers: blockExtraBrowsers,
         blockUntrustedDownloadsExe: blockUntrustedDownloadsExe,
+        autoUpdatePc: autoUpdatePc,
       );
       if (!mounted) {
         return;
@@ -186,6 +192,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         label = blockUntrustedDownloadsExe
             ? 'Đã bật chặn file .exe/.msi lạ từ Downloads & USB trên PC.'
             : 'Đã tắt chặn file .exe/.msi lạ từ Downloads & USB.';
+      } else if (autoUpdatePc != null) {
+        label = autoUpdatePc
+            ? 'Đã bật tự động cập nhật KidGuard PC âm thầm (kiểm tra SHA256).'
+            : 'Đã tắt tự động cập nhật KidGuard PC âm thầm.';
       } else {
         label = eyeCareEnabled == true
             ? 'Đã bật nhắc nghỉ mắt 20-20-20 khi dùng máy.'
@@ -196,9 +206,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Cập nhật thất bại: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Cập nhật thất bại: ${FirebaseErrorFormatter.format(e)}',
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -235,7 +249,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final shareResult = await SharePlus.instance.share(
         ShareParams(
           files: <XFile>[XFile(tempFile.path)],
-          text: 'Sao lưu cấu hình KidGuard v2.1',
+          text: 'Sao lưu cấu hình KidGuard v2.2',
         ),
       );
 
@@ -279,7 +293,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           return;
         }
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Xuất cấu hình thất bại: $e')),
+          SnackBar(
+            content: Text(
+              'Xuất cấu hình thất bại: ${FirebaseErrorFormatter.format(e)}',
+            ),
+          ),
         );
       }
     } finally {
@@ -329,9 +347,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Khôi phục thất bại: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Khôi phục thất bại: ${FirebaseErrorFormatter.format(e)}',
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -372,9 +394,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Khôi phục thất bại: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Khôi phục thất bại: ${FirebaseErrorFormatter.format(e)}',
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -464,6 +490,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Future<void> _resyncFcmToken() async {
+    if (_isResyncingFcm) {
+      return;
+    }
+    setState(() {
+      _isResyncingFcm = true;
+    });
+    try {
+      final ok = await FcmService.instance.syncFcmToken();
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'Đã đồng bộ thông báo đẩy thành công!'
+                : FcmService.instance.lastSyncStatus,
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isResyncingFcm = false;
+        });
+      }
+    }
+  }
+
   Future<void> _checkForUpdates() async {
     if (_isCheckingUpdate) {
       return;
@@ -482,55 +538,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (result.hasUpdate) {
         await showDialog<void>(
           context: context,
-          builder: (dialogContext) {
-            return AlertDialog(
-              icon: Icon(
-                Icons.system_update_rounded,
-                color: Theme.of(dialogContext).colorScheme.primary,
-                size: 32,
-              ),
-              title: Text('Có phiên bản mới v${result.latestVersion}'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(result.message),
-                  if (result.releaseUrl.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    SelectableText(
-                      result.releaseUrl,
-                      style: Theme.of(dialogContext).textTheme.bodySmall,
-                    ),
-                  ],
-                ],
-              ),
-              actions: [
-                if (result.releaseUrl.isNotEmpty)
-                  TextButton.icon(
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: result.releaseUrl));
-                      Navigator.of(dialogContext).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Đã sao chép đường dẫn tải bản cập nhật.'),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.copy_rounded, size: 18),
-                    label: const Text('Sao chép link'),
-                  ),
-                FilledButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: const Text('Đóng'),
-                ),
-              ],
-            );
-          },
+          barrierDismissible: false,
+          builder: (_) => _UpdateAvailableDialog(result: result),
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result.message)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(result.message)));
       }
     } finally {
       if (mounted) {
@@ -568,9 +582,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Đổi mã PIN thất bại: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Đổi mã PIN thất bại: ${FirebaseErrorFormatter.format(e)}',
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -1249,6 +1267,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             );
                           },
                   ),
+                  const Divider(height: 16),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: Icon(
+                      Icons.system_update_alt_rounded,
+                      color: colorScheme.primary,
+                    ),
+                    title: const Text(
+                      'Tự động cập nhật PC âm thầm (kiểm tra SHA256)',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Máy tính tự kiểm tra GitHub Releases, xác thực chữ ký SHA256 và cập nhật nền an toàn.',
+                    ),
+                    value: activeConfig.autoUpdatePc,
+                    onChanged: _isUpdatingAntiBypass
+                        ? null
+                        : (val) {
+                            HapticFeedback.lightImpact();
+                            _toggleProtectionSetting(autoUpdatePc: val);
+                          },
+                  ),
                 ],
               ),
             ),
@@ -1497,7 +1537,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 14),
 
-            // Khối 6: Phiên bản v2.1.0 & Dự án Firebase & Kiểm tra cập nhật
+            // Khối 6: Phiên bản v2.2.0 & Dự án Firebase & Thông báo đẩy & Kiểm tra cập nhật
             Container(
               decoration: appColors.cardDecoration(),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -1523,7 +1563,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     subtitle: Text(
-                      'Chạm để đổi dự án hoặc nạp lại tệp google-services.json',
+                      'Chế độ: ${FirebaseConfigService.instance.connectionModeLabel}\n'
+                      'Chạm để đổi dự án, quét lại mã QR hoặc nạp google-services.json',
                       style: textTheme.bodySmall?.copyWith(
                         color: appColors.secondaryText,
                       ),
@@ -1538,6 +1579,66 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             HapticFeedback.lightImpact();
                             _switchFirebaseProject();
                           },
+                  ),
+                  const Divider(height: 8),
+                  ValueListenableBuilder<String>(
+                    valueListenable: FcmService.instance.syncStatusNotifier,
+                    builder: (context, syncStatus, _) {
+                      final isSynced = FcmService.instance.isSynced;
+                      final badgeColor = isSynced
+                          ? AppColors.emerald
+                          : AppColors.amber;
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: badgeColor.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            isSynced
+                                ? Icons.notifications_active_rounded
+                                : Icons.notifications_off_rounded,
+                            color: badgeColor,
+                            size: 22,
+                          ),
+                        ),
+                        title: const Text(
+                          'Trạng thái thông báo đẩy (FCM)',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          _isResyncingFcm
+                              ? 'Đang đồng bộ lại mã thông báo đẩy...'
+                              : '$syncStatus\nChạm để đồng bộ lại nếu chưa nhận được cảnh báo',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: isSynced
+                                ? appColors.secondaryText
+                                : AppColors.amber,
+                          ),
+                        ),
+                        trailing: _isResyncingFcm
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                ),
+                              )
+                            : Icon(
+                                Icons.sync_rounded,
+                                color: appColors.secondaryText,
+                              ),
+                        onTap: _isResyncingFcm
+                            ? null
+                            : () {
+                                HapticFeedback.lightImpact();
+                                _resyncFcmToken();
+                              },
+                      );
+                    },
                   ),
                   const Divider(height: 8),
                   ListTile(
@@ -1599,6 +1700,216 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         );
       },
+    );
+  }
+}
+
+class _UpdateAvailableDialog extends StatefulWidget {
+  const _UpdateAvailableDialog({required this.result});
+
+  final UpdateCheckResult result;
+
+  @override
+  State<_UpdateAvailableDialog> createState() => _UpdateAvailableDialogState();
+}
+
+class _UpdateAvailableDialogState extends State<_UpdateAvailableDialog> {
+  bool _isDownloading = false;
+  double _progress = 0.0;
+  String _stageText = '';
+  String? _errorMessage;
+
+  Future<void> _downloadAndInstall() async {
+    if (_isDownloading) {
+      return;
+    }
+
+    setState(() {
+      _isDownloading = true;
+      _progress = 0.0;
+      _stageText = 'Đang kết nối máy chủ tải xuống...';
+      _errorMessage = null;
+    });
+
+    try {
+      await UpdateCheckService.downloadAndVerifyApk(
+        widget.result,
+        onProgress: (value) {
+          if (!mounted) {
+            return;
+          }
+          setState(() {
+            _progress = value.clamp(0.0, 1.0);
+          });
+        },
+        onStageChanged: (stage) {
+          if (!mounted) {
+            return;
+          }
+          setState(() {
+            _stageText = stage;
+          });
+        },
+      );
+      if (!mounted) {
+        return;
+      }
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isDownloading = false;
+        _errorMessage = FirebaseErrorFormatter.format(
+          e,
+          fallback: 'Không thể tải hoặc cài đặt bản cập nhật.',
+        );
+      });
+    }
+  }
+
+  Future<void> _openInBrowser() async {
+    final url = widget.result.releaseUrl.trim();
+    if (url.isEmpty) {
+      return;
+    }
+    final opened = await UpdateCheckService.openUrlInBrowser(url);
+    if (!mounted) {
+      return;
+    }
+    if (!opened) {
+      await Clipboard.setData(ClipboardData(text: url));
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Không mở được trình duyệt; đã sao chép đường dẫn bản cập nhật.',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final result = widget.result;
+    final percentLabel = '${(_progress * 100).round()}%';
+
+    return AlertDialog(
+      icon: Icon(
+        Icons.system_update_rounded,
+        color: colorScheme.primary,
+        size: 32,
+      ),
+      title: Text('Có phiên bản mới v${result.latestVersion}'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(result.message),
+          if (result.apkAssetName != null &&
+              result.apkAssetName!.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Gói cài đặt: ${result.apkAssetName}'
+              '${result.expectedSha256 != null ? ' • Có xác thực SHA-256' : ''}',
+              style: textTheme.bodySmall?.copyWith(
+                color: AppColors.of(context).secondaryText,
+              ),
+            ),
+          ],
+          if (_isDownloading) ...[
+            const SizedBox(height: 16),
+            LinearProgressIndicator(
+              value: _progress > 0 ? _progress : null,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    _stageText,
+                    style: textTheme.bodySmall,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  percentLabel,
+                  style: AppTheme.tabular(
+                    textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (_errorMessage != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: colorScheme.errorContainer,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                _errorMessage!,
+                style: textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onErrorContainer,
+                ),
+              ),
+            ),
+          ],
+          if (result.releaseUrl.isNotEmpty && !_isDownloading) ...[
+            const SizedBox(height: 10),
+            SelectableText(
+              result.releaseUrl,
+              style: textTheme.bodySmall?.copyWith(
+                color: AppColors.of(context).secondaryText,
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        if (!_isDownloading)
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Để sau'),
+          ),
+        if (result.releaseUrl.isNotEmpty && !_isDownloading)
+          OutlinedButton.icon(
+            onPressed: _openInBrowser,
+            icon: const Icon(Icons.open_in_browser_rounded, size: 18),
+            label: const Text('Mở trên trình duyệt'),
+          ),
+        if (result.canDirectInstall)
+          FilledButton.icon(
+            onPressed: _isDownloading ? null : _downloadAndInstall,
+            icon: _isDownloading
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.download_rounded, size: 18),
+            label: Text(
+              _isDownloading ? 'Đang tải ($percentLabel)' : 'Tải & Cài đặt ngay',
+            ),
+          ),
+      ],
     );
   }
 }

@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../services/firebase_config_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/firebase_error_formatter.dart';
 
 /// First-launch setup screen allowing parents to connect any Firebase Spark project
-/// by picking or pasting their own `google-services.json` file.
+/// via PC QR code pairing, picking `google-services.json`, or pasting JSON.
 class FirebaseSetupScreen extends StatefulWidget {
   const FirebaseSetupScreen({super.key, this.allowBack = false});
 
@@ -33,6 +35,57 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
     super.dispose();
   }
 
+  Future<void> _scanQrFromPc() async {
+    if (_isProcessing) {
+      return;
+    }
+
+    final scannedRaw = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        fullscreenDialog: true,
+        builder: (_) => const _QrPairingScannerScreen(),
+      ),
+    );
+
+    if (!mounted || scannedRaw == null || scannedRaw.trim().isEmpty) {
+      return;
+    }
+
+    setState(() {
+      _isProcessing = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await _validateAndConnect(scannedRaw);
+    } on FormatException catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _errorMessage = e.message;
+        _previewConfig = null;
+      });
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _errorMessage = FirebaseErrorFormatter.format(
+          e,
+          fallback: 'Không thể ghép nối từ mã QR. Vui lòng thử lại.',
+        );
+        _previewConfig = null;
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isProcessing = false;
+        });
+      }
+    }
+  }
+
   Future<void> _pickGoogleServicesFile() async {
     if (_isProcessing) {
       return;
@@ -53,7 +106,7 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
       final bytes = await file.readAsBytes();
       if (bytes.isEmpty) {
         throw const FormatException(
-          'Tệp đã chọn trống hoặc không thể đọc nội dung. Hãy thử dán nội dung JSON bên dưới.',
+          'Tệp đã chọn trống hoặc không thể đọc nội dung. Hãy thử quét mã QR từ PC hoặc dán nội dung JSON bên dưới.',
         );
       }
 
@@ -73,7 +126,10 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
         return;
       }
       setState(() {
-        _errorMessage = 'Không thể đọc tệp google-services.json: $e';
+        _errorMessage = FirebaseErrorFormatter.format(
+          e,
+          fallback: 'Không thể đọc tệp google-services.json.',
+        );
         _previewConfig = null;
       });
     } finally {
@@ -128,7 +184,10 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
         return;
       }
       setState(() {
-        _errorMessage = 'Không thể khởi tạo kết nối Firebase: $e';
+        _errorMessage = FirebaseErrorFormatter.format(
+          e,
+          fallback: 'Không thể khởi tạo kết nối Firebase.',
+        );
         _previewConfig = null;
       });
     } finally {
@@ -141,7 +200,7 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
   }
 
   Future<void> _validateAndConnect(String rawContent) async {
-    final parsed = FirebaseConfigService.parseGoogleServicesJson(rawContent);
+    final parsed = FirebaseConfigService.parseJsonConfig(rawContent);
     if (mounted) {
       setState(() {
         _previewConfig = parsed;
@@ -243,7 +302,7 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
                             shape: BoxShape.circle,
                           ),
                           child: const Icon(
-                            Icons.cloud_done_rounded,
+                            Icons.qr_code_scanner_rounded,
                             size: 34,
                             color: Colors.white,
                           ),
@@ -260,12 +319,60 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Chỉ cần nạp tệp google-services.json 1 lần duy nhất. '
-                          'Ứng dụng tự trích xuất khóa kết nối và lưu vĩnh viễn trên điện thoại của bạn.',
+                          'Quét mã QR hiển thị trên KidGuard PC hoặc nạp tệp google-services.json 1 lần duy nhất. '
+                          'Ứng dụng tự lưu cấu hình an toàn trên điện thoại của bạn.',
                           textAlign: TextAlign.center,
                           style: textTheme.bodyMedium?.copyWith(
                             color: Colors.white.withValues(alpha: 0.92),
                           ),
+                        ),
+                        const SizedBox(height: 12),
+                        ValueListenableBuilder<String>(
+                          valueListenable: FirebaseConfigService
+                              .instance
+                              .connectionModeNotifier,
+                          builder: (context, mode, _) {
+                            final isCloud =
+                                mode == FirebaseConfigService.modeCloudShared;
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.28),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    isCloud
+                                        ? Icons.cloud_queue_rounded
+                                        : Icons.verified_user_rounded,
+                                    size: 15,
+                                    color: Colors.white,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      isCloud
+                                          ? 'Chế độ: Cloud dùng chung'
+                                          : 'Chế độ: Tự chủ miễn phí (Self-hosted)',
+                                      style: textTheme.labelSmall?.copyWith(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
                       ],
                     ),
@@ -279,12 +386,13 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        // Primary: QR Code pairing from PC
                         FilledButton.icon(
                           onPressed: _isProcessing
                               ? null
                               : () {
                                   HapticFeedback.lightImpact();
-                                  _pickGoogleServicesFile();
+                                  _scanQrFromPc();
                                 },
                           style: FilledButton.styleFrom(
                             minimumSize: const Size.fromHeight(54),
@@ -298,11 +406,11 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
                                     color: Colors.white,
                                   ),
                                 )
-                              : const Icon(Icons.upload_file_rounded),
+                              : const Icon(Icons.qr_code_scanner_rounded),
                           label: Text(
                             _isProcessing
-                                ? 'Đang kiểm tra tệp...'
-                                : 'Chọn tệp google-services.json',
+                                ? 'Đang kiểm tra cấu hình...'
+                                : 'Quét mã QR từ máy tính',
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
@@ -310,6 +418,30 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
                           ),
                         ),
                         const SizedBox(height: 10),
+
+                        // Secondary: Pick google-services.json file
+                        FilledButton.tonalIcon(
+                          onPressed: _isProcessing
+                              ? null
+                              : () {
+                                  HapticFeedback.lightImpact();
+                                  _pickGoogleServicesFile();
+                                },
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                          ),
+                          icon: const Icon(Icons.upload_file_rounded),
+                          label: const Text(
+                            'Chọn tệp google-services.json',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        // Tertiary: Paste JSON
                         OutlinedButton.icon(
                           onPressed: _isProcessing
                               ? null
@@ -330,7 +462,7 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
                           label: Text(
                             _showPasteSection
                                 ? 'Ẩn ô dán JSON'
-                                : 'Hoặc dán nội dung JSON',
+                                : 'Dán nội dung JSON',
                           ),
                         ),
                         if (_showPasteSection) ...[
@@ -343,8 +475,10 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
                               fontFamily: 'monospace',
                             ),
                             decoration: const InputDecoration(
-                              labelText: 'Nội dung tệp google-services.json',
-                              hintText: '{\n  "project_info": { ... },\n  "client": [ ... ]\n}',
+                              labelText:
+                                  'Nội dung google-services.json hoặc mã QR JSON',
+                              hintText:
+                                  '{\n  "project_info": { ... },\n  "client": [ ... ]\n}',
                               alignLabelWithHint: true,
                             ),
                           ),
@@ -415,7 +549,8 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
                                   '• Project ID: ${_previewConfig!.projectId}\n'
                                   '• Sender ID: ${_previewConfig!.messagingSenderId}\n'
                                   '• App ID: ${_previewConfig!.appId}\n'
-                                  '• API Key: ${_previewConfig!.maskedApiKey}',
+                                  '• API Key: ${_previewConfig!.maskedApiKey}\n'
+                                  '• Chế độ: ${_previewConfig!.connectionMode == FirebaseConfigService.modeCloudShared ? 'Cloud dùng chung' : 'Tự chủ miễn phí (Self-hosted)'}',
                                   style: AppTheme.tabular(
                                     textTheme.bodySmall?.copyWith(
                                       color: appColors.primaryText,
@@ -474,7 +609,7 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
                           color: appColors.accent,
                         ),
                         title: const Text(
-                          'Hướng dẫn lấy google-services.json (20 giây)',
+                          'Hướng dẫn ghép nối QR & lấy google-services.json',
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 14,
@@ -490,31 +625,19 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
                           _buildStepRow(
                             context,
                             '1',
-                            'Mở Firebase Console trên cùng tài khoản Google đã dùng tạo firebase-admin.json.',
+                            'Cách nhanh nhất (5 giây): Trên máy tính PC cài KidGuard, mở mục "Ghép nối điện thoại (QR)" rồi bấm nút "Quét mã QR từ máy tính" ở trên.',
                           ),
                           const SizedBox(height: 8),
                           _buildStepRow(
                             context,
                             '2',
-                            'Bấm biểu tượng bánh răng (⚙️) cạnh Project Overview → chọn Project settings.',
+                            'Hoặc nạp thủ công: Mở Firebase Console → Project settings (⚙️) → mục Your apps → chọn/thêm ứng dụng Android với package name: com.kidguard.parent.',
                           ),
                           const SizedBox(height: 8),
                           _buildStepRow(
                             context,
                             '3',
-                            'Ở tab General, cuộn xuống mục Your apps → bấm biểu tượng Android (Add app).',
-                          ),
-                          const SizedBox(height: 8),
-                          _buildStepRow(
-                            context,
-                            '4',
-                            'Nhập chính xác Android package name là: com.kidguard.parent → bấm Register app.',
-                          ),
-                          const SizedBox(height: 8),
-                          _buildStepRow(
-                            context,
-                            '5',
-                            'Bấm Download google-services.json, lưu vào máy rồi bấm nút xanh ở trên để chọn.',
+                            'Tải tệp google-services.json về điện thoại rồi bấm "Chọn tệp google-services.json". (Lưu ý: KHÔNG nạp tệp firebase-admin.json lên điện thoại).',
                           ),
                         ],
                       ),
@@ -561,6 +684,195 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Full-screen QR scanner modal for scanning the KidGuard PC pairing QR code.
+class _QrPairingScannerScreen extends StatefulWidget {
+  const _QrPairingScannerScreen();
+
+  @override
+  State<_QrPairingScannerScreen> createState() =>
+      _QrPairingScannerScreenState();
+}
+
+class _QrPairingScannerScreenState extends State<_QrPairingScannerScreen> {
+  final MobileScannerController _controller = MobileScannerController(
+    formats: const <BarcodeFormat>[BarcodeFormat.qrCode],
+    detectionSpeed: DetectionSpeed.noDuplicates,
+  );
+
+  bool _hasPopped = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _handleDetect(BarcodeCapture capture) {
+    if (_hasPopped) {
+      return;
+    }
+    for (final barcode in capture.barcodes) {
+      final raw = barcode.rawValue?.trim();
+      if (raw != null && raw.isNotEmpty) {
+        _hasPopped = true;
+        HapticFeedback.mediumImpact();
+        Navigator.of(context).pop(raw);
+        return;
+      }
+    }
+  }
+
+  String _errorMessageFor(MobileScannerException error) {
+    switch (error.errorCode) {
+      case MobileScannerErrorCode.permissionDenied:
+        return 'Ứng dụng chưa được cấp quyền Camera. Vui lòng cấp quyền Camera trong Cài đặt Android rồi bấm "Thử lại".';
+      case MobileScannerErrorCode.unsupported:
+        return 'Thiết bị này không hỗ trợ camera quét mã QR. Bạn có thể chọn tệp google-services.json hoặc dán JSON thủ công.';
+      default:
+        return 'Không thể mở camera quét mã QR (${error.errorCode.name}). Vui lòng thử lại hoặc nạp tệp google-services.json.';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: const Text('Quét mã QR từ máy tính'),
+        actions: [
+          ValueListenableBuilder<MobileScannerState>(
+            valueListenable: _controller,
+            builder: (context, state, _) {
+              if (!state.isInitialized ||
+                  state.torchState == TorchState.unavailable) {
+                return const SizedBox.shrink();
+              }
+              final torchOn = state.torchState == TorchState.on;
+              return IconButton(
+                tooltip: torchOn ? 'Tắt đèn pin' : 'Bật đèn pin',
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  _controller.toggleTorch();
+                },
+                icon: Icon(
+                  torchOn
+                      ? Icons.flash_on_rounded
+                      : Icons.flash_off_rounded,
+                  color: torchOn ? Colors.amber : Colors.white,
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          MobileScanner(
+            controller: _controller,
+            onDetect: _handleDetect,
+            errorBuilder: (context, error) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.no_photography_rounded,
+                        size: 56,
+                        color: Colors.white70,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        _errorMessageFor(error),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: const BorderSide(color: Colors.white54),
+                            ),
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: const Text('Quay lại'),
+                          ),
+                          const SizedBox(width: 12),
+                          FilledButton.icon(
+                            onPressed: () => _controller.start(),
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: const Text('Thử lại'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+          // Clean scanner viewfinder frame
+          IgnorePointer(
+            child: Center(
+              child: Container(
+                width: 250,
+                height: 250,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: const Color(0xFF818CF8),
+                    width: 3,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // Bottom guidance pill
+          Positioned(
+            left: 20,
+            right: 20,
+            bottom: 32,
+            child: SafeArea(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.16),
+                  ),
+                ),
+                child: const Text(
+                  'Hướng camera vào mã QR trên cửa sổ cài đặt KidGuard PC để tự động điền cấu hình Firebase.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 13.5,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -9,6 +9,7 @@ import '../models/device_status.dart';
 import '../models/global_config.dart';
 import '../services/firestore_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/firebase_error_formatter.dart';
 import '../widgets/device_command_sheets.dart';
 import '../widgets/pro_ui_widgets.dart';
 import 'device_detail_screen.dart';
@@ -178,7 +179,11 @@ class DevicesScreenState extends State<DevicesScreen> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Không thể làm mới danh sách thiết bị: $e')),
+        SnackBar(
+          content: Text(
+            'Không thể làm mới danh sách thiết bị: ${FirebaseErrorFormatter.format(e)}',
+          ),
+        ),
       );
     }
   }
@@ -282,9 +287,13 @@ class DevicesScreenState extends State<DevicesScreen> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Không thể xóa thiết bị: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Không thể xóa thiết bị: ${FirebaseErrorFormatter.format(e)}',
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -380,7 +389,7 @@ class DevicesScreenState extends State<DevicesScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
-                    'Không thể tải danh sách thiết bị: ${devicesSnap.error}',
+                    'Không thể tải danh sách thiết bị: ${FirebaseErrorFormatter.format(devicesSnap.error!)}',
                     textAlign: TextAlign.center,
                   ),
                 ),

@@ -2,12 +2,13 @@ import 'dart:convert';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fcm_service.dart';
 
-/// Parsed Firebase client configuration extracted from `google-services.json`.
+/// Parsed Firebase client configuration extracted from `google-services.json`
+/// or a compact KidGuard PC pairing QR payload (`kg_qr: 1`).
 class SavedFirebaseConfig {
   const SavedFirebaseConfig({
     required this.apiKey,
@@ -16,6 +17,8 @@ class SavedFirebaseConfig {
     required this.projectId,
     this.storageBucket,
     this.packageName,
+    this.connectionMode = FirebaseConfigService.modeSelfHosted,
+    this.cloudFamilyUid,
   });
 
   final String apiKey;
@@ -24,6 +27,8 @@ class SavedFirebaseConfig {
   final String projectId;
   final String? storageBucket;
   final String? packageName;
+  final String connectionMode;
+  final String? cloudFamilyUid;
 
   FirebaseOptions toFirebaseOptions() {
     return FirebaseOptions(
@@ -47,6 +52,11 @@ class SavedFirebaseConfig {
         'storageBucket': storageBucket,
       if (packageName != null && packageName!.isNotEmpty)
         'packageName': packageName,
+      'connectionMode': FirebaseConfigService.normalizeConnectionMode(
+        connectionMode,
+      ),
+      if (cloudFamilyUid != null && cloudFamilyUid!.trim().isNotEmpty)
+        'cloudFamilyUid': cloudFamilyUid!.trim(),
     };
   }
 
@@ -58,6 +68,12 @@ class SavedFirebaseConfig {
       projectId: (json['projectId'] as String? ?? '').trim(),
       storageBucket: (json['storageBucket'] as String?)?.trim(),
       packageName: (json['packageName'] as String?)?.trim(),
+      connectionMode: FirebaseConfigService.normalizeConnectionMode(
+        (json['connectionMode'] as String?) ?? (json['mode'] as String?),
+      ),
+      cloudFamilyUid: _readNullableTrimmed(
+        json['cloudFamilyUid'] ?? json['familyUid'],
+      ),
     );
   }
 
@@ -73,22 +89,54 @@ class SavedFirebaseConfig {
     }
     return '${apiKey.substring(0, 6)}...${apiKey.substring(apiKey.length - 4)}';
   }
+
+  static String? _readNullableTrimmed(Object? raw) {
+    if (raw is String && raw.trim().isNotEmpty) {
+      return raw.trim();
+    }
+    return null;
+  }
 }
 
-/// Manages runtime Firebase initialization from user-supplied `google-services.json`.
+/// Manages runtime Firebase initialization from `google-services.json` or PC pairing QR code,
+/// plus connection mode persistence (`self_hosted` | `cloud_shared`).
 class FirebaseConfigService {
   FirebaseConfigService._();
 
   static final FirebaseConfigService instance = FirebaseConfigService._();
 
   static const String prefsKey = 'kidguard_firebase_config_v1';
+  static const String connectionModePrefsKey = 'kidguard_connection_mode_v1';
+  static const String cloudFamilyUidPrefsKey = 'kidguard_cloud_family_uid_v1';
   static const String expectedPackageName = 'com.kidguard.parent';
 
+  static const String modeSelfHosted = 'self_hosted';
+  static const String modeCloudShared = 'cloud_shared';
+
   final ValueNotifier<bool> isReadyNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<String> connectionModeNotifier = ValueNotifier<String>(
+    modeSelfHosted,
+  );
 
   SavedFirebaseConfig? currentConfig;
   bool isUsingRuntimeConfig = false;
   String? lastError;
+  String _connectionMode = modeSelfHosted;
+  String? _cloudFamilyUid;
+
+  /// Connection mode: `'self_hosted'` (default) or `'cloud_shared'`.
+  String get connectionMode => _connectionMode;
+
+  /// Optional family UID used when [connectionMode] is `'cloud_shared'`.
+  String? get cloudFamilyUid => _cloudFamilyUid;
+
+  /// Whether this app is running with a saved runtime/dynamic Firebase config (Public APK flow).
+  bool get hasSavedDynamicConfig =>
+      isUsingRuntimeConfig || currentConfig != null;
+
+  String get connectionModeLabel => _connectionMode == modeCloudShared
+      ? 'Cloud dùng chung (Cloud Shared)'
+      : 'Tự chủ miễn phí (Self-hosted)';
 
   String? get activeProjectId {
     final savedId = currentConfig?.projectId;
@@ -101,11 +149,20 @@ class FirebaseConfigService {
     return null;
   }
 
-  /// Parses raw `google-services.json` content into [SavedFirebaseConfig].
-  static SavedFirebaseConfig parseGoogleServicesJson(String rawJson) {
+  static String normalizeConnectionMode(String? raw) {
+    final normalized = raw?.trim().toLowerCase() ?? '';
+    if (normalized == modeCloudShared) {
+      return modeCloudShared;
+    }
+    return modeSelfHosted;
+  }
+
+  /// Parses EITHER full `google-services.json` OR compact PC pairing QR JSON:
+  /// `{"kg_qr":1,"projectId":"...","apiKey":"...","appId":"...","messagingSenderId":"...","mode":"self_hosted"}`.
+  static SavedFirebaseConfig parseJsonConfig(String rawJson) {
     final cleaned = rawJson.replaceFirst('\uFEFF', '').trim();
     if (cleaned.isEmpty) {
-      throw const FormatException('Nội dung tệp JSON đang trống.');
+      throw const FormatException('Nội dung cấu hình JSON đang trống.');
     }
 
     dynamic decoded;
@@ -113,26 +170,105 @@ class FirebaseConfigService {
       decoded = jsonDecode(cleaned);
     } catch (_) {
       throw const FormatException(
-        'Tệp không đúng định dạng JSON hợp lệ. Vui lòng chọn đúng tệp google-services.json.',
+        'Nội dung không đúng định dạng JSON hợp lệ. Hãy quét lại mã QR từ máy tính hoặc chọn đúng tệp google-services.json.',
       );
     }
 
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException(
-        'Cấu trúc JSON không hợp lệ (cần đối tượng JSON của google-services.json).',
+        'Cấu trúc JSON không hợp lệ (cần đối tượng JSON từ mã QR KidGuard hoặc google-services.json).',
       );
     }
 
-    // Detect common mistake: selecting PC's firebase-admin.json on Android.
+    // Security check: NEVER allow PC firebase-admin.json (service account private key) on phone.
     if (decoded['type'] == 'service_account' ||
         decoded.containsKey('private_key') ||
+        decoded.containsKey('private_key_id') ||
         decoded.containsKey('client_email')) {
       throw const FormatException(
-        'Bạn vừa chọn nhầm tệp firebase-admin.json (dùng cho máy tính PC). '
-        'Trên điện thoại Android, vui lòng chọn tệp google-services.json tải từ mục Android App trong Firebase Console.',
+        'KHÔNG nạp hoặc quét tệp firebase-admin.json (chứa private_key) lên điện thoại! '
+        'Tệp đó chỉ dành cho máy tính PC. Trên điện thoại, hãy quét mã QR từ KidGuard PC hoặc chọn tệp google-services.json.',
       );
     }
 
+    if (_isCompactQrPayload(decoded)) {
+      return _parseCompactQrPayload(decoded);
+    }
+
+    return _parseFullGoogleServicesMap(decoded);
+  }
+
+  /// Backward-compatible alias for [parseJsonConfig].
+  static SavedFirebaseConfig parseGoogleServicesJson(String rawJson) {
+    return parseJsonConfig(rawJson);
+  }
+
+  static bool _isCompactQrPayload(Map<String, dynamic> decoded) {
+    if (decoded.containsKey('kg_qr')) {
+      return true;
+    }
+    return !decoded.containsKey('project_info') &&
+        (decoded.containsKey('projectId') ||
+            decoded.containsKey('apiKey') ||
+            decoded.containsKey('appId') ||
+            decoded.containsKey('messagingSenderId'));
+  }
+
+  static SavedFirebaseConfig _parseCompactQrPayload(
+    Map<String, dynamic> decoded,
+  ) {
+    if (decoded.containsKey('kg_qr')) {
+      final rawVersion = decoded['kg_qr'];
+      final version = rawVersion is num ? rawVersion.toInt() : -1;
+      if (version != 1) {
+        throw FormatException(
+          'Phiên bản mã QR KidGuard không được hỗ trợ (kg_qr=$rawVersion). Vui lòng cập nhật KidGuard trên cả PC và điện thoại.',
+        );
+      }
+    }
+
+    final projectId = (decoded['projectId'] as String? ?? '').trim();
+    final apiKey = (decoded['apiKey'] as String? ?? '').trim();
+    final appId = (decoded['appId'] as String? ?? '').trim();
+    final messagingSenderId =
+        (decoded['messagingSenderId'] as String? ?? '').trim();
+    final storageBucket = (decoded['storageBucket'] as String?)?.trim();
+    final packageName = (decoded['packageName'] as String?)?.trim();
+    final mode = normalizeConnectionMode(
+      (decoded['mode'] as String?) ?? (decoded['connectionMode'] as String?),
+    );
+    final rawUid = decoded['cloudFamilyUid'] ?? decoded['familyUid'];
+    final cloudFamilyUid = rawUid is String && rawUid.trim().isNotEmpty
+        ? rawUid.trim()
+        : null;
+
+    final missing = <String>[];
+    if (projectId.isEmpty) missing.add('projectId');
+    if (apiKey.isEmpty) missing.add('apiKey');
+    if (appId.isEmpty) missing.add('appId');
+    if (messagingSenderId.isEmpty) missing.add('messagingSenderId');
+
+    if (missing.isNotEmpty) {
+      throw FormatException(
+        'Mã QR ghép nối thiếu thông số bắt buộc: ${missing.join(', ')}.',
+      );
+    }
+
+    return SavedFirebaseConfig(
+      apiKey: apiKey,
+      appId: appId,
+      messagingSenderId: messagingSenderId,
+      projectId: projectId,
+      storageBucket: storageBucket,
+      packageName: packageName ?? expectedPackageName,
+      connectionMode: mode,
+      cloudFamilyUid: cloudFamilyUid,
+    );
+  }
+
+  static SavedFirebaseConfig _parseFullGoogleServicesMap(
+    Map<String, dynamic> decoded,
+  ) {
     final projectInfo = decoded['project_info'];
     if (projectInfo is! Map<String, dynamic>) {
       throw const FormatException(
@@ -222,12 +358,39 @@ class FirebaseConfigService {
       projectId: projectId,
       storageBucket: storageBucket,
       packageName: packageName,
+      connectionMode: modeSelfHosted,
     );
+  }
+
+  /// Persists [connectionMode] (`'self_hosted'` | `'cloud_shared'`) and optional [cloudFamilyUid].
+  Future<void> setConnectionMode(
+    String mode, {
+    String? cloudFamilyUid,
+  }) async {
+    final normalizedMode = normalizeConnectionMode(mode);
+    final trimmedUid = cloudFamilyUid?.trim();
+    final effectiveUid = (trimmedUid != null && trimmedUid.isNotEmpty)
+        ? trimmedUid
+        : null;
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(connectionModePrefsKey, normalizedMode);
+    if (effectiveUid != null) {
+      await prefs.setString(cloudFamilyUidPrefsKey, effectiveUid);
+    } else {
+      await prefs.remove(cloudFamilyUidPrefsKey);
+    }
+
+    _connectionMode = normalizedMode;
+    _cloudFamilyUid = effectiveUid;
+    connectionModeNotifier.value = normalizedMode;
   }
 
   /// Attempts to initialize Firebase at app launch from saved config or compiled `google-services.json`.
   Future<bool> initializeOnStartup() async {
     lastError = null;
+    await _loadConnectionMode();
+
     final saved = await _loadSavedConfig();
     if (saved != null && saved.isComplete) {
       try {
@@ -260,11 +423,15 @@ class FirebaseConfigService {
     }
   }
 
-  /// Ensures Firebase is initialized inside the background FCM isolate.
+  /// Ensures the default `[DEFAULT]` FirebaseApp is initialized inside the
+  /// background FCM isolate — including on Public APK builds (`KIDGUARD_PUBLIC_BUILD=1`)
+  /// compiled without `google-services.json`.
   static Future<bool> ensureBackgroundInitialized() async {
+    WidgetsFlutterBinding.ensureInitialized();
     if (Firebase.apps.isNotEmpty) {
       return true;
     }
+
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(prefsKey);
@@ -273,31 +440,55 @@ class FirebaseConfigService {
         if (decoded is Map<String, dynamic>) {
           final saved = SavedFirebaseConfig.fromJson(decoded);
           if (saved.isComplete) {
-            await Firebase.initializeApp(options: saved.toFirebaseOptions());
-            return true;
+            try {
+              await Firebase.initializeApp(options: saved.toFirebaseOptions());
+            } on FirebaseException catch (e) {
+              if (e.code != 'duplicate-app') {
+                rethrow;
+              }
+            }
+            return Firebase.apps.isNotEmpty;
           }
         }
       }
     } catch (_) {
-      // Fallback to default Firebase options below if runtime config fails.
+      // Fall through to native default FirebaseApp initialization if runtime config failed.
     }
 
     try {
       await Firebase.initializeApp();
-      return true;
+      return Firebase.apps.isNotEmpty;
+    } on FirebaseException catch (e) {
+      return e.code == 'duplicate-app' && Firebase.apps.isNotEmpty;
     } catch (_) {
       return false;
     }
   }
 
-  /// Persists the extracted config and initializes Firebase + FCM live.
+  /// Persists the extracted config and connection mode, then initializes Firebase + FCM live.
   Future<({bool requiresRestart, String projectId})> saveAndInitialize(
     SavedFirebaseConfig config,
   ) async {
+    final normalizedMode = normalizeConnectionMode(config.connectionMode);
+    final trimmedUid = config.cloudFamilyUid?.trim();
+    final effectiveUid = (trimmedUid != null && trimmedUid.isNotEmpty)
+        ? trimmedUid
+        : null;
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(prefsKey, jsonEncode(config.toJson()));
+    await prefs.setString(connectionModePrefsKey, normalizedMode);
+    if (effectiveUid != null) {
+      await prefs.setString(cloudFamilyUidPrefsKey, effectiveUid);
+    } else {
+      await prefs.remove(cloudFamilyUidPrefsKey);
+    }
+
     currentConfig = config;
     isUsingRuntimeConfig = true;
+    _connectionMode = normalizedMode;
+    _cloudFamilyUid = effectiveUid;
+    connectionModeNotifier.value = normalizedMode;
     lastError = null;
 
     var requiresRestart = false;
@@ -338,10 +529,32 @@ class FirebaseConfigService {
   Future<void> clearRuntimeConfig() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(prefsKey);
+    await prefs.remove(connectionModePrefsKey);
+    await prefs.remove(cloudFamilyUidPrefsKey);
     currentConfig = null;
     isUsingRuntimeConfig = false;
+    _connectionMode = modeSelfHosted;
+    _cloudFamilyUid = null;
+    connectionModeNotifier.value = modeSelfHosted;
     lastError = null;
     isReadyNotifier.value = false;
+  }
+
+  Future<void> _loadConnectionMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final storedMode = prefs.getString(connectionModePrefsKey);
+      final storedUid = prefs.getString(cloudFamilyUidPrefsKey)?.trim();
+      _connectionMode = normalizeConnectionMode(storedMode);
+      _cloudFamilyUid = (storedUid != null && storedUid.isNotEmpty)
+          ? storedUid
+          : null;
+      connectionModeNotifier.value = _connectionMode;
+    } catch (_) {
+      _connectionMode = modeSelfHosted;
+      _cloudFamilyUid = null;
+      connectionModeNotifier.value = modeSelfHosted;
+    }
   }
 
   Future<SavedFirebaseConfig?> _loadSavedConfig() async {

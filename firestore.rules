@@ -40,6 +40,7 @@ rules_version = '2';
 //   - weekendDailyLimitMinutes: int (0..1440) - legacy Sat-Sun daily screen-time quota
 //   - weekdayDailyQuotaMinutes: int (0..1440) - Mon-Fri daily screen-time quota
 //   - weekendDailyQuotaMinutes: int (0..1440) - Sat-Sun daily screen-time quota
+//   - autoUpdatePc: bool - enable silent SHA256-verified PC OTA auto-update (default true)
 //
 // Collection: devices
 // Document ID: {deviceId} (created by PC Agent via Admin SDK)
@@ -334,7 +335,8 @@ service cloud.firestore {
                'weekdayDailyLimitMinutes',
                'weekendDailyLimitMinutes',
                'weekdayDailyQuotaMinutes',
-               'weekendDailyQuotaMinutes'
+               'weekendDailyQuotaMinutes',
+               'autoUpdatePc'
              ]) &&
              isValidOptionalInt(data, 'maxContinuousMinutes', 1, 1440) &&
              isValidOptionalInt(data, 'resetBreakMinutes', 1, 1440) &&
@@ -361,7 +363,8 @@ service cloud.firestore {
              isValidOptionalInt(data, 'weekdayDailyLimitMinutes', 0, 1440) &&
              isValidOptionalInt(data, 'weekendDailyLimitMinutes', 0, 1440) &&
              isValidOptionalInt(data, 'weekdayDailyQuotaMinutes', 0, 1440) &&
-             isValidOptionalInt(data, 'weekendDailyQuotaMinutes', 0, 1440);
+             isValidOptionalInt(data, 'weekendDailyQuotaMinutes', 0, 1440) &&
+             isValidOptionalBool(data, 'autoUpdatePc');
     }
 
     // Validate devices/{deviceId} document on parent update

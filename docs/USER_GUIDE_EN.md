@@ -1,8 +1,8 @@
-# 📗 KidGuard v2.1.0 Complete User Guide (English)
+# 📗 KidGuard v2.2.0 Complete User Guide (English)
 
 [🇻🇳 Hướng dẫn tiếng Việt](USER_GUIDE_VI.md) | [🏠 Home (README_EN)](../README_EN.md)
 
-> **Version:** PC Agent `v2.1.0` | Android App `v2.1.0+5`
+> **Version:** PC Agent `v2.2.0` | Android App `v2.2.0+6` | **Quality:** 71 Automated Unit Tests (52 xUnit + 19 Flutter) | **Connection Modes:** `self_hosted` / `cloud_shared`
 
 ---
 
@@ -32,7 +32,7 @@ Everyday parents only need **2 prebuilt files** from **[GitHub Releases](../../.
    - Still inside **Project settings (⚙️)**, switch to the **General** tab.
    - Scroll to **Your apps** → click the **Android** icon.
    - Enter the exact **Android package name**: **`com.kidguard.parent`** → click **Register app**.
-   - Click **Download `google-services.json`** and transfer it to the parent's Android phone.
+   - Click **Download `google-services.json`** and keep it on your PC (starting in `v2.2.0`, you no longer need to transfer the file manually — generate a pairing QR code on your PC and scan it with your phone in 2 seconds!).
 
 > ⚠️ **Security Note:** Keep `firebase-admin.json` private for your family; never upload or share it publicly.
 
@@ -43,7 +43,7 @@ Everyday parents only need **2 prebuilt files** from **[GitHub Releases](../../.
 ### PC Installation Steps
 1. Have your **`firebase-admin.json`** (or `*firebase-adminsdk*.json` from Part 0) ready.
 2. Keep it in **Downloads** or place it next to **`KidGuard_Setup_Public.exe`**.
-3. Double-click **`KidGuard_Setup_Public.exe`** and approve the Administrator UAC prompt:
+3. Double-click **`KidGuard_Setup_Public.exe`** (if **Windows SmartScreen** appears, click **More info → Run anyway** — see Part 2.5 for `SHA256SUMS.txt` verification) and approve the Administrator UAC prompt:
    - If the installer finds `firebase-admin.json` automatically, setup completes cleanly in seconds.
    - Otherwise, enter the PC display name (e.g., `Study PC - Minh`) and browse to `firebase-admin.json`.
 4. After setup finishes:
@@ -57,16 +57,36 @@ Everyday parents only need **2 prebuilt files** from **[GitHub Releases](../../.
 
 ## Part 2: Android Parent App Setup & App Lock
 
-1. Download **`KidGuard-Parent-Public.apk`** from **[GitHub Releases](../../../releases)** onto the parent's Android phone (Android 6.0+, allow installing unknown apps when prompted).
-2. Open **KidGuard Phụ Huynh** for the first time:
-   - The **"Kết nối dự án Firebase của gia đình"** (Connect Family Firebase Project) screen appears automatically.
-   - Tap **"Chọn tệp `google-services.json`"** and pick the `google-services.json` file you downloaded in Part 0 *(or tap **"Hoặc dán nội dung JSON"** to paste its contents)*.
-   - The app automatically extracts `apiKey`, `appId`, `messagingSenderId`, and `projectId`, and **persists them permanently** on your device.
+1. Download **`KidGuard-Parent-Public.apk`** from **[GitHub Releases](../../../releases)** onto the parent's Android phone (Android 6.0+; enable *Install unknown apps* when prompted; if Google Play Protect warns about an unknown publisher, tap *More details → Install anyway*).
+2. Open **KidGuard Phụ Huynh** for the first time — the **"Kết nối dự án Firebase của gia đình"** (Connect Family Firebase Project) screen appears with **3 connection methods**:
+   - **Method 1 — Scan Pairing QR from PC (New in v2.2.0, Recommended, 2 seconds):**
+     1. On your Windows PC, right-click the **KidGuard** shield in the System Tray → click **"Tạo mã QR ghép đôi"** (*Generate Pairing QR*).
+     2. Select **`google-services.json`** on the PC. The displayed QR code encodes **only 4 public client fields** (`apiKey`, `appId`, `messagingSenderId`, `projectId`) and **never** includes any `private_key` or admin credential.
+     3. On the Android phone, tap **"Quét mã QR từ máy tính"** (*Scan QR from PC*) and scan the screen — setup completes in 2 seconds!
+   - **Method 2 — Pick `google-services.json` file:** Tap **"Chọn tệp `google-services.json`"** if you transferred the file to your phone.
+   - **Method 3 — Paste JSON text:** Tap **"Hoặc dán nội dung JSON"** to paste the file content.
+   - The app automatically extracts the 4 client fields and **persists them permanently** on your device.
 3. Sign in with the **Email & Password** created in Firebase Authentication (Part 0) and grant notification permission:
-   - Enjoy **100% of features including instant FCM push notifications** (extra-time requests, blocked-site alerts, tamper alerts).
-   - Setting up both **Mom's and Dad's phones**? Install `KidGuard-Parent-Public.apk` on both, load the same `google-services.json`, and tag each phone's role (**Bố** / **Mẹ**) in Tab 4!
+   - Starting in `v2.2.0`, all Firebase setup/auth errors display clear, actionable Vietnamese guidance.
+   - Enjoy **100% of features including verified FCM push notifications on the Public APK** (extra-time requests, blocked-site alerts, tamper alerts).
+   - Setting up both **Mom's and Dad's phones**? Install `KidGuard-Parent-Public.apk` on both, scan the same QR code (or load the same `google-services.json`), and tag each phone's role (**Bố** / **Mẹ**) in Tab 4!
 4. **Switching Firebase projects later:** Tap **"Đổi dự án Firebase / Nạp lại `google-services.json`"** on the Login screen or inside **Tab 4 (Settings) → Dự án Firebase**.
 5. On subsequent launches (when App Lock is enabled in Tab 4), unlock via **Fingerprint / Biometrics** or tap **Enter Parent PIN** (the default PIN is **`1234`** — change it right away in Tab 4!).
+
+---
+
+## Part 2.5: Windows SmartScreen / Android Play Protect Warnings & `SHA256SUMS.txt` Verification
+
+Because **KidGuard** is a **free, non-commercial open-source project**, it does not buy a commercial EV Code Signing certificate (~$300–$500/year). Windows or Android may therefore show an "unrecognized publisher" prompt on first install:
+
+- **Windows 10/11 (Windows SmartScreen):** On the blue *"Windows protected your PC"* window, click **`More info`** → **`Run anyway`**.
+- **Android (Unknown Sources & Play Protect):** Enable **`Allow from this source`** (*Install unknown apps*). If **Google Play Protect** prompts, tap **`More details`** → **`Install anyway`**.
+- **Verify integrity via `SHA256SUMS.txt`:** Download `SHA256SUMS.txt` from **[GitHub Releases](../../../releases)**, open **PowerShell** in your download folder, and run:
+  ```powershell
+  Get-FileHash .\KidGuard_Setup_Public.exe -Algorithm SHA256
+  Get-FileHash .\KidGuard-Parent-Public.apk -Algorithm SHA256
+  ```
+  Compare the 64-character hex hash (case-insensitive) against `SHA256SUMS.txt`. A 100% match guarantees the installer is authentic and untampered.
 
 ---
 
@@ -87,10 +107,10 @@ Everyday parents only need **2 prebuilt files** from **[GitHub Releases](../../.
 ### 2. Device Detail Center (`DeviceDetailScreen` — tap any card)
 - **Focus Mode (`Giờ học bài`) & Recurring Weekly Schedules:**
   - Start an instant `30 / 45 / 60 / 90`-minute Focus Mode session with one tap.
-  - **Recurring Weekly Focus Schedules (New in v2.1.0):** Tap **"+ Thêm lịch"** to add automatic weekly schedules (Mon–Sun, start–end time, individual enable toggle). The PC automatically enters Focus Mode during scheduled study windows.
-- **Educational YouTube in Focus Mode (`YouTube học tập`, New in v2.1.0):**
+  - **Recurring Weekly Focus Schedules:** Tap **"+ Thêm lịch"** to add automatic weekly schedules (Mon–Sun, start–end time, individual enable toggle). The PC automatically enters Focus Mode during scheduled study windows.
+- **Educational YouTube in Focus Mode (`YouTube học tập`):**
   - When enabled, children can watch YouTube study/lecture videos matching `educationalYoutubeKeywords` (e.g., *math, english, scratch, bài giảng...*) **without deducting daily quota**, while entertainment video tabs are automatically closed after **~2 seconds**.
-- **Automatic Weekly Digest (`Weekly Digest`, New in v2.1.0):**
+- **Automatic Weekly Digest (`Weekly Digest`):**
   - Every **Sunday from 20:00**, KidGuard compiles weekly screen time, top apps, and blocked attempts into a **Bento card** in Device Details plus a **`WEEKLY_DIGEST`** push notification.
 - **Parent Mode (`Bố/mẹ dùng máy`):** Pause screen-time counting, curfews, DownloadGuard, VPN blocking, and YouTube Restricted Mode for `30 / 60 / 120` minutes while a parent uses the PC.
 - **Reward Bank (`Ngân hàng phút thưởng`):** Award `+15m Homework`, `+15m Reading`, `+10m Chores`, or custom adjustments via safe Firestore Transactions.
@@ -108,8 +128,8 @@ Everyday parents only need **2 prebuilt files** from **[GitHub Releases](../../.
   1. **Blocked Domain Keywords** (searchable + *Restore Defaults*).
   2. **Blocked Web Title Keywords** (refined **Layer-4 `Ctrl+W`** tab closing).
   3. **Whitelist Exceptions** (`whitelistDomainKeywords`).
-  4. **Title Whitelist Keywords** (`whitelistTitleKeywords` — New in v2.1.0, prevents Layer-4 false positives on educational pages).
-  5. **Educational YouTube Keywords** (`educationalYoutubeKeywords` — New in v2.1.0, identifies study videos allowed during Focus Mode).
+  4. **Title Whitelist Keywords** (`whitelistTitleKeywords` — prevents Layer-4 false positives on educational pages).
+  5. **Educational YouTube Keywords** (`educationalYoutubeKeywords` — identifies study videos allowed during Focus Mode).
   6. **Custom Blocked Domains & Monitored PC Games**.
 
 ### 5. Tab 4 — Settings (`SettingsScreen`)
@@ -117,11 +137,14 @@ Everyday parents only need **2 prebuilt files** from **[GitHub Releases](../../.
 - **Light / Dark Mode** and **Biometric / PIN App Lock**.
 - **Advanced Protection Toggles:**
   - Toggle **YouTube Restricted Mode**, **Block VPN & Proxy**, **Block VPN Browsers (Opera / Opera GX)**, **Block unknown `.exe`/`.msi` from Downloads & USB (`DownloadGuard`)**, and **20-20-20 Eye Care Reminders**.
-  - On the PC side (`v2.1.0`), `KidGuardService` locks `firebase-admin.json` strictly to `SYSTEM` & `Administrators` via an authenticated **Named Pipe Proxy**, closes DoH/Incognito/Guest bypasses across **Chrome, Edge, Firefox, Brave, and Cốc Cốc**, and fixes the 45-second mute trap.
-- **JSON Config Backup & Restore (New in v2.1.0):**
+  - On the PC side, `KidGuardService` locks `firebase-admin.json` strictly to `SYSTEM` & `Administrators` via an authenticated **Named Pipe Proxy**, closes DoH/Incognito/Guest bypasses across **Chrome, Edge, Firefox, Brave, and Cốc Cốc**, and fixes the 45-second mute trap.
+- **JSON Config Backup & Restore:**
   - Export all filters, quotas, and Focus schedules to `kidguard_backup_YYYYMMDD.json` via **Share** (with automatic **Clipboard** fallback).
   - Restore safely from a `.json` file or pasted JSON without overwriting your parent PIN or FCM tokens.
-- **Global Limits**, **Change PC Parent PIN**, and **Check for GitHub Release Updates**.
+- **SHA-256 Verified OTA Auto-Updates (New in v2.2.0):**
+  - **Windows PC (`autoUpdatePc`):** Toggle **"Tự động cập nhật PC Agent"** so `KidGuard.Service` automatically checks GitHub Releases, verifies **`SHA256`** against `SHA256SUMS.txt`, and performs a silent in-place upgrade while preserving all local settings and Firebase credentials.
+  - **Android App:** Tap **"Kiểm tra cập nhật"** → download and install the new APK directly inside the app with a live **`%` progress bar** and automatic `SHA256` verification.
+- **Global Limits**, **Change PC Parent PIN**, and **Connection Mode (`self_hosted` / `cloud_shared`)**.
 
 ---
 
@@ -129,6 +152,7 @@ Everyday parents only need **2 prebuilt files** from **[GitHub Releases](../../.
 
 Right-click the **KidGuard** shield icon in the Windows notification area:
 - **Status (`Trạng thái`):** Inspect live session usage, daily quota, Firebase sync state, and version.
+- **Generate Pairing QR (`Tạo mã QR ghép đôi`, New in v2.2.0):** Select `google-services.json` to display a pairing QR code for the Android app (contains only 4 public client fields, never `private_key`).
 - **Parent Mode (`Chế độ Bố/mẹ dùng máy`):** Unlock full unrestricted access for `30 / 60 / 120` minutes with your parent PIN.
 - **Unlock Protection for Uninstall/Maintenance (`Mở khóa bảo vệ để gỡ/bảo trì`):** Enter your parent PIN to unlock the self-defense shield for **15 minutes**, enabling Exit or safe **Uninstall KidGuard** (`unins000.exe`). While locked, *Your Uninstaller!*, *Revo*, *IObit*, and unauthorized uninstaller launches are terminated automatically and reported to the parent phone.
 - Uninstalling cleanly restores IPv4/IPv6 network adapters to **DHCP** and removes browser policy registry values.

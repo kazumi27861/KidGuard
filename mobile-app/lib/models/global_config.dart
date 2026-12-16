@@ -23,6 +23,7 @@ class GlobalConfig {
     this.blockExtraBrowsers = true,
     this.blockUntrustedDownloadsExe = true,
     this.eyeCareEnabled = true,
+    this.autoUpdatePc = true,
     this.dailyQuotaEnabled = true,
     this.weekdayDailyLimitMinutes = 60,
     this.weekendDailyLimitMinutes = 120,
@@ -180,6 +181,7 @@ class GlobalConfig {
   final bool blockExtraBrowsers;
   final bool blockUntrustedDownloadsExe;
   final bool eyeCareEnabled;
+  final bool autoUpdatePc;
   final bool dailyQuotaEnabled;
   final int weekdayDailyLimitMinutes;
   final int weekendDailyLimitMinutes;
@@ -208,6 +210,7 @@ class GlobalConfig {
       blockExtraBrowsers: true,
       blockUntrustedDownloadsExe: true,
       eyeCareEnabled: true,
+      autoUpdatePc: true,
       dailyQuotaEnabled: true,
       weekdayDailyLimitMinutes: 60,
       weekendDailyLimitMinutes: 120,
@@ -223,7 +226,10 @@ class GlobalConfig {
     if (data == null) {
       return GlobalConfig.defaults();
     }
+    return GlobalConfig.fromMap(data);
+  }
 
+  factory GlobalConfig.fromMap(Map<String, dynamic> data) {
     return GlobalConfig(
       maxContinuousMinutes: _readInt(data['maxContinuousMinutes'], fallback: 30),
       resetBreakMinutes: _readInt(data['resetBreakMinutes'], fallback: 15),
@@ -281,6 +287,9 @@ class GlobalConfig {
       eyeCareEnabled: data['eyeCareEnabled'] is bool
           ? data['eyeCareEnabled'] as bool
           : true,
+      autoUpdatePc: data['autoUpdatePc'] is bool
+          ? data['autoUpdatePc'] as bool
+          : true,
       dailyQuotaEnabled: data['dailyQuotaEnabled'] is bool
           ? data['dailyQuotaEnabled'] as bool
           : true,
@@ -325,6 +334,7 @@ class GlobalConfig {
       'blockExtraBrowsers': blockExtraBrowsers,
       'blockUntrustedDownloadsExe': blockUntrustedDownloadsExe,
       'eyeCareEnabled': eyeCareEnabled,
+      'autoUpdatePc': autoUpdatePc,
       'dailyQuotaEnabled': dailyQuotaEnabled,
       'weekdayDailyLimitMinutes': weekdayDailyQuotaMinutes,
       'weekendDailyLimitMinutes': weekendDailyQuotaMinutes,
@@ -354,6 +364,7 @@ class GlobalConfig {
       'blockExtraBrowsers': blockExtraBrowsers,
       'blockUntrustedDownloadsExe': blockUntrustedDownloadsExe,
       'eyeCareEnabled': eyeCareEnabled,
+      'autoUpdatePc': autoUpdatePc,
       'dailyQuotaEnabled': dailyQuotaEnabled,
       'weekdayDailyLimitMinutes': weekdayDailyLimitMinutes,
       'weekendDailyLimitMinutes': weekendDailyLimitMinutes,

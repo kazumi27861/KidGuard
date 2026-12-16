@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../models/blocked_log.dart';
 import '../models/device_status.dart';
 import '../models/global_config.dart';
+import 'firestore_path_provider.dart';
 import 'parent_role_service.dart';
 
 /// Encapsulates realtime Firestore streams and mutations matching the KidGuard PC Agent schema.
@@ -22,11 +23,19 @@ class FirestoreService {
 
   FirebaseFirestore get _db => FirebaseFirestore.instance;
 
+  FirestorePathProvider get _paths => FirestorePathProvider.instance;
+
   DocumentReference<Map<String, dynamic>> get _globalConfigRef =>
-      _db.collection('config').doc('global');
+      _db.doc(_paths.globalConfigDocPath);
+
+  CollectionReference<Map<String, dynamic>> get _devicesCol =>
+      _db.collection(_paths.devicesCollectionPath);
+
+  CollectionReference<Map<String, dynamic>> get _blockedLogsCol =>
+      _db.collection(_paths.blockedLogsCollectionPath);
 
   Stream<List<DeviceStatus>> watchDevices() {
-    return _db.collection('devices').snapshots().map((snapshot) {
+    return _devicesCol.snapshots().map((snapshot) {
       final now = DateTime.now();
       final devices = snapshot.docs
           .map(DeviceStatus.fromFirestore)
@@ -58,7 +67,7 @@ class FirestoreService {
   }
 
   Stream<DeviceStatus?> watchDevice(String deviceId) {
-    return _db.collection('devices').doc(deviceId).snapshots().map((doc) {
+    return _devicesCol.doc(deviceId).snapshots().map((doc) {
       if (!doc.exists) {
         return null;
       }
@@ -81,8 +90,7 @@ class FirestoreService {
   }
 
   Stream<List<BlockedLog>> watchBlockedLogs({int limit = 100}) {
-    return _db
-        .collection('blocked_logs')
+    return _blockedLogsCol
         .orderBy('timestamp', descending: true)
         .limit(limit)
         .snapshots()
@@ -101,11 +109,11 @@ class FirestoreService {
         .get(const GetOptions(source: Source.server));
   }
 
-  Future<void> refreshDevices() => refreshCollectionFromServer('devices');
+  Future<void> refreshDevices() =>
+      refreshCollectionFromServer(_paths.devicesCollectionPath);
 
   Future<void> refreshBlockedLogs({int limit = 100}) async {
-    await _db
-        .collection('blocked_logs')
+    await _blockedLogsCol
         .orderBy('timestamp', descending: true)
         .limit(limit)
         .get(const GetOptions(source: Source.server));
@@ -115,8 +123,7 @@ class FirestoreService {
     Duration olderThan = const Duration(days: 30),
   }) async {
     final cutoff = Timestamp.fromDate(DateTime.now().subtract(olderThan));
-    final snapshot = await _db
-        .collection('blocked_logs')
+    final snapshot = await _blockedLogsCol
         .where('timestamp', isLessThan: cutoff)
         .get();
     final refs = snapshot.docs
@@ -139,12 +146,11 @@ class FirestoreService {
 
     final QuerySnapshot<Map<String, dynamic>> snapshot;
     if (hasDeviceId && !hasDeviceName) {
-      snapshot = await _db
-          .collection('blocked_logs')
+      snapshot = await _blockedLogsCol
           .where('deviceId', isEqualTo: activeDeviceId)
           .get();
     } else {
-      snapshot = await _db.collection('blocked_logs').get();
+      snapshot = await _blockedLogsCol.get();
     }
 
     final refsToDelete = <DocumentReference<Map<String, dynamic>>>[];
@@ -214,8 +220,7 @@ class FirestoreService {
     String? lastActionSummary,
   }) async {
     final role = _normalizeRole(actedBy);
-    await _db
-        .collection('devices')
+    await _devicesCol
         .doc(deviceId)
         .collection('commands')
         .add(<String, dynamic>{
@@ -227,7 +232,7 @@ class FirestoreService {
         });
 
     if (lastActionSummary != null && lastActionSummary.trim().isNotEmpty) {
-      await _db.collection('devices').doc(deviceId).set(<String, dynamic>{
+      await _devicesCol.doc(deviceId).set(<String, dynamic>{
         'lastActionSummary': lastActionSummary.trim(),
       }, SetOptions(merge: true));
     }
@@ -251,7 +256,7 @@ class FirestoreService {
         : '$role vừa cho thêm $minutes phút lúc $timeLabel';
 
     if (useRewardBank) {
-      final deviceRef = _db.collection('devices').doc(deviceId);
+      final deviceRef = _devicesCol.doc(deviceId);
       await _db.runTransaction<void>((transaction) async {
         final snap = await transaction.get(deviceRef);
         final data = snap.data() ?? const <String, dynamic>{};
@@ -303,7 +308,7 @@ class FirestoreService {
     final role = _normalizeRole(actedBy);
     final now = DateTime.now();
     final timeLabel = _formatClock(now);
-    final deviceRef = _db.collection('devices').doc(deviceId);
+    final deviceRef = _devicesCol.doc(deviceId);
 
     if (minutes > 0) {
       final until = now.add(Duration(minutes: minutes));
@@ -352,7 +357,7 @@ class FirestoreService {
     final role = _normalizeRole(actedBy);
     final trimmedReason = reason.trim();
     final timeLabel = _formatClock(DateTime.now());
-    final deviceRef = _db.collection('devices').doc(deviceId);
+    final deviceRef = _devicesCol.doc(deviceId);
 
     return _db.runTransaction<int>((transaction) async {
       final snap = await transaction.get(deviceRef);
@@ -390,7 +395,7 @@ class FirestoreService {
       throw const FormatException('Tên máy tính không được để trống.');
     }
 
-    await _db.collection('devices').doc(deviceId).update(<String, dynamic>{
+    await _devicesCol.doc(deviceId).update(<String, dynamic>{
       'deviceName': trimmed,
     });
   }
@@ -407,7 +412,7 @@ class FirestoreService {
         ? '$role vừa tắt Giờ học bài lúc $timeLabel'
         : '$role vừa bật Giờ học bài đến ${_formatClock(until)} lúc $timeLabel';
 
-    await _db.collection('devices').doc(deviceId).set(<String, dynamic>{
+    await _devicesCol.doc(deviceId).set(<String, dynamic>{
       'focusModeUntil': until == null
           ? FieldValue.delete()
           : Timestamp.fromDate(until.toUtc()),
@@ -436,8 +441,7 @@ class FirestoreService {
       if (!device.isEffectivelyOnline(checkTime)) {
         continue;
       }
-      await _db
-          .collection('devices')
+      await _devicesCol
           .doc(device.deviceId)
           .collection('commands')
           .add(<String, dynamic>{
@@ -455,7 +459,7 @@ class FirestoreService {
 
     final refsToDelete = <DocumentReference<Map<String, dynamic>>>[];
     for (final device in targets) {
-      final deviceRef = _db.collection('devices').doc(device.deviceId);
+      final deviceRef = _devicesCol.doc(device.deviceId);
       final commandSnap = await deviceRef.collection('commands').get();
       refsToDelete.addAll(commandSnap.docs.map((doc) => doc.reference));
       refsToDelete.add(deviceRef);
@@ -692,7 +696,7 @@ class FirestoreService {
     required String deviceId,
     required List<FocusScheduleItem> schedules,
   }) async {
-    await _db.collection('devices').doc(deviceId).set(<String, dynamic>{
+    await _devicesCol.doc(deviceId).set(<String, dynamic>{
       'focusSchedules': schedules
           .map((s) => s.toMap())
           .toList(growable: false),
@@ -704,7 +708,7 @@ class FirestoreService {
     required String deviceId,
     required bool allow,
   }) async {
-    await _db.collection('devices').doc(deviceId).set(<String, dynamic>{
+    await _devicesCol.doc(deviceId).set(<String, dynamic>{
       'allowEducationalYoutubeInFocus': allow,
     }, SetOptions(merge: true));
     await sendDeviceCommand(deviceId: deviceId, type: 'REFRESH_CONFIG');
@@ -731,7 +735,7 @@ class FirestoreService {
     final effectiveWeekend =
         customWeekendQuotaMinutes ?? weekendDailyLimitMinutes;
 
-    await _db.collection('devices').doc(deviceId).set(<String, dynamic>{
+    await _devicesCol.doc(deviceId).set(<String, dynamic>{
       'customMaxContinuousMinutes': customMaxContinuousMinutes,
       'customResetBreakMinutes': customResetBreakMinutes,
       'dailyQuotaEnabled': dailyQuotaEnabled,
@@ -788,6 +792,7 @@ class FirestoreService {
     bool? blockExtraBrowsers,
     bool? blockUntrustedDownloadsExe,
     bool? eyeCareEnabled,
+    bool? autoUpdatePc,
   }) async {
     final payload = <String, dynamic>{};
     if (enforceYoutubeRestrictedMode != null) {
@@ -808,6 +813,9 @@ class FirestoreService {
     }
     if (eyeCareEnabled != null) {
       payload['eyeCareEnabled'] = eyeCareEnabled;
+    }
+    if (autoUpdatePc != null) {
+      payload['autoUpdatePc'] = autoUpdatePc;
     }
     if (payload.isEmpty) {
       return;
@@ -854,7 +862,7 @@ class FirestoreService {
   Future<Map<String, dynamic>> exportBackupConfigJson() async {
     final globalDoc = await _globalConfigRef.get();
     final config = GlobalConfig.fromFirestore(globalDoc);
-    final devicesSnap = await _db.collection('devices').get();
+    final devicesSnap = await _devicesCol.get();
 
     final devicesMap = <String, dynamic>{};
     for (final doc in devicesSnap.docs) {
@@ -880,7 +888,7 @@ class FirestoreService {
     }
 
     return <String, dynamic>{
-      'schemaVersion': '2.1',
+      'schemaVersion': '2.2',
       'exportedAt': DateTime.now().toIso8601String(),
       'globalConfig': config.toBackupJson(),
       'devices': devicesMap,
@@ -907,7 +915,7 @@ class FirestoreService {
     var updatedDevices = 0;
     final rawDevices = payload['devices'];
     if (rawDevices is Map) {
-      final existingSnap = await _db.collection('devices').get();
+      final existingSnap = await _devicesCol.get();
       final existingIds = existingSnap.docs.map((doc) => doc.id).toSet();
 
       for (final entry in rawDevices.entries) {
@@ -922,8 +930,7 @@ class FirestoreService {
         if (devicePayload.isEmpty) {
           continue;
         }
-        await _db
-            .collection('devices')
+        await _devicesCol
             .doc(deviceId)
             .set(devicePayload, SetOptions(merge: true));
         updatedDevices++;
@@ -947,6 +954,7 @@ class FirestoreService {
       'blockExtraBrowsers',
       'blockUntrustedDownloadsExe',
       'eyeCareEnabled',
+      'autoUpdatePc',
       'dailyQuotaEnabled',
     ];
     for (final key in boolKeys) {

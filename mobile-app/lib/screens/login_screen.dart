@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/firebase_config_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/firebase_error_formatter.dart';
 import 'firebase_setup_screen.dart';
 
 /// Parent authentication screen using Firebase Email/Password sign-in.
@@ -49,14 +50,17 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
       setState(() {
-        _errorMessage = _mapAuthError(e);
+        _errorMessage = FirebaseErrorFormatter.format(e);
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted) {
         return;
       }
       setState(() {
-        _errorMessage = 'Đăng nhập thất bại. Vui lòng thử lại.';
+        _errorMessage = FirebaseErrorFormatter.format(
+          e,
+          fallback: 'Đăng nhập thất bại. Vui lòng thử lại.',
+        );
       });
     } finally {
       if (mounted) {
@@ -64,25 +68,6 @@ class _LoginScreenState extends State<LoginScreen> {
           _isLoading = false;
         });
       }
-    }
-  }
-
-  String _mapAuthError(FirebaseAuthException e) {
-    switch (e.code) {
-      case 'invalid-email':
-        return 'Địa chỉ email không hợp lệ.';
-      case 'user-not-found':
-      case 'wrong-password':
-      case 'invalid-credential':
-        return 'Email hoặc mật khẩu không đúng.';
-      case 'user-disabled':
-        return 'Tài khoản phụ huynh đã bị vô hiệu hóa.';
-      case 'too-many-requests':
-        return 'Quá nhiều lần thử. Vui lòng đợi ít phút rồi thử lại.';
-      case 'network-request-failed':
-        return 'Không có kết nối mạng. Vui lòng kiểm tra Wi-Fi/4G.';
-      default:
-        return e.message ?? 'Không thể đăng nhập (${e.code}).';
     }
   }
 

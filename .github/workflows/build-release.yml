@@ -12,7 +12,7 @@ on:
         description: 'Release tag (used when publishing a GitHub Release)'
         type: string
         required: false
-        default: 'v2.0.0'
+        default: 'v2.2.0'
   push:
     tags:
       - 'v*'
@@ -76,12 +76,18 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Analyze and run Flutter unit tests
+        working-directory: mobile-app
+        run: |
+          flutter pub get
+          flutter analyze --no-pub
+          flutter test
+
       - name: Build Universal Keyless KidGuard-Parent-Public.apk
         working-directory: mobile-app
         env:
           KIDGUARD_PUBLIC_BUILD: "1"
         run: |
-          flutter pub get
           flutter build apk --release
           mkdir -p ../releases/Android
           cp build/app/outputs/flutter-apk/app-release.apk ../releases/Android/KidGuard-Parent-Public.apk
@@ -91,17 +97,23 @@ jobs:
         if: steps.check_secret.outputs.configured == 'true'
         working-directory: mobile-app
         run: |
-          flutter pub get
           flutter build apk --release
           mkdir -p ../releases/Android
           cp build/app/outputs/flutter-apk/app-release.apk ../releases/Android/KidGuard-Parent.apk
           ls -lh ../releases/Android/KidGuard-Parent.apk
 
+      - name: Generate SHA256SUMS.txt
+        run: |
+          (cd releases/Android && sha256sum *.apk > ../SHA256SUMS.txt)
+          cat releases/SHA256SUMS.txt
+
       - name: Upload Android APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: KidGuard-Android-APK
-          path: releases/Android/*.apk
+          path: |
+            releases/Android/*.apk
+            releases/SHA256SUMS.txt
           if-no-files-found: error
 
   publish-release:

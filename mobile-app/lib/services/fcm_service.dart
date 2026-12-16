@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../models/blocked_log.dart';
+import '../utils/firebase_error_formatter.dart';
 import 'firebase_config_service.dart';
 import 'firestore_service.dart';
 
@@ -46,11 +47,28 @@ class FcmService {
   final ValueNotifier<String?> requestedDeviceDetailId =
       ValueNotifier<String?>(null);
 
+  /// Live FCM sync health status shown in [SettingsScreen].
+  final ValueNotifier<String> syncStatusNotifier = ValueNotifier<String>(
+    'Đang chờ đồng bộ thông báo đẩy...',
+  );
+
   StreamSubscription<RemoteMessage>? _foregroundSub;
   StreamSubscription<RemoteMessage>? _openedAppSub;
   StreamSubscription<String>? _tokenRefreshSub;
   bool _initialized = false;
+  bool _isSynced = false;
   String? _currentToken;
+
+  /// Human-readable Vietnamese status of the last FCM token registration attempt.
+  String get lastSyncStatus => syncStatusNotifier.value;
+
+  /// Whether the latest FCM sync succeeded and registered a valid device token.
+  bool get isSynced => _isSynced;
+
+  void _updateSyncStatus(String status, {required bool synced}) {
+    _isSynced = synced;
+    syncStatusNotifier.value = status;
+  }
 
   /// Maps notification payload `type` to the target HomeShell tab index.
   static int? tabIndexForNotificationType(String? type) {
@@ -130,9 +148,10 @@ class FcmService {
     _initialized = true;
   }
 
-  Future<void> syncFcmToken() async {
+  Future<bool> syncFcmToken() async {
+    _updateSyncStatus('Đang đồng bộ thông báo đẩy...', synced: false);
     try {
-      await FirebaseMessaging.instance.requestPermission(
+      final settings = await FirebaseMessaging.instance.requestPermission(
         alert: true,
         badge: true,
         sound: true,
@@ -144,27 +163,53 @@ class FcmService {
           >();
       await androidPlugin?.requestNotificationsPermission();
 
+      if (settings.authorizationStatus == AuthorizationStatus.denied) {
+        _updateSyncStatus(
+          'Chưa cấp quyền thông báo trên điện thoại. Hãy bật Thông báo trong Cài đặt Android.',
+          synced: false,
+        );
+        return false;
+      }
+
       // ignore: deprecated_member_use - PC FirebaseBridge sends via MulticastMessage.Tokens (FCM registration tokens).
       final token = await FirebaseMessaging.instance.getToken();
-      if (token != null && token.isNotEmpty) {
-        _currentToken = token;
-        await FirestoreService.instance.registerParentFcmToken(token);
+      if (token == null || token.trim().isEmpty) {
+        _updateSyncStatus(
+          'Không lấy được mã FCM (kiểm tra kết nối mạng và Google Play Services).',
+          synced: false,
+        );
+        return false;
       }
+
+      _currentToken = token.trim();
+      await FirestoreService.instance.registerParentFcmToken(_currentToken!);
+      _updateSyncStatus('Đã kết nối thông báo đẩy', synced: true);
 
       await _tokenRefreshSub?.cancel();
       // ignore: deprecated_member_use - Keep FCM registration token synchronized for PC backend.
       _tokenRefreshSub = FirebaseMessaging.instance.onTokenRefresh.listen((
         newToken,
       ) async {
-        _currentToken = newToken;
+        _currentToken = newToken.trim();
         try {
-          await FirestoreService.instance.registerParentFcmToken(newToken);
-        } catch (_) {
-          // Will retry on next app open
+          await FirestoreService.instance.registerParentFcmToken(
+            _currentToken!,
+          );
+          _updateSyncStatus('Đã kết nối thông báo đẩy', synced: true);
+        } catch (e) {
+          _updateSyncStatus(
+            'Lỗi làm mới thông báo: ${FirebaseErrorFormatter.format(e)}',
+            synced: false,
+          );
         }
       });
-    } catch (_) {
-      // Non-fatal if FCM unavailable on device/emulator without Play Services
+      return true;
+    } catch (e) {
+      _updateSyncStatus(
+        'Chưa đồng bộ được thông báo: ${FirebaseErrorFormatter.format(e)}',
+        synced: false,
+      );
+      return false;
     }
   }
 
@@ -177,6 +222,7 @@ class FcmService {
         await FirestoreService.instance.unregisterParentFcmToken(token);
       }
       _currentToken = null;
+      _updateSyncStatus('Đã ngắt đăng ký thông báo đẩy', synced: false);
     } catch (_) {
       // Ignore during sign out
     }

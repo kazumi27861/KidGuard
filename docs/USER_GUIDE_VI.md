@@ -1,8 +1,8 @@
-# 📘 Hướng dẫn sử dụng chi tiết KidGuard v2.1.0 (Tiếng Việt)
+# 📘 Hướng dẫn sử dụng chi tiết KidGuard v2.2.0 (Tiếng Việt)
 
 [🇬🇧 English User Guide](USER_GUIDE_EN.md) | [🏠 Trang chủ (README)](../README.md)
 
-> **Phiên bản:** PC Agent `v2.1.0` | Android App `v2.1.0+5`
+> **Phiên bản:** PC Agent `v2.2.0` | Android App `v2.2.0+6` | **Chất lượng:** 71 bài Unit Test tự động (52 xUnit + 19 Flutter) | **Chế độ kết nối:** `self_hosted` / `cloud_shared`
 
 ---
 
@@ -32,7 +32,7 @@ Người dùng phổ thông chỉ cần tải sẵn **2 tệp** từ trang **[Gi
    - Vẫn ở màn hình **Project settings (⚙️)** vừa mở, chuyển sang tab **General** (*Chung*).
    - Cuộn xuống dưới cùng tới mục **Your apps** → bấm biểu tượng **Android**.
    - Nhập chính xác **Android package name** là **`com.kidguard.parent`** → bấm **Register app**.
-   - Bấm **Download `google-services.json`** và gửi tệp này sang điện thoại Android của bố/mẹ (qua Zalo/Drive/cáp USB).
+   - Bấm **Download `google-services.json`** và lưu ngay trên máy tính (từ `v2.2.0`, bạn **không cần gửi file qua Zalo/Drive** — chỉ cần mở mã QR trên PC rồi dùng điện thoại quét trong 2 giây!).
 
 > ⚠️ **Lưu ý bảo mật:** Giữ kín tệp `firebase-admin.json` cho gia đình, tuyệt đối không gửi lên mạng công cộng hay chia sẻ cho người lạ.
 
@@ -43,7 +43,7 @@ Người dùng phổ thông chỉ cần tải sẵn **2 tệp** từ trang **[Gi
 ### Các bước cài đặt trên PC
 1. Chuẩn bị tệp **`firebase-admin.json`** (hoặc `*firebase-adminsdk*.json` vừa tải ở Phần 0).
 2. Đặt tệp này trong thư mục **Downloads** hoặc đặt cùng thư mục với **`KidGuard_Setup_Public.exe`**.
-3. Nhấp đúp **`KidGuard_Setup_Public.exe`** và chọn **Yes** khi Windows hỏi quyền Administrator:
+3. Nhấp đúp **`KidGuard_Setup_Public.exe`** (nếu hiện cảnh báo xanh **Windows SmartScreen**, bấm **More info → Run anyway** — xem hướng dẫn kiểm tra `SHA256SUMS.txt` ở Phần 2.5) và chọn **Yes** khi Windows hỏi quyền Administrator:
    - Nếu trình cài đặt tìm thấy tệp khóa Firebase tự động, quá trình cài sẽ chạy hoàn toàn tự động trong vài giây.
    - Nếu hiện cửa sổ chọn tệp: đặt tên máy hiển thị (ví dụ `PC Phong Hoc - Be Minh`) và bấm **Chọn tệp...** trỏ tới `firebase-admin.json`.
 4. Sau khi cài xong, hệ thống tự động:
@@ -57,16 +57,36 @@ Người dùng phổ thông chỉ cần tải sẵn **2 tệp** từ trang **[Gi
 
 ## Phần 2: Cài đặt & Kết nối Firebase trên Điện thoại (Android)
 
-1. Tải **`KidGuard-Parent-Public.apk`** từ **[GitHub Releases](../../../releases)** về điện thoại Android của bố/mẹ (Android 6.0 trở lên, bật *Cho phép cài đặt từ nguồn này* khi được hỏi).
-2. Mở **KidGuard Phụ Huynh** lần đầu tiên:
-   - Màn hình **"Kết nối dự án Firebase của gia đình"** sẽ tự động hiện ra.
-   - Bấm nút **"Chọn tệp `google-services.json`"** và trỏ tới tệp `google-services.json` vừa tải ở Phần 0 *(hoặc bấm **"Hoặc dán nội dung JSON"** nếu bạn copy văn bản JSON)*.
-   - Ứng dụng sẽ **tự động trích xuất** `apiKey`, `appId`, `messagingSenderId`, `projectId` và **lưu vĩnh viễn** trên điện thoại (bạn không bao giờ phải chọn lại ở các lần mở sau).
+1. Tải **`KidGuard-Parent-Public.apk`** từ **[GitHub Releases](../../../releases)** về điện thoại Android của bố/mẹ (Android 6.0 trở lên; bật *Cho phép cài đặt từ nguồn không xác định* khi được hỏi; nếu Google Play Protect hiện cảnh báo nhà phát hành mới, bấm *Chi tiết thêm → Vẫn cài đặt*).
+2. Mở **KidGuard Phụ Huynh** lần đầu tiên — màn hình **"Kết nối dự án Firebase của gia đình"** sẽ tự động hiện ra với **3 cách kết nối**:
+   - **Cách 1 — Ghép đôi bằng Mã QR từ PC (Mới v2.2.0, khuyên dùng, chỉ 2 giây):**
+     1. Trên máy tính Windows đã cài KidGuard, nhấp chuột phải vào biểu tượng chiếc khiên **KidGuard** dưới khay hệ thống → chọn **"Tạo mã QR ghép đôi"**.
+     2. Chọn tệp **`google-services.json`** trên máy tính. Cửa sổ mã QR hiện ra **chỉ chứa 4 trường client công khai** (`apiKey`, `appId`, `messagingSenderId`, `projectId`) — tuyệt đối **không** chứa `private_key` hay thông tin quản trị.
+     3. Trên điện thoại Android, bấm **"Quét mã QR từ máy tính"** và đưa camera vào mã QR trên màn hình PC → kết nối tự động hoàn tất trong 2 giây!
+   - **Cách 2 — Chọn tệp `google-services.json`:** Bấm **"Chọn tệp `google-services.json`"** nếu bạn đã chép tệp vào điện thoại.
+   - **Cách 3 — Dán nội dung JSON:** Bấm **"Hoặc dán nội dung JSON"** nếu bạn sao chép văn bản JSON.
+   - Ứng dụng sẽ **tự động trích xuất** 4 trường client và **lưu vĩnh viễn** trên điện thoại (không phải làm lại ở các lần mở sau).
 3. Đăng nhập bằng tài khoản **Email & Mật khẩu** phụ huynh đã tạo trong Firebase Authentication ở Phần 0, và cấp quyền **Thông báo** khi Android hỏi:
-   - Dùng đầy đủ **100% tính năng** điều khiển từ xa và nhận **thông báo đẩy FCM tức thì** (xin thêm giờ, truy cập web bị chặn, cảnh báo gỡ phần mềm...).
-   - Nếu có **2 điện thoại (Bố và Mẹ)**, chỉ cần cài `KidGuard-Parent-Public.apk` trên cả 2 máy, chọn cùng tệp `google-services.json` và đăng nhập cùng tài khoản Firebase đó (chọn vai trò **Bố** / **Mẹ** ở Tab 4).
+   - Mọi thông báo lỗi cấu hình Firebase (sai mật khẩu, chưa bật Email/Password, thiếu Firestore Rules...) từ `v2.2.0` đều hiển thị bằng **tiếng Việt rõ ràng kèm hướng dẫn xử lý**.
+   - Dùng đầy đủ **100% tính năng** điều khiển từ xa và nhận **thông báo đẩy FCM tức thì** đã kiểm chứng hoàn chỉnh trên bản Public APK (xin thêm giờ, truy cập web bị chặn, cảnh báo gỡ phần mềm...).
+   - Nếu có **2 điện thoại (Bố và Mẹ)**, chỉ cần cài `KidGuard-Parent-Public.apk` trên cả 2 máy, quét cùng mã QR (hoặc chọn cùng `google-services.json`) và đăng nhập cùng tài khoản Firebase đó (chọn vai trò **Bố** / **Mẹ** ở Tab 4).
 4. **Đổi dự án Firebase về sau:** Tại màn hình Đăng nhập bấm **"Đổi dự án Firebase / Nạp lại `google-services.json`"**, hoặc vào **Tab 4 (Cài đặt) → Dự án Firebase**.
 5. Khi mở lại app ở những lần sau, nếu đã bật **Khóa ứng dụng**, xác thực bằng **Vân tay / Khuôn mặt** hoặc bấm **Nhập mã PIN phụ huynh** (mã PIN mặc định ban đầu là **`1234`** — hãy đổi ngay ở Tab 4!).
+
+---
+
+## Phần 2.5: Xử lý cảnh báo Windows SmartScreen / Android Play Protect & Kiểm tra `SHA256SUMS.txt`
+
+Vì **KidGuard** là phần mềm **mã nguồn mở miễn phí trọn đời**, dự án không mua chứng chỉ chữ ký số thương mại EV Code Signing (~$300–$500/năm). Do đó hệ điều hành có thể hiển thị cảnh báo nhà phát hành mới khi bạn tải lần đầu:
+
+- **Trên Windows 10/11 (Windows SmartScreen):** Khi hộp thoại xanh *"Windows protected your PC"* xuất hiện, bấm **`More info`** (*Thông tin thêm*) → bấm **`Run anyway`** (*Vẫn chạy*).
+- **Trên Android (Nguồn không xác định & Play Protect):** Bật quyền **`Cho phép cài đặt từ nguồn này`** (*Install unknown apps*). Nếu **Google Play Protect** hiện cảnh báo, bấm **`Chi tiết thêm`** (*More details*) → chọn **`Vẫn cài đặt`** (*Install anyway*).
+- **Kiểm tra toàn vẹn tệp bằng `SHA256SUMS.txt`:** Tải tệp `SHA256SUMS.txt` trên trang **[GitHub Releases](../../../releases)**, sau đó mở **PowerShell** tại thư mục chứa tệp vừa tải và chạy:
+  ```powershell
+  Get-FileHash .\KidGuard_Setup_Public.exe -Algorithm SHA256
+  Get-FileHash .\KidGuard-Parent-Public.apk -Algorithm SHA256
+  ```
+  So sánh mã hash 64 ký tự hex (không phân biệt hoa/thường) với giá trị trong `SHA256SUMS.txt`. Nếu khớp chính xác 100%, tệp cài đặt là bản gốc chính chủ chưa bị can thiệp.
 
 ---
 
@@ -87,10 +107,10 @@ Người dùng phổ thông chỉ cần tải sẵn **2 tệp** từ trang **[Gi
 ### 2. Màn hình Chi tiết thiết bị (`DeviceDetailScreen` — chạm vào thẻ máy)
 - **Nút "Giờ học bài" (Focus Mode) & Lịch lặp theo tuần:**
   - Bật nhanh 1 chạm (`30 / 45 / 60 / 90 phút`) để tạm chặn web giải trí và nhắc nhở khi mở game PC trong lúc học bài.
-  - **Lịch "Giờ học bài" lặp theo tuần (Mới v2.1.0):** Bấm **"+ Thêm lịch"** để đặt khung giờ học tự động (chọn thứ **T2–CN**, giờ bắt đầu – giờ kết thúc, bật/tắt linh hoạt). Máy tính sẽ tự vào Focus Mode đúng lịch mà bố mẹ không cần bấm lại mỗi ngày.
-- **Chế độ "YouTube học tập trong Giờ học bài" (Mới v2.1.0):**
+  - **Lịch "Giờ học bài" lặp theo tuần:** Bấm **"+ Thêm lịch"** để đặt khung giờ học tự động (chọn thứ **T2–CN**, giờ bắt đầu – giờ kết thúc, bật/tắt linh hoạt). Máy tính sẽ tự vào Focus Mode đúng lịch mà bố mẹ không cần bấm lại mỗi ngày.
+- **Chế độ "YouTube học tập trong Giờ học bài":**
   - Khi bật công tắc này, bé vẫn xem được các video bài giảng trên YouTube có tiêu đề chứa từ khóa học tập (`educationalYoutubeKeywords`, ví dụ *toán, tiếng anh, scratch, bài giảng...*) mà **không bị trừ hạn mức** sử dụng; mọi video giải trí không khớp từ khóa sẽ tự đóng tab sau **~2 giây**.
-- **Tổng kết tuần tự động (`Weekly Digest`, Mới v2.1.0):**
+- **Tổng kết tuần tự động (`Weekly Digest`):**
   - Vào mỗi **tối Chủ nhật từ 20:00**, KidGuard tự động tổng hợp thời gian dùng máy, ứng dụng dùng nhiều nhất, số lần chặn trong tuần thành **Bento card** trên Chi tiết thiết bị kèm thông báo đẩy **`WEEKLY_DIGEST`**.
 - **Nút "Bố/mẹ dùng máy" (Parent Mode):** Chọn `30 / 60 / 120 phút` (hoặc Tắt ngay) khi chính bố mẹ sử dụng máy để không bị đếm giờ, tắt cảnh báo và tạm mở VPN, DownloadGuard & YouTube Restricted.
 - **Ngân hàng phút thưởng:** Cộng nhanh `+15p Xong bài tập`, `+15p Đọc sách`, `+10p Việc nhà` hoặc `+ / -` tùy chỉnh (an toàn giao dịch, không bao giờ âm).
@@ -108,8 +128,8 @@ Người dùng phổ thông chỉ cần tải sẵn **2 tệp** từ trang **[Gi
   1. **Từ khóa chặn tên miền** (có thanh tìm kiếm và nút *Nạp lại từ khóa mặc định*).
   2. **Từ khóa tiêu đề web** (chính xác hóa **Layer 4 `Ctrl+W`** tự đóng tab nhạy cảm).
   3. **Ngoại lệ (Cho phép)** (`whitelistDomainKeywords`).
-  4. **Từ khóa tiêu đề ngoại lệ** (`whitelistTitleKeywords` — Mới v2.1.0, giúp các trang học tập không bị Layer 4 đóng nhầm).
-  5. **Từ khóa YouTube học tập** (`educationalYoutubeKeywords` — Mới v2.1.0, nhận diện video bài giảng khi bật *YouTube học tập trong Giờ học bài*).
+  4. **Từ khóa tiêu đề ngoại lệ** (`whitelistTitleKeywords` — giúp các trang học tập không bị Layer 4 đóng nhầm).
+  5. **Từ khóa YouTube học tập** (`educationalYoutubeKeywords` — nhận diện video bài giảng khi bật *YouTube học tập trong Giờ học bài*).
   6. **Tên miền chặn riêng & Game PC theo dõi**.
 
 ### 5. Tab 4 — Cài đặt (`SettingsScreen`)
@@ -117,11 +137,14 @@ Người dùng phổ thông chỉ cần tải sẵn **2 tệp** từ trang **[Gi
 - **Giao diện Sáng / Tối (Dark Mode)** và **Khóa App bằng Vân tay / PIN**.
 - **Bảo vệ nâng cao:**
   - Bật/tắt **Ép YouTube Restricted Mode**, **Chặn VPN & Proxy**, **Chặn trình duyệt VPN (Opera / Opera GX)**, **Chặn file `.exe`/`.msi` lạ từ Downloads & USB (`DownloadGuard`)**, và **Nhắc nghỉ mắt 20-20-20**.
-  - Ở tầng hệ thống PC `v2.1.0`, `KidGuardService` tự động khóa chặt `firebase-admin.json` (chỉ `SYSTEM` & `Administrators`) qua **Named Pipe Proxy**, bịt lỗ hổng DoH / Ẩn danh / Guest trên **Chrome, Edge, Firefox, Brave, Cốc Cốc** và sửa bẫy tắt tiếng 45s.
-- **Sao lưu & Khôi phục cấu hình (`.json`, Mới v2.1.0):**
+  - Ở tầng hệ thống PC, `KidGuardService` tự động khóa chặt `firebase-admin.json` (chỉ `SYSTEM` & `Administrators`) qua **Named Pipe Proxy**, bịt lỗ hổng DoH / Ẩn danh / Guest trên **Chrome, Edge, Firefox, Brave, Cốc Cốc** và sửa bẫy tắt tiếng 45s.
+- **Sao lưu & Khôi phục cấu hình (`.json`):**
   - Bấm **Xuất bản sao lưu** để chia sẻ tệp `kidguard_backup_YYYYMMDD.json` (hoặc tự động sao chép JSON vào Clipboard).
   - Bấm **Khôi phục từ tệp (`.json`)** hoặc **Hoặc dán nội dung JSON để khôi phục** để áp dụng lại bộ lọc, hạn mức và lịch Giờ học bài mà **không ghi đè mã PIN hay token FCM**.
-- **Giới hạn mặc định toàn gia đình**, **Đổi mã PIN phụ huynh trên PC**, và **Kiểm tra cập nhật từ GitHub Releases**.
+- **Tự động cập nhật OTA an toàn kiểm tra `SHA256` (Mới v2.2.0):**
+  - **Trên PC (`autoUpdatePc`):** Bật công tắc **"Tự động cập nhật PC Agent"** để `KidGuard.Service` định kỳ kiểm tra GitHub Releases, xác minh mã băm **`SHA256`** đối chiếu `SHA256SUMS.txt` và tự cài đè âm thầm (giữ nguyên toàn bộ cấu hình & khóa Firebase).
+  - **Trên Android:** Bấm **"Kiểm tra cập nhật"** → khi có bản mới, ứng dụng tải APK ngay trong app kèm **thanh tiến trình `%`**, tự kiểm tra `SHA256` và mở trình cài đặt Android chỉ với 1 chạm.
+- **Giới hạn mặc định toàn gia đình**, **Đổi mã PIN phụ huynh trên PC**, và **Chế độ kết nối (`self_hosted` / `cloud_shared`)**.
 
 ---
 
@@ -129,6 +152,7 @@ Người dùng phổ thông chỉ cần tải sẵn **2 tệp** từ trang **[Gi
 
 Nhấp chuột phải vào biểu tượng chiếc khiên **KidGuard** cạnh đồng hồ Windows (góc dưới phải màn hình):
 - **Trạng thái:** Xem thông số phiên chơi, hạn mức ngày, đồng bộ Firebase và chi tiết thiết bị.
+- **Tạo mã QR ghép đôi (Mới v2.2.0):** Chọn tệp `google-services.json` để hiển thị mã QR ghép đôi tức thì với App Android (chỉ chứa 4 trường client công khai, tuyệt đối không chứa `private_key`).
 - **Chế độ Bố/mẹ dùng máy (Cần PIN):** Bật nhanh 30/60/120 phút khi bố mẹ mượn máy tính của con.
 - **Mở khóa bảo vệ để gỡ/bảo trì (Cần PIN):** Nhập đúng mã PIN phụ huynh để mở khóa lá chắn trong **15 phút** (cho phép thoát ứng dụng hoặc chạy **Gỡ cài đặt KidGuard**; mọi nỗ lực dùng *Your Uninstaller!* hay gỡ từ Settings khi chưa mở khóa đều bị chặn).
 - Khi gỡ cài đặt hợp lệ, hệ thống tự động **trả DNS IPv4/IPv6 về DHCP** và xóa sạch khóa Registry chính sách trình duyệt để máy luôn có Internet bình thường.

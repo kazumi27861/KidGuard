@@ -1,6 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
+
+import 'firebase_config_service.dart';
+
 /// Structured result returned by [UpdateCheckService.checkForUpdate].
 class UpdateCheckResult {
   const UpdateCheckResult({
@@ -8,23 +13,43 @@ class UpdateCheckResult {
     required this.latestVersion,
     required this.releaseUrl,
     required this.message,
+    this.apkDownloadUrl,
+    this.apkAssetName,
+    this.expectedSha256,
+    this.apkSizeBytes,
+    this.releaseNotes,
   });
 
   final bool hasUpdate;
   final String latestVersion;
   final String releaseUrl;
   final String message;
+  final String? apkDownloadUrl;
+  final String? apkAssetName;
+  final String? expectedSha256;
+  final int? apkSizeBytes;
+  final String? releaseNotes;
+
+  bool get canDirectInstall =>
+      apkDownloadUrl != null && apkDownloadUrl!.trim().isNotEmpty;
 }
 
-/// Checks GitHub Releases API for newer versions of KidGuard without extra HTTP packages.
+/// Checks GitHub Releases API for newer versions of KidGuard, verifies APK SHA-256,
+/// and triggers native Android APK installation via `MethodChannel("com.kidguard.parent/updater")`.
 class UpdateCheckService {
   UpdateCheckService._();
 
   static const String githubRepo = 'kazumi27861/KidGuard';
-  static const String currentVersion = '2.1.0';
-  static const String currentBuildVersion = '2.1.0+5';
+  static const String currentVersion = '2.2.0';
+  static const String currentBuildVersion = '2.2.0+6';
 
-  static Future<UpdateCheckResult> checkForUpdate() async {
+  static const MethodChannel _updaterChannel = MethodChannel(
+    'com.kidguard.parent/updater',
+  );
+
+  static Future<UpdateCheckResult> checkForUpdate({
+    bool? preferPublicApk,
+  }) async {
     final repo = githubRepo.trim();
     if (repo.isEmpty || repo.contains('YOUR_USERNAME')) {
       return const UpdateCheckResult(
@@ -36,17 +61,23 @@ class UpdateCheckService {
       );
     }
 
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
     try {
       final uri = Uri.parse(
         'https://api.github.com/repos/$repo/releases/latest',
       );
       final request = await client.getUrl(uri);
-      request.headers.set(HttpHeaders.userAgentHeader, 'KidGuard-Parent/$currentVersion');
-      request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+      request.headers.set(
+        HttpHeaders.userAgentHeader,
+        'KidGuard-Parent/$currentVersion',
+      );
+      request.headers.set(
+        HttpHeaders.acceptHeader,
+        'application/vnd.github+json',
+      );
 
       final response = await request.close().timeout(
-        const Duration(seconds: 10),
+        const Duration(seconds: 12),
       );
       final body = await response.transform(utf8.decoder).join();
 
@@ -71,8 +102,9 @@ class UpdateCheckService {
       }
 
       final rawTag = (decoded['tag_name'] as String? ?? '').trim();
-      final latestVersion = _normalizeVersion(rawTag);
+      final latestVersion = normalizeVersion(rawTag);
       final releaseUrl = (decoded['html_url'] as String? ?? '').trim();
+      final releaseNotes = (decoded['body'] as String?)?.trim();
 
       if (latestVersion.isEmpty) {
         return const UpdateCheckResult(
@@ -83,13 +115,56 @@ class UpdateCheckService {
         );
       }
 
-      if (_isNewerVersion(latestVersion, currentVersion)) {
+      final usePublic =
+          preferPublicApk ??
+          FirebaseConfigService.instance.hasSavedDynamicConfig;
+
+      final assets = _extractAssets(decoded['assets']);
+      final selectedApk = selectApkAsset(assets, preferPublicApk: usePublic);
+
+      String? apkDownloadUrl;
+      String? apkAssetName;
+      int? apkSizeBytes;
+      String? expectedSha256;
+
+      if (selectedApk != null) {
+        apkDownloadUrl =
+            (selectedApk['browser_download_url'] as String?)?.trim();
+        apkAssetName = (selectedApk['name'] as String?)?.trim();
+        final rawSize = selectedApk['size'];
+        apkSizeBytes = rawSize is num ? rawSize.toInt() : null;
+
+        // 1. Prefer GitHub Release Asset `digest: "sha256:..."` if present.
+        expectedSha256 = _extractDigestSha256(selectedApk['digest']);
+
+        // 2. Fallback to SHA256SUMS.txt asset if available.
+        if ((expectedSha256 == null || expectedSha256.isEmpty) &&
+            apkAssetName != null &&
+            apkAssetName.isNotEmpty) {
+          final sumsAsset = _findSha256SumsAsset(assets);
+          final sumsUrl =
+              (sumsAsset?['browser_download_url'] as String?)?.trim();
+          if (sumsUrl != null && sumsUrl.isNotEmpty) {
+            final sumsText = await _fetchTextBestEffort(client, sumsUrl);
+            if (sumsText != null && sumsText.isNotEmpty) {
+              expectedSha256 = parseSha256ForAsset(sumsText, apkAssetName);
+            }
+          }
+        }
+      }
+
+      if (isNewerVersion(latestVersion, currentVersion)) {
         return UpdateCheckResult(
           hasUpdate: true,
           latestVersion: latestVersion,
           releaseUrl: releaseUrl,
           message:
               'Đã có phiên bản mới v$latestVersion (hiện tại: v$currentVersion).',
+          apkDownloadUrl: apkDownloadUrl,
+          apkAssetName: apkAssetName,
+          expectedSha256: expectedSha256,
+          apkSizeBytes: apkSizeBytes,
+          releaseNotes: releaseNotes,
         );
       }
 
@@ -98,6 +173,11 @@ class UpdateCheckService {
         latestVersion: latestVersion,
         releaseUrl: releaseUrl,
         message: 'Bạn đang dùng phiên bản mới nhất (v$currentVersion).',
+        apkDownloadUrl: apkDownloadUrl,
+        apkAssetName: apkAssetName,
+        expectedSha256: expectedSha256,
+        apkSizeBytes: apkSizeBytes,
+        releaseNotes: releaseNotes,
       );
     } catch (_) {
       return const UpdateCheckResult(
@@ -112,7 +192,281 @@ class UpdateCheckService {
     }
   }
 
-  static String _normalizeVersion(String raw) {
+  /// Streams the release APK to the Android cache directory, verifies SHA-256 when provided,
+  /// and invokes the native Android package installer via [FileProvider].
+  static Future<void> downloadAndVerifyApk(
+    UpdateCheckResult result, {
+    required void Function(double progress) onProgress,
+    void Function(String stage)? onStageChanged,
+  }) async {
+    final downloadUrl = result.apkDownloadUrl?.trim() ?? '';
+    if (downloadUrl.isEmpty) {
+      throw const FormatException(
+        'Bản phát hành chưa có tệp APK tải trực tiếp. Hãy mở trên trình duyệt.',
+      );
+    }
+
+    onStageChanged?.call('Đang chuẩn bị tải tệp APK...');
+    onProgress(0.0);
+
+    final cacheDirPath = await _resolveCacheDirectoryPath();
+    final safeVersion = result.latestVersion.replaceAll(
+      RegExp(r'[^0-9A-Za-z._-]'),
+      '_',
+    );
+    final apkFile = File(
+      '$cacheDirPath${Platform.pathSeparator}kidguard_update_$safeVersion.apk',
+    );
+    if (await apkFile.exists()) {
+      await apkFile.delete();
+    }
+
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    IOSink? sink;
+    try {
+      final request = await client.getUrl(Uri.parse(downloadUrl));
+      request.followRedirects = true;
+      request.headers.set(
+        HttpHeaders.userAgentHeader,
+        'KidGuard-Parent/$currentVersion',
+      );
+
+      final response = await request.close().timeout(
+        const Duration(seconds: 30),
+      );
+      if (response.statusCode != HttpStatus.ok) {
+        throw FormatException(
+          'Không thể tải tệp APK (mã máy chủ ${response.statusCode}).',
+        );
+      }
+
+      final totalBytes = response.contentLength > 0
+          ? response.contentLength
+          : (result.apkSizeBytes ?? 0);
+      var receivedBytes = 0;
+
+      onStageChanged?.call('Đang tải tệp APK...');
+      sink = apkFile.openWrite();
+      await for (final chunk in response) {
+        sink.add(chunk);
+        receivedBytes += chunk.length;
+        if (totalBytes > 0) {
+          onProgress((receivedBytes / totalBytes).clamp(0.0, 0.98));
+        }
+      }
+      await sink.flush();
+      await sink.close();
+      sink = null;
+
+      onProgress(0.99);
+      onStageChanged?.call('Đang kiểm tra mã toàn vẹn SHA-256...');
+
+      final expected = result.expectedSha256?.trim().toLowerCase() ?? '';
+      if (expected.isNotEmpty) {
+        final digest = await sha256.bind(apkFile.openRead()).first;
+        final actual = digest.toString().toLowerCase();
+        if (actual != expected) {
+          if (await apkFile.exists()) {
+            await apkFile.delete();
+          }
+          throw const FormatException(
+            'Tệp APK tải về không khớp mã kiểm tra SHA-256! '
+            'Đã tự động xóa tệp để đảm bảo an toàn. Vui lòng thử lại hoặc tải từ trình duyệt.',
+          );
+        }
+      }
+
+      onProgress(1.0);
+      onStageChanged?.call('Đang mở trình cài đặt Android...');
+
+      await _updaterChannel.invokeMethod<void>(
+        'installApk',
+        <String, dynamic>{'path': apkFile.path},
+      );
+    } catch (e) {
+      if (sink != null) {
+        try {
+          await sink.close();
+        } catch (_) {}
+      }
+      if (e is FormatException) {
+        rethrow;
+      }
+      if (e is PlatformException) {
+        throw FormatException(
+          e.message?.trim().isNotEmpty == true
+              ? e.message!.trim()
+              : 'Không thể mở trình cài đặt APK. Hãy kiểm tra quyền "Cài đặt ứng dụng không xác định".',
+        );
+      }
+      throw FormatException('Tải hoặc cài đặt bản cập nhật thất bại: $e');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Opens [url] in the system browser via native Android Intent.
+  static Future<bool> openUrlInBrowser(String url) async {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) {
+      return false;
+    }
+    try {
+      final opened = await _updaterChannel.invokeMethod<bool>(
+        'openUrl',
+        <String, dynamic>{'url': trimmed},
+      );
+      return opened == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<String> _resolveCacheDirectoryPath() async {
+    try {
+      final path = await _updaterChannel.invokeMethod<String>('getCacheDir');
+      if (path != null && path.trim().isNotEmpty) {
+        return path.trim();
+      }
+    } catch (_) {
+      // Fallback to system temp directory (e.g. during non-Android tests).
+    }
+    return Directory.systemTemp.path;
+  }
+
+  static List<Map<String, dynamic>> _extractAssets(Object? rawAssets) {
+    if (rawAssets is! List) {
+      return const <Map<String, dynamic>>[];
+    }
+    return rawAssets
+        .whereType<Map<dynamic, dynamic>>()
+        .map((m) => Map<String, dynamic>.from(m))
+        .toList(growable: false);
+  }
+
+  /// Picks the right APK asset based on whether this installation uses dynamic/public config.
+  static Map<String, dynamic>? selectApkAsset(
+    List<Map<String, dynamic>> assets, {
+    required bool preferPublicApk,
+  }) {
+    Map<String, dynamic>? findByName(String target) {
+      final targetLower = target.toLowerCase();
+      for (final asset in assets) {
+        final name = (asset['name'] as String? ?? '').trim().toLowerCase();
+        if (name == targetLower) {
+          return asset;
+        }
+      }
+      return null;
+    }
+
+    if (preferPublicApk) {
+      final publicApk = findByName('KidGuard-Parent-Public.apk');
+      if (publicApk != null) {
+        return publicApk;
+      }
+      final standardApk = findByName('KidGuard-Parent.apk');
+      if (standardApk != null) {
+        return standardApk;
+      }
+    } else {
+      final standardApk = findByName('KidGuard-Parent.apk');
+      if (standardApk != null) {
+        return standardApk;
+      }
+      final publicApk = findByName('KidGuard-Parent-Public.apk');
+      if (publicApk != null) {
+        return publicApk;
+      }
+    }
+
+    for (final asset in assets) {
+      final name = (asset['name'] as String? ?? '').trim().toLowerCase();
+      if (name.endsWith('.apk')) {
+        return asset;
+      }
+    }
+    return null;
+  }
+
+  static Map<String, dynamic>? _findSha256SumsAsset(
+    List<Map<String, dynamic>> assets,
+  ) {
+    for (final asset in assets) {
+      final name = (asset['name'] as String? ?? '').trim().toLowerCase();
+      if (name == 'sha256sums.txt' || name.contains('sha256')) {
+        return asset;
+      }
+    }
+    return null;
+  }
+
+  static String? _extractDigestSha256(Object? rawDigest) {
+    if (rawDigest is! String) {
+      return null;
+    }
+    final cleaned = rawDigest.trim().toLowerCase();
+    final match = RegExp(r'^(?:sha256:)?([a-f0-9]{64})$').firstMatch(cleaned);
+    return match?.group(1);
+  }
+
+  static Future<String?> _fetchTextBestEffort(
+    HttpClient client,
+    String url,
+  ) async {
+    try {
+      final request = await client.getUrl(Uri.parse(url));
+      request.followRedirects = true;
+      request.headers.set(
+        HttpHeaders.userAgentHeader,
+        'KidGuard-Parent/$currentVersion',
+      );
+      final response = await request.close().timeout(
+        const Duration(seconds: 10),
+      );
+      if (response.statusCode != HttpStatus.ok) {
+        return null;
+      }
+      return await response.transform(utf8.decoder).join();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Parses a standard `SHA256SUMS.txt` file and returns the 64-char lowercase hex hash
+  /// matching [assetName] (case-insensitive, supports `*file` and `./dir/file` paths).
+  static String? parseSha256ForAsset(String sumsContent, String assetName) {
+    final targetName = assetName.trim().toLowerCase();
+    if (targetName.isEmpty || sumsContent.trim().isEmpty) {
+      return null;
+    }
+
+    final linePattern = RegExp(r'^([a-fA-F0-9]{64})\s+\*?(.+)$');
+    for (final rawLine in LineSplitter.split(sumsContent)) {
+      final line = rawLine.trim();
+      if (line.isEmpty || line.startsWith('#')) {
+        continue;
+      }
+      final match = linePattern.firstMatch(line);
+      if (match == null) {
+        continue;
+      }
+      final hash = match.group(1)!.toLowerCase();
+      var fileEntry = match.group(2)!.trim();
+      if (fileEntry.startsWith('*')) {
+        fileEntry = fileEntry.substring(1).trim();
+      }
+      // Compare basename so `./dist/KidGuard-Parent-Public.apk` matches `KidGuard-Parent-Public.apk`.
+      final normalizedPath = fileEntry.replaceAll('\\', '/');
+      final baseName = normalizedPath.split('/').last.trim().toLowerCase();
+      if (baseName == targetName || normalizedPath.toLowerCase() == targetName) {
+        return hash;
+      }
+    }
+    return null;
+  }
+
+  static String normalizeVersion(String raw) {
     var cleaned = raw.trim();
     if (cleaned.startsWith('v') || cleaned.startsWith('V')) {
       cleaned = cleaned.substring(1);
@@ -128,9 +482,10 @@ class UpdateCheckService {
     return cleaned.trim();
   }
 
-  static bool _isNewerVersion(String latest, String current) {
-    final latestParts = _parseSemverParts(latest);
-    final currentParts = _parseSemverParts(current);
+  /// Returns true when [latest] is strictly newer than [current] using semantic versioning.
+  static bool isNewerVersion(String latest, String current) {
+    final latestParts = _parseSemverParts(normalizeVersion(latest));
+    final currentParts = _parseSemverParts(normalizeVersion(current));
     final maxLen = latestParts.length > currentParts.length
         ? latestParts.length
         : currentParts.length;
