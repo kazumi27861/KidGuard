@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/global_config.dart';
 import '../services/app_lock_service.dart';
 import '../services/fcm_service.dart';
+import '../services/firebase_config_service.dart';
 import '../services/firestore_service.dart';
 import '../services/parent_role_service.dart';
 import '../services/theme_service.dart';
@@ -300,6 +301,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) {
         setState(() {
           _isSavingPin = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _switchFirebaseProject() async {
+    final currentProject =
+        FirebaseConfigService.instance.activeProjectId ?? 'chưa rõ';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Đổi dự án Firebase'),
+        content: Text(
+          'Hiện đang kết nối dự án "$currentProject".\n\n'
+          'Bạn có muốn đăng xuất và nạp lại tệp google-services.json khác không?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Đổi dự án'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) {
+      return;
+    }
+
+    setState(() {
+      _isSigningOut = true;
+    });
+
+    try {
+      await FcmService.instance.unregisterCurrentToken();
+      await FirebaseAuth.instance.signOut();
+      await FirebaseConfigService.instance.clearRuntimeConfig();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSigningOut = false;
         });
       }
     }
@@ -1049,53 +1095,94 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 14),
 
-            // Khối 6: Phiên bản v2.0.0 & Kiểm tra cập nhật
+            // Khối 6: Phiên bản v2.0.0 & Dự án Firebase & Kiểm tra cập nhật
             Container(
               decoration: appColors.cardDecoration(),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: appColors.accent.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.system_update_rounded,
-                    color: appColors.accent,
-                    size: 22,
-                  ),
-                ),
-                title: const Text(
-                  'Phiên bản v${UpdateCheckService.currentBuildVersion} & Kiểm tra cập nhật',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  _isCheckingUpdate
-                      ? 'Đang kiểm tra phiên bản mới từ GitHub...'
-                      : 'Chạm để kiểm tra bản cập nhật mới nhất của KidGuard',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: appColors.secondaryText,
-                  ),
-                ),
-                trailing: _isCheckingUpdate
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2.2),
-                      )
-                    : Icon(
-                        Icons.chevron_right_rounded,
+              child: Column(
+                children: [
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: AppColors.emerald.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.cloud_done_rounded,
+                        color: AppColors.emerald,
+                        size: 22,
+                      ),
+                    ),
+                    title: Text(
+                      'Dự án Firebase (${FirebaseConfigService.instance.activeProjectId ?? 'chưa rõ'})',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      'Chạm để đổi dự án hoặc nạp lại tệp google-services.json',
+                      style: textTheme.bodySmall?.copyWith(
                         color: appColors.secondaryText,
                       ),
-                onTap: _isCheckingUpdate
-                    ? null
-                    : () {
-                        HapticFeedback.lightImpact();
-                        _checkForUpdates();
-                      },
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      color: appColors.secondaryText,
+                    ),
+                    onTap: _isSigningOut
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            _switchFirebaseProject();
+                          },
+                  ),
+                  const Divider(height: 8),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: appColors.accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.system_update_rounded,
+                        color: appColors.accent,
+                        size: 22,
+                      ),
+                    ),
+                    title: const Text(
+                      'Phiên bản v${UpdateCheckService.currentBuildVersion} & Kiểm tra cập nhật',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      _isCheckingUpdate
+                          ? 'Đang kiểm tra phiên bản mới từ GitHub...'
+                          : 'Chạm để kiểm tra bản cập nhật mới nhất của KidGuard',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: appColors.secondaryText,
+                      ),
+                    ),
+                    trailing: _isCheckingUpdate
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2.2),
+                          )
+                        : Icon(
+                            Icons.chevron_right_rounded,
+                            color: appColors.secondaryText,
+                          ),
+                    onTap: _isCheckingUpdate
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            _checkForUpdates();
+                          },
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 16),

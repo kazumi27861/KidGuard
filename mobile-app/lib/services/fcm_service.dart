@@ -1,21 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../models/blocked_log.dart';
+import 'firebase_config_service.dart';
 import 'firestore_service.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  try {
-    await Firebase.initializeApp();
-  } catch (_) {
-    // Ignore if already initialized or missing google-services.json
-  }
+  await FirebaseConfigService.ensureBackgroundInitialized();
 }
 
 /// Manages FCM permissions, token registration to config/global, foreground alerts, and tap tab routing.

@@ -3,9 +3,16 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("com.google.gms.google-services")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val isPublicKeylessBuild = System.getenv("KIDGUARD_PUBLIC_BUILD") == "1" ||
+    project.hasProperty("publicBuild")
+if (!isPublicKeylessBuild && file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+} else {
+    logger.lifecycle("[KidGuard] Skipping com.google.gms.google-services plugin (keyless public build or missing google-services.json).")
 }
 
 val keystoreProperties = Properties()

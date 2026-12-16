@@ -38,6 +38,7 @@ releases/Android/*.aab
 docs/video-tutorial/
 docs/video-tutorial-dual/
 docs/video-tutorial-v2/
+docs/video-tutorial-fulloption/
 releases/*.mp4
 releases/*.srt
 *.wav

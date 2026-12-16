@@ -1,7 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/firebase_config_service.dart';
 import '../theme/app_theme.dart';
+import 'firebase_setup_screen.dart';
 
 /// Parent authentication screen using Firebase Email/Password sign-in.
 class LoginScreen extends StatefulWidget {
@@ -241,6 +243,39 @@ class _LoginScreenState extends State<LoginScreen> {
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
+                        ),
+                        const SizedBox(height: 14),
+                        if ((FirebaseConfigService.instance.activeProjectId ?? '')
+                            .isNotEmpty)
+                          Text(
+                            'Dự án Firebase: ${FirebaseConfigService.instance.activeProjectId}',
+                            textAlign: TextAlign.center,
+                            style: AppTheme.tabular(
+                              textTheme.bodySmall?.copyWith(
+                                color: appColors.secondaryText,
+                              ),
+                            ),
+                          ),
+                        TextButton.icon(
+                          onPressed: _isLoading
+                              ? null
+                              : () async {
+                                  await Navigator.of(context).push<bool>(
+                                    MaterialPageRoute<bool>(
+                                      builder: (_) => const FirebaseSetupScreen(
+                                        allowBack: true,
+                                      ),
+                                    ),
+                                  );
+                                  if (mounted) {
+                                    setState(() {});
+                                  }
+                                },
+                          icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                          label: const Text(
+                            'Đổi dự án Firebase / Nạp lại google-services.json',
+                            textAlign: TextAlign.center,
+                          ),
                         ),
                       ],
                     ),

@@ -4,22 +4,46 @@
 
 ---
 
+## Tổng quan cài đặt siêu nhanh (Chỉ 2 tệp — KHÔNG cần Fork hay Build)
+
+Người dùng phổ thông chỉ cần tải sẵn **2 tệp** từ trang **[GitHub Releases](../../../releases)** và tạo **1 dự án Firebase Spark miễn phí** (dùng chung 1 email Google):
+
+| Thiết bị | Tệp cần tải từ GitHub Releases | Tệp JSON lấy từ Firebase (cùng 1 dự án) |
+|---|---|---|
+| 💻 **Máy tính Windows (của con)** | `KidGuard_Setup_Public.exe` | `firebase-admin.json` *(hoặc `*firebase-adminsdk*.json`)* |
+| 📱 **Điện thoại Android (của bố/mẹ)** | `KidGuard-Parent-Public.apk` | `google-services.json` *(lấy cùng chỗ, mất ~20 giây)* |
+
+---
+
+## Phần 0: Tạo 1 dự án Firebase Spark miễn phí & Tải 2 tệp JSON (Cùng 1 email Google)
+
+1. Truy cập https://console.firebase.google.com/ (đăng nhập bằng Gmail của bố/mẹ) → **Add project** → đặt tên (ví dụ `kidguard-gia-dinh`) → **Create project**.
+2. **Bật đăng nhập phụ huynh:** Vào menu trái **Build → Authentication → Get started → Sign-in method** → bật **Email/Password** → chuyển sang tab **Users → Add user**, tạo tài khoản Email + Mật khẩu cho bố/mẹ.
+3. **Tạo cơ sở dữ liệu Firestore:** Vào **Build → Firestore Database → Create database** → chọn vùng **`asia-southeast1` (Singapore)** → **Start in production mode** → **Create**.
+4. **Dán Security Rules:** Vào tab **Firestore → Rules**, sao chép toàn bộ nội dung tệp [`firestore.rules`](../firestore.rules) dán vào và bấm **Publish**.
+5. **Tải Tệp 1 — `firebase-admin.json` (cho PC):**
+   - Nhấp vào **biểu tượng bánh răng (⚙️)** cạnh **Project Overview** → chọn **Project settings** (*Cài đặt dự án*).
+   - Chuyển sang tab **Service accounts** (*Tài khoản dịch vụ*).
+   - Tại mục **Firebase Admin SDK**, cuộn xuống bấm nút **Generate new private key** → xác nhận **Generate key**.
+   - Tệp dạng `ten-du-an-firebase-adminsdk-xxxx-yyyy.json` sẽ tải về thư mục **Downloads**. *(Bạn có thể giữ nguyên tên trong Downloads hoặc đổi tên thành `firebase-admin.json` — lưu ý trên Windows nếu ẩn đuôi `.json` thì chỉ gõ `firebase-admin`).*
+6. **Tải Tệp 2 — `google-services.json` (cho Android — mất ~20 giây ngay cùng chỗ):**
+   - Vẫn ở màn hình **Project settings (⚙️)** vừa mở, chuyển sang tab **General** (*Chung*).
+   - Cuộn xuống dưới cùng tới mục **Your apps** → bấm biểu tượng **Android**.
+   - Nhập chính xác **Android package name** là **`com.kidguard.parent`** → bấm **Register app**.
+   - Bấm **Download `google-services.json`** và gửi tệp này sang điện thoại Android của bố/mẹ (qua Zalo/Drive/cáp USB).
+
+> ⚠️ **Lưu ý bảo mật:** Giữ kín tệp `firebase-admin.json` cho gia đình, tuyệt đối không gửi lên mạng công cộng hay chia sẻ cho người lạ.
+
+---
+
 ## Phần 1: Cài đặt trên Máy tính (Windows 10/11)
 
-### Bước 0: Cách tự tạo tệp khóa `firebase-admin.json` trên Firebase Console
-Nếu bạn chưa biết lấy tệp khóa cho máy tính ở đâu, hãy làm đúng theo từng bước dưới đây:
-1. Mở https://console.firebase.google.com/ và chọn dự án Firebase của gia đình bạn *(nếu chưa bật **Build → Authentication → Sign-in method → Email/Password** và **Build → Firestore Database**, hãy bật 2 mục này trước)*.
-2. Nhìn menu bên trái trên cùng, bấm **biểu tượng bánh răng (⚙️)** cạnh chữ **Project Overview** → chọn **Project settings** (*Cài đặt dự án*).
-3. Bấm chọn tab **Service accounts** (*Tài khoản dịch vụ*) ở phía trên.
-4. Tại mục **Firebase Admin SDK**, bấm nút **Generate new private key** → chọn **Generate key** để tải tệp JSON dạng `ten-du-an-firebase-adminsdk-xxxx.json` về máy.
-5. *(Không bắt buộc)* Nếu muốn đổi tên thành `firebase-admin.json` trên Windows mà không thấy đuôi `.json`, chỉ gõ `firebase-admin` (tránh thành `firebase-admin.json.json`). Hoặc cứ giữ nguyên tên gốc trong thư mục **Downloads** / đặt cùng thư mục với `KidGuard_Setup_Public.exe`, bộ cài đều tự động tìm thấy!
-
 ### Các bước cài đặt trên PC
-1. Chuẩn bị tệp **`firebase-admin.json`** (hoặc tệp `*firebase-adminsdk*.json` vừa tải ở Bước 0).
-2. Đặt tệp `firebase-admin.json` vào cùng thư mục với **`KidGuard_Setup_Public.exe`** (hoặc để trong `Downloads` / `Desktop`).
+1. Chuẩn bị tệp **`firebase-admin.json`** (hoặc `*firebase-adminsdk*.json` vừa tải ở Phần 0).
+2. Đặt tệp này trong thư mục **Downloads** hoặc đặt cùng thư mục với **`KidGuard_Setup_Public.exe`**.
 3. Nhấp đúp **`KidGuard_Setup_Public.exe`** và chọn **Yes** khi Windows hỏi quyền Administrator:
-   - Nếu trình cài đặt tìm thấy `firebase-admin.json` tự động, quá trình cài sẽ chạy hoàn toàn tự động trong vài giây.
-   - Nếu chưa thấy, màn hình chọn tệp sẽ hiện ra: đặt tên máy hiển thị (ví dụ `PC Phong Hoc - Be Minh`) và bấm **Chọn tệp...** trỏ tới `firebase-admin.json`.
+   - Nếu trình cài đặt tìm thấy tệp khóa Firebase tự động, quá trình cài sẽ chạy hoàn toàn tự động trong vài giây.
+   - Nếu hiện cửa sổ chọn tệp: đặt tên máy hiển thị (ví dụ `PC Phong Hoc - Be Minh`) và bấm **Chọn tệp...** trỏ tới `firebase-admin.json`.
 4. Sau khi cài xong, hệ thống tự động:
    - Khởi chạy dịch vụ bảo vệ nền **`KidGuardService`** (DNS Gia đình `127.0.0.1` & `[::1]`).
    - Khởi chạy ngay **`KidGuard.Tray.exe`** dưới khay hệ thống và đăng ký tự khởi động cùng Windows theo chuẩn `asInvoker`.
@@ -29,11 +53,18 @@ Nếu bạn chưa biết lấy tệp khóa cho máy tính ở đâu, hãy làm �
 
 ---
 
-## Phần 2: Cài đặt & Mở khóa trên Điện thoại (Android)
+## Phần 2: Cài đặt & Kết nối Firebase trên Điện thoại (Android)
 
-1. Tải **`KidGuard-Parent.apk`** từ GitHub Actions / GitHub Releases về điện thoại Android (Android 6.0 trở lên, bật *Cho phép cài đặt từ nguồn này* khi được hỏi).
-2. Mở **KidGuard Phụ Huynh**, đăng nhập bằng tài khoản Email & Mật khẩu đã tạo trong Firebase Authentication.
-3. Khi mở lại app ở những lần sau, nếu đã bật **Khóa ứng dụng**, xác thực bằng **Vân tay / Khuôn mặt** hoặc bấm **Nhập mã PIN phụ huynh** (mã PIN mặc định ban đầu là **`1234`** — hãy đổi ngay ở Tab 4!).
+1. Tải **`KidGuard-Parent-Public.apk`** từ **[GitHub Releases](../../../releases)** về điện thoại Android của bố/mẹ (Android 6.0 trở lên, bật *Cho phép cài đặt từ nguồn này* khi được hỏi).
+2. Mở **KidGuard Phụ Huynh** lần đầu tiên:
+   - Màn hình **"Kết nối dự án Firebase của gia đình"** sẽ tự động hiện ra.
+   - Bấm nút **"Chọn tệp `google-services.json`"** và trỏ tới tệp `google-services.json` vừa tải ở Phần 0 *(hoặc bấm **"Hoặc dán nội dung JSON"** nếu bạn copy văn bản JSON)*.
+   - Ứng dụng sẽ **tự động trích xuất** `apiKey`, `appId`, `messagingSenderId`, `projectId` và **lưu vĩnh viễn** trên điện thoại (bạn không bao giờ phải chọn lại ở các lần mở sau).
+3. Đăng nhập bằng tài khoản **Email & Mật khẩu** phụ huynh đã tạo trong Firebase Authentication ở Phần 0, và cấp quyền **Thông báo** khi Android hỏi:
+   - Dùng đầy đủ **100% tính năng** điều khiển từ xa và nhận **thông báo đẩy FCM tức thì** (xin thêm giờ, truy cập web bị chặn, cảnh báo gỡ phần mềm...).
+   - Nếu có **2 điện thoại (Bố và Mẹ)**, chỉ cần cài `KidGuard-Parent-Public.apk` trên cả 2 máy, chọn cùng tệp `google-services.json` và đăng nhập cùng tài khoản Firebase đó (chọn vai trò **Bố** / **Mẹ** ở Tab 4).
+4. **Đổi dự án Firebase về sau:** Tại màn hình Đăng nhập bấm **"Đổi dự án Firebase / Nạp lại `google-services.json`"**, hoặc vào **Tab 4 (Cài đặt) → Dự án Firebase**.
+5. Khi mở lại app ở những lần sau, nếu đã bật **Khóa ứng dụng**, xác thực bằng **Vân tay / Khuôn mặt** hoặc bấm **Nhập mã PIN phụ huynh** (mã PIN mặc định ban đầu là **`1234`** — hãy đổi ngay ở Tab 4!).
 
 ---
 
@@ -89,6 +120,8 @@ Nhấp chuột phải vào biểu tượng chiếc khiên **KidGuard** cạnh đ
 
 | Tình huống | Cách xử lý |
 |---|---|
-| Kiểm tra lý do lỗi khởi động Tray | Xem nhật ký tại `C:\ProgramData\KidGuard\tray_startup.log`. |
+| App Android báo *"chọn nhầm tệp firebase-admin.json"* | Bạn đã chọn nhầm tệp của máy tính PC (`firebase-adminsdk`). Trên điện thoại Android hãy chọn tệp **`google-services.json`** tải ở tab **Project settings → General → Your apps (Android)**. |
+| Đăng nhập Android báo lỗi hoặc không tải được dữ liệu | Kiểm tra lại ở Firebase Console đã bật **Authentication (Email/Password)**, đã tạo **Firestore Database**, và đã **Publish** nội dung [`firestore.rules`](../firestore.rules) chưa. |
+| Kiểm tra lý do lỗi khởi động Tray trên PC | Xem nhật ký tại `C:\ProgramData\KidGuard\tray_startup.log`. |
 | Mất mạng sau khi tắt nóng máy lúc đang bảo trì | Chạy tệp `tools\Restore-DNS.bat` với quyền Administrator để khôi phục DNS DHCP ngay lập tức. |
 | Muốn chuyển dữ liệu sang máy tính mới mà không bị trùng thẻ máy | Xóa thẻ máy cũ bằng nút 3 chấm hoặc nhấn giữ trên App Android (máy cũ tự ngắt kết nối). |

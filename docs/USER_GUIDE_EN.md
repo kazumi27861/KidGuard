@@ -4,18 +4,43 @@
 
 ---
 
+## Super-Quick Setup Overview (Just 2 Files — NO Forking or Building)
+
+Everyday parents only need **2 prebuilt files** from **[GitHub Releases](../../../releases)** and **1 free Firebase Spark project** (under the same Google email):
+
+| Device | File from GitHub Releases | JSON File from Firebase (same project) |
+|---|---|---|
+| 💻 **Child's Windows PC** | `KidGuard_Setup_Public.exe` | `firebase-admin.json` *(or `*firebase-adminsdk*.json`)* |
+| 📱 **Parent's Android Phone** | `KidGuard-Parent-Public.apk` | `google-services.json` *(takes ~20s in the same settings page)* |
+
+---
+
+## Part 0: Create 1 Free Firebase Spark Project & Download Both JSON Files
+
+1. Open https://console.firebase.google.com/ (sign in with your parent Gmail) → **Add project** → name it (e.g., `kidguard-family`) → **Create project**.
+2. **Enable Parent Login:** Go to **Build → Authentication → Get started → Sign-in method** → enable **Email/Password** → open **Users → Add user** and create your parent Email + Password account.
+3. **Create Firestore Database:** Go to **Build → Firestore Database → Create database** → choose your nearest region → **Start in production mode** → **Create**.
+4. **Publish Security Rules:** Go to **Firestore → Rules**, paste the contents of [`firestore.rules`](../firestore.rules), and click **Publish**.
+5. **Download File 1 — `firebase-admin.json` (for Windows PC):**
+   - Click the **gear icon (⚙️)** next to **Project Overview** → select **Project settings**.
+   - Switch to the **Service accounts** tab.
+   - Under **Firebase Admin SDK**, scroll down and click **Generate new private key** → confirm **Generate key**.
+   - A file named `your-project-firebase-adminsdk-xxxx-yyyy.json` downloads to **Downloads**. *(Keep it in Downloads or rename it to `firebase-admin.json` — tip: if Windows hides `.json`, type only `firebase-admin`.)*
+6. **Download File 2 — `google-services.json` (for Android — takes ~20s in the same place):**
+   - Still inside **Project settings (⚙️)**, switch to the **General** tab.
+   - Scroll to **Your apps** → click the **Android** icon.
+   - Enter the exact **Android package name**: **`com.kidguard.parent`** → click **Register app**.
+   - Click **Download `google-services.json`** and transfer it to the parent's Android phone.
+
+> ⚠️ **Security Note:** Keep `firebase-admin.json` private for your family; never upload or share it publicly.
+
+---
+
 ## Part 1: Windows PC Installation (Windows 10/11 x64)
 
-### Step 0: How to Create Your `firebase-admin.json` Key File
-1. Open https://console.firebase.google.com/ and open your family's Firebase project *(ensure **Build → Authentication → Sign-in method → Email/Password** and **Build → Firestore Database** are enabled first)*.
-2. Click the **gear icon (⚙️)** next to **Project Overview** in the top-left menu → select **Project settings**.
-3. Open the **Service accounts** tab at the top.
-4. Under **Firebase Admin SDK**, click **Generate new private key** → confirm **Generate key** to download `your-project-firebase-adminsdk-xxxx.json` to your **Downloads** folder.
-5. *(Optional)* If you rename it manually on Windows while file extensions are hidden, type only `firebase-admin` (to avoid `firebase-admin.json.json`). Or simply keep the original `*firebase-adminsdk*.json` filename in **Downloads** or alongside `KidGuard_Setup_Public.exe` — the installer detects it automatically!
-
 ### PC Installation Steps
-1. Have your **`firebase-admin.json`** (or `*firebase-adminsdk*.json` from Step 0) ready.
-2. Place `firebase-admin.json` next to **`KidGuard_Setup_Public.exe`** (or in your `Downloads` / `Desktop` folder).
+1. Have your **`firebase-admin.json`** (or `*firebase-adminsdk*.json` from Part 0) ready.
+2. Keep it in **Downloads** or place it next to **`KidGuard_Setup_Public.exe`**.
 3. Double-click **`KidGuard_Setup_Public.exe`** and approve the Administrator UAC prompt:
    - If the installer finds `firebase-admin.json` automatically, setup completes cleanly in seconds.
    - Otherwise, enter the PC display name (e.g., `Study PC - Minh`) and browse to `firebase-admin.json`.
@@ -30,9 +55,16 @@
 
 ## Part 2: Android Parent App Setup & App Lock
 
-1. Install **`KidGuard-Parent.apk`** from GitHub Actions or GitHub Releases on the parent's Android phone (Android 6.0+).
-2. Open **KidGuard Phụ Huynh** and sign in with the Email & Password created in Firebase Authentication.
-3. On subsequent launches (when App Lock is enabled in Tab 4), unlock via **Fingerprint / Biometrics** or tap **Enter Parent PIN** (the default PIN is **`1234`** — change it right away in Tab 4!).
+1. Download **`KidGuard-Parent-Public.apk`** from **[GitHub Releases](../../../releases)** onto the parent's Android phone (Android 6.0+, allow installing unknown apps when prompted).
+2. Open **KidGuard Phụ Huynh** for the first time:
+   - The **"Kết nối dự án Firebase của gia đình"** (Connect Family Firebase Project) screen appears automatically.
+   - Tap **"Chọn tệp `google-services.json`"** and pick the `google-services.json` file you downloaded in Part 0 *(or tap **"Hoặc dán nội dung JSON"** to paste its contents)*.
+   - The app automatically extracts `apiKey`, `appId`, `messagingSenderId`, and `projectId`, and **persists them permanently** on your device.
+3. Sign in with the **Email & Password** created in Firebase Authentication (Part 0) and grant notification permission:
+   - Enjoy **100% of features including instant FCM push notifications** (extra-time requests, blocked-site alerts, tamper alerts).
+   - Setting up both **Mom's and Dad's phones**? Install `KidGuard-Parent-Public.apk` on both, load the same `google-services.json`, and tag each phone's role (**Bố** / **Mẹ**) in Tab 4!
+4. **Switching Firebase projects later:** Tap **"Đổi dự án Firebase / Nạp lại `google-services.json`"** on the Login screen or inside **Tab 4 (Settings) → Dự án Firebase**.
+5. On subsequent launches (when App Lock is enabled in Tab 4), unlock via **Fingerprint / Biometrics** or tap **Enter Parent PIN** (the default PIN is **`1234`** — change it right away in Tab 4!).
 
 ---
 
@@ -88,6 +120,8 @@ Right-click the **KidGuard** shield icon in the Windows notification area:
 
 | Issue | Resolution |
 |---|---|
+| Android app says *"wrong file (`firebase-admin.json`)"* | You selected the PC Admin SDK JSON by mistake. On Android, pick **`google-services.json`** from **Project settings → General → Your apps (Android)**. |
+| Login fails or data never loads on Android | Verify **Authentication (Email/Password)** is enabled, **Firestore Database** is created, and [`firestore.rules`](../firestore.rules) is **Published**. |
 | Inspect Tray startup diagnostics | Open `C:\ProgramData\KidGuard\tray_startup.log`. |
 | Restore normal DNS after unexpected shutdown during maintenance | Run `tools\Restore-DNS.bat` as Administrator to reset adapters back to DHCP and clear browser policies. |
 | Clean up old PC profiles after reinstalling Windows | Use the 3-dot delete menu or long-press multi-select delete in Tab 1. |

@@ -7,7 +7,7 @@
 [![License: Non-Commercial](https://img.shields.io/badge/License-Non--Commercial-orange.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/Version-2.0.0-4F46E5.svg)](../../releases)
 [![PC Agent](https://img.shields.io/badge/PC%20Agent-Freeware%20Windows%20x64-512BD4.svg)](#quick-install-open-core-model)
-[![Mobile App](https://img.shields.io/badge/Parent%20App-Flutter%20Android%20(Source)-02569B.svg)](#zero-sdk-android-apk-build-via-github-actions)
+[![Mobile App](https://img.shields.io/badge/Parent%20App-Ready%20APK%20%2B%20Flutter%20Source-02569B.svg)](#quick-install-just-2-files--no-forking-or-building-required)
 [![Firebase](https://img.shields.io/badge/Backend-Firebase%20Spark%20(Free)-FFCA28.svg)](#5-minute-free-firebase-spark-setup)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](#privacy--security-pledge)
 
@@ -77,9 +77,9 @@ flowchart LR
 2. **Enable Parent Authentication:** Go to **Build → Authentication → Get started → Sign-in method** → enable **Email/Password** → open **Users → Add user** and create your parent account.
 3. **Create Firestore Database:** Go to **Build → Firestore Database → Create database** → pick your nearest region → **Start in production mode** → **Create**.
 4. **Publish Security Rules:** Open **Firestore → Rules**, paste the contents of [`firestore.rules`](firestore.rules), and click **Publish**.
-5. **Download Your Family Credentials:**
-   - **Android App:** Project Overview → click the **Android** icon → enter Package Name `com.kidguard.parent` → download **`google-services.json`**.
-   - **Windows PC Agent:** Follow the step-by-step click-by-click instructions below to create **`firebase-admin.json`**.
+5. **Download Your 2 Family JSON Files (same Google email / same Firebase project):**
+   - **File 1 — For Windows PC (`firebase-admin.json`):** Follow the step-by-step click-by-click instructions right below.
+   - **File 2 — For Android Phone (`google-services.json`, takes ~20 seconds in the same place):** In **Project settings (⚙️) → General**, scroll to **Your apps** → click the **Android** icon → enter Package Name **`com.kidguard.parent`** → click **Register app** → click **Download `google-services.json`**.
 
 ### 🔑 Step-by-Step: How to Create `firebase-admin.json`
 
@@ -97,16 +97,23 @@ flowchart LR
 
 ---
 
-## 📥 Quick Install (Open-Core Model)
+## 📥 Quick Install (Just 2 Files — No Forking or Building Required)
 
-- **Windows PC (Child's PC):** Download the precompiled, keyless installer **`KidGuard_Setup_Public.exe`** from **[GitHub Releases](../../releases)** — place your family's `firebase-admin.json` in the same folder and run it.
-- **Android Phone (Parent):** Fork this repository and run GitHub Actions below to compile your personalized **`KidGuard-Parent.apk`**.
+Non-technical parents do **not** need .NET, Flutter, or GitHub Actions. Simply download **2 prebuilt files** from **[GitHub Releases](../../releases)**:
 
----
+1. **On the child's Windows PC — download `KidGuard_Setup_Public.exe`:**
+   - Run `KidGuard_Setup_Public.exe` and select your **`firebase-admin.json`** file (the installer automatically detects `*firebase-adminsdk*.json` in your `Downloads` folder or alongside the setup executable).
+   - Setup installs the Family DNS shield, anti-bypass protection, and reliable Windows auto-startup in seconds.
 
-## ⚙️ Zero-SDK Android APK Build via GitHub Actions
+2. **On the parent's Android phone — download `KidGuard-Parent-Public.apk`:**
+   - Install and open **KidGuard Phụ Huynh** (keyless universal APK — works with any family's Firebase project).
+   - On first launch, the **"Connect Your Family Firebase Project"** screen appears → tap **"Chọn tệp `google-services.json`"** (or paste the JSON text).
+   - The app automatically extracts `apiKey`, `appId`, `messagingSenderId`, and `projectId`, saves them permanently, and signs in with your Email & Password — unlocking **100% of features including instant FCM push notifications**!
 
-No Flutter installation is needed on your computer:
+<details>
+<summary>⚙️ Optional: Build a Personalized Embedded-Config APK via GitHub Actions</summary>
+
+If you prefer an APK pre-baked with your `google-services.json` (so parents never have to select the file on multiple phones):
 
 1. **Fork** this repository to your GitHub account.
 2. Encode your `google-services.json` as Base64:
@@ -119,7 +126,8 @@ No Flutter installation is needed on your computer:
      base64 -w 0 path/to/google-services.json
      ```
 3. In your forked repository, go to **Settings → Secrets and variables → Actions → New repository secret**, create **`GOOGLE_SERVICES_JSON_B64`**, and paste the Base64 string.
-4. Go to **Actions → Build & Release KidGuard (Android Parent App) → Run workflow** and wait ~3–5 minutes to download **`KidGuard-Parent.apk`** and install it on the parent's Android phone.
+4. Go to **Actions → Build & Release KidGuard (Android Parent App) → Run workflow** and wait ~3–5 minutes to download **`KidGuard-Parent.apk`** (and **`KidGuard-Parent-Public.apk`**).
+</details>
 
 ---
 

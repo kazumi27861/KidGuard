@@ -1,12 +1,13 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'screens/firebase_setup_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'services/app_lock_service.dart';
 import 'services/fcm_service.dart';
+import 'services/firebase_config_service.dart';
 import 'services/parent_role_service.dart';
 import 'services/theme_service.dart';
 import 'theme/app_theme.dart';
@@ -18,22 +19,18 @@ Future<void> main() async {
   await AppLockService.instance.initialize();
   await ParentRoleService.instance.initialize();
 
-  String? firebaseInitError;
-  try {
-    await Firebase.initializeApp();
+  final firebaseReady = await FirebaseConfigService.instance
+      .initializeOnStartup();
+  if (firebaseReady) {
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
     await FcmService.instance.initialize();
-  } catch (e) {
-    firebaseInitError = e.toString();
   }
 
-  runApp(KidGuardApp(firebaseInitError: firebaseInitError));
+  runApp(const KidGuardApp());
 }
 
 class KidGuardApp extends StatelessWidget {
-  const KidGuardApp({super.key, this.firebaseInitError});
-
-  final String? firebaseInitError;
+  const KidGuardApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -46,9 +43,15 @@ class KidGuardApp extends StatelessWidget {
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),
           themeMode: themeMode,
-          home: firebaseInitError != null
-              ? _FirebaseConfigMissingScreen(errorMessage: firebaseInitError!)
-              : const AppLockGate(child: _AuthGate()),
+          home: ValueListenableBuilder<bool>(
+            valueListenable: FirebaseConfigService.instance.isReadyNotifier,
+            builder: (context, isFirebaseReady, _) {
+              if (!isFirebaseReady) {
+                return const FirebaseSetupScreen();
+              }
+              return const AppLockGate(child: _AuthGate());
+            },
+          ),
         );
       },
     );
@@ -74,48 +77,6 @@ class _AuthGate extends StatelessWidget {
         }
         return const LoginScreen();
       },
-    );
-  }
-}
-
-class _FirebaseConfigMissingScreen extends StatelessWidget {
-  const _FirebaseConfigMissingScreen({required this.errorMessage});
-
-  final String errorMessage;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.cloud_off_rounded, size: 56),
-                const SizedBox(height: 16),
-                const Text(
-                  'Chưa cấu hình Firebase Android',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Hãy thêm tệp google-services.json vào android/app/google-services.json rồi khởi động lại ứng dụng.',
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  errorMessage,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

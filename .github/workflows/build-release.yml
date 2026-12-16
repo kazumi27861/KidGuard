@@ -49,7 +49,6 @@ jobs:
           test -s mobile-app/android/app/google-services.json
 
       - name: Configure optional release keystore signing
-        if: steps.check_secret.outputs.configured == 'true'
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -66,20 +65,29 @@ jobs:
           fi
 
       - name: Setup Java 17
-        if: steps.check_secret.outputs.configured == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
       - name: Setup Flutter
-        if: steps.check_secret.outputs.configured == 'true'
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
           cache: true
 
-      - name: Build KidGuard-Parent.apk
+      - name: Build Universal Keyless KidGuard-Parent-Public.apk
+        working-directory: mobile-app
+        env:
+          KIDGUARD_PUBLIC_BUILD: "1"
+        run: |
+          flutter pub get
+          flutter build apk --release
+          mkdir -p ../releases/Android
+          cp build/app/outputs/flutter-apk/app-release.apk ../releases/Android/KidGuard-Parent-Public.apk
+          ls -lh ../releases/Android/KidGuard-Parent-Public.apk
+
+      - name: Build Personalized KidGuard-Parent.apk (when GOOGLE_SERVICES_JSON_B64 is set)
         if: steps.check_secret.outputs.configured == 'true'
         working-directory: mobile-app
         run: |
@@ -89,12 +97,11 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk ../releases/Android/KidGuard-Parent.apk
           ls -lh ../releases/Android/KidGuard-Parent.apk
 
-      - name: Upload Android APK artifact
-        if: steps.check_secret.outputs.configured == 'true'
+      - name: Upload Android APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: KidGuard-Android-APK
-          path: releases/Android/KidGuard-Parent.apk
+          path: releases/Android/*.apk
           if-no-files-found: error
 
   publish-release:

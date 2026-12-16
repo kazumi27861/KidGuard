@@ -7,7 +7,7 @@
 [![License: Non-Commercial](https://img.shields.io/badge/License-Non--Commercial-orange.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/Version-2.0.0-4F46E5.svg)](../../releases)
 [![PC Agent](https://img.shields.io/badge/PC%20Agent-Freeware%20Windows%20x64-512BD4.svg)](#tải-và-cài-đặt-nhanh-open-core)
-[![Mobile App](https://img.shields.io/badge/Parent%20App-Flutter%20Android%20(Source)-02569B.svg)](#tự-động-build-app-android-bằng-github-actions)
+[![Mobile App](https://img.shields.io/badge/Parent%20App-Ready%20APK%20%2B%20Flutter%20Source-02569B.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--không-cần-fork-hay-build)
 [![Firebase](https://img.shields.io/badge/Backend-Firebase%20Spark%20(Free)-FFCA28.svg)](#thiết-lập-firebase-spark-miễn-phí-trong-5-phút)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](#cam-kết-bảo-mật--quyền-riêng-tư)
 
@@ -77,9 +77,9 @@ flowchart LR
 2. **Bật đăng nhập Phụ huynh:** Vào **Build → Authentication → Get started → Sign-in method** → bật **Email/Password** → sang tab **Users → Add user** tạo tài khoản Email & Mật khẩu cho bố/mẹ.
 3. **Tạo cơ sở dữ liệu Firestore:** Vào **Build → Firestore Database → Create database** → chọn khu vực `asia-southeast1` (Singapore) → **Start in production mode** → **Create**.
 4. **Dán Security Rules:** Vào tab **Firestore → Rules**, sao chép toàn bộ nội dung tệp [`firestore.rules`](firestore.rules) dán vào và nhấn **Publish**.
-5. **Tải 2 tệp khóa riêng của gia đình:**
-   - **Cho Android:** Trang chủ dự án → nhấn biểu tượng **Android** → nhập Package name chính xác `com.kidguard.parent` → tải **`google-services.json`**.
-   - **Cho PC:** Lấy tệp **`firebase-admin.json`** theo hướng dẫn từng bước chi tiết ngay dưới đây.
+5. **Tải 2 tệp JSON của gia đình (cùng 1 tài khoản Google / 1 dự án Firebase):**
+   - **Tệp 1 — Cho máy tính PC (`firebase-admin.json`):** Lấy theo 7 bước chi tiết ngay dưới đây.
+   - **Tệp 2 — Cho điện thoại Android (`google-services.json`, mất ~20 giây ngay cùng chỗ):** Ở **Project settings (⚙️) → tab General**, cuộn xuống mục **Your apps** → bấm biểu tượng **Android** → nhập chính xác Android package name là **`com.kidguard.parent`** → bấm **Register app** → bấm **Download `google-services.json`**.
 
 ### 🔑 Hướng dẫn chi tiết cách tạo tệp `firebase-admin.json` (từng cú nhấp chuột)
 
@@ -99,14 +99,24 @@ Nhiều phụ huynh lần đầu dùng Firebase thường bỏ sót mục này �
 
 ---
 
-## 📥 Tải và Cài đặt nhanh (Open-Core)
+## 📥 Tải và Cài đặt nhanh (Chỉ 2 tệp — Không cần Fork hay Build)
 
-- **Trên máy tính Windows của con:** Tải sẵn **`KidGuard_Setup_Public.exe`** tại **[GitHub Releases](../../releases)** (không cần cài .NET SDK). Đặt tệp `firebase-admin.json` của gia đình bạn cạnh file cài rồi chạy là xong!
-- **Trên điện thoại Android của bố/mẹ:** Fork repo này và chạy GitHub Actions theo hướng dẫn bên dưới để tự build **`KidGuard-Parent.apk`** gắn sẵn dự án Firebase riêng của bạn.
+Người dùng phổ thông **không cần cài .NET, không cần Flutter, không cần Fork GitHub**. Chỉ cần tải sẵn **2 tệp** tại trang **[GitHub Releases](../../releases)**:
 
----
+1. **Trên máy tính Windows của con — tải `KidGuard_Setup_Public.exe`:**
+   - Mở `KidGuard_Setup_Public.exe` → chọn tệp **`firebase-admin.json`** (bộ cài tự nhận diện cả tên gốc `*firebase-adminsdk*.json` nếu để trong `Downloads` hoặc cùng thư mục với file cài).
+   - Cài đặt xong sẽ tự bật lá chắn DNS Gia đình, chống ẩn danh/VPN và tự khởi động cùng Windows.
 
-## ⚙️ Tự động Build App Android bằng GitHub Actions (KHÔNG cần cài Flutter)
+2. **Trên điện thoại Android của bố/mẹ — tải `KidGuard-Parent-Public.apk`:**
+   - Cài và mở ứng dụng **KidGuard Phụ Huynh** (phiên bản không khóa dùng chung cho mọi gia đình).
+   - Lần đầu mở app, màn hình **"Kết nối dự án Firebase của gia đình"** sẽ hiện ra → bấm nút **"Chọn tệp `google-services.json`"** (hoặc bấm **"Hoặc dán nội dung JSON"**).
+   - Ứng dụng tự trích xuất `apiKey`, `appId`, `messagingSenderId`, `projectId` và **lưu vĩnh viễn** trên máy.
+   - Đăng nhập bằng **Email & Mật khẩu** phụ huynh vừa tạo ở Firebase Authentication là sử dụng ngay **100% tính năng**, bao gồm **thông báo đẩy FCM tức thì**!
+
+<details>
+<summary>⚙️ Tùy chọn nâng cao: Tự build APK gắn sẵn cấu hình bằng GitHub Actions</summary>
+
+Nếu bạn muốn đóng gói sẵn `google-services.json` vào trong file APK riêng (không cần chọn file trên điện thoại khi cài nhiều máy của bố và mẹ):
 
 1. Nhấn **Fork** ở góc trên bên phải repository này về tài khoản GitHub của bạn.
 2. Mã hóa tệp `google-services.json` sang Base64:
@@ -115,7 +125,8 @@ Nhiều phụ huynh lần đầu dùng Firebase thường bỏ sót mục này �
    ```
    *(macOS/Linux: `base64 -w 0 path/to/google-services.json`)*
 3. Trên GitHub repo vừa Fork, vào **Settings → Secrets and variables → Actions → New repository secret** → tạo secret tên **`GOOGLE_SERVICES_JSON_B64`** và dán chuỗi vừa copy.
-4. Vào tab **Actions → Build & Release KidGuard (Android Parent App) → Run workflow** → chờ khoảng 3–5 phút để tải về **`KidGuard-Parent.apk`** và cài lên điện thoại Android của bố/mẹ.
+4. Vào tab **Actions → Build & Release KidGuard (Android Parent App) → Run workflow** → chờ khoảng 3–5 phút để tải về **`KidGuard-Parent.apk`** (và **`KidGuard-Parent-Public.apk`**).
+</details>
 
 ---
 
