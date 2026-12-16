@@ -1,51 +1,61 @@
 <div align="center">
 
-# 🛡️ KidGuard v2.2.0 — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình (Open Source)
+# 🛡️ KidGuard v3.0.0 — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình (Open Source)
 
-**🇻🇳 Tiếng Việt** | [🇬🇧 English](README_EN.md) | [📘 Hướng dẫn sử dụng chi tiết (VI)](docs/USER_GUIDE_VI.md) | [📗 Full User Guide (EN)](docs/USER_GUIDE_EN.md)
+**🇻🇳 Tiếng Việt** | [🇬🇧 English](README_EN.md) | [📘 Hướng dẫn sử dụng (VI)](docs/USER_GUIDE_VI.md) | [📗 User Guide (EN)](docs/USER_GUIDE_EN.md) | [☁️ Triển khai Cloud 0-JSON (Maintainer)](docs/CLOUD_DEPLOY_GUIDE_VI.md)
 
 [![License: Non-Commercial](https://img.shields.io/badge/License-Non--Commercial-orange.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-2.2.0-4F46E5.svg)](../../releases)
-[![PC Agent](https://img.shields.io/badge/PC%20Agent-v2.2.0%20Windows%20x64-512BD4.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--không-cần-fork-hay-build)
-[![Mobile App](https://img.shields.io/badge/Parent%20App-v2.2.0%2B6%20APK%20%2B%20Flutter-02569B.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--không-cần-fork-hay-build)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-71%20Passed%20(52%20xUnit%20%2B%2019%20Flutter)-10B981.svg)](#tính-năng-nổi-bật-pc-agent-v220--android-app-v2206)
-[![Firebase](https://img.shields.io/badge/Backend-Firebase%20Spark%20(Free)-FFCA28.svg)](#thiết-lập-firebase-spark-miễn-phí-trong-5-phút)
+[![Version](https://img.shields.io/badge/Version-3.0.0-4F46E5.svg)](../../releases)
+[![PC Agent](https://img.shields.io/badge/PC%20Agent-v3.0.0%20Windows%20x64-512BD4.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
+[![Mobile App](https://img.shields.io/badge/Parent%20App-v3.0.0%2B7%20APK%20%2B%20Flutter-02569B.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-109%20Passed%20(67%20xUnit%20%2B%2031%20Flutter%20%2B%2011%20Worker)-10B981.svg)](#tính-năng-nổi-bật-pc-agent-v300--android-app-v3007)
+[![Cloud](https://img.shields.io/badge/Backend-Firebase%20Spark%20%2B%20Cloudflare%20Workers%20(Free)-FFCA28.svg)](#2-chế-độ-kết-nối-linh-hoạt-cloud-0-json--tự-chủ)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](#cam-kết-bảo-mật--quyền-riêng-tư)
 
 </div>
 
-**KidGuard** là giải pháp quản lý thời gian sử dụng máy tính và bảo vệ trẻ em trên Windows hoàn toàn **mã nguồn mở, miễn phí trọn đời**, tự vận hành trên tài khoản Firebase Spark miễn phí của chính gia đình bạn — đi kèm ứng dụng điều khiển từ xa trên Android chuẩn Material 3.
+**KidGuard** là giải pháp quản lý thời gian sử dụng máy tính và bảo vệ trẻ em trên Windows **mã nguồn mở, miễn phí trọn đời**, kết hợp ứng dụng điều khiển từ xa trên Android chuẩn Material 3 — từ **`v3.0.0`** hỗ trợ **2 chế độ kết nối**: **Cloud Gia Đình ("Dùng ngay — 0 file JSON")** xong trong 30 giây và **Tự chủ Firebase Spark riêng (`Self-hosted`)** hoàn toàn miễn phí.
 
 ---
 
-## ✨ Tính năng nổi bật (PC Agent v2.2.0 | Android App v2.2.0+6)
+## 🔀 2 Chế độ kết nối linh hoạt (Cloud 0-JSON & Tự chủ)
+
+| Chế độ | Dành cho ai | Cách thiết lập | Cơ chế bảo mật & Thông báo đẩy |
+|---|---|---|---|
+| ☁️ **Chế độ Mặc định — Cloud Gia Đình ("Dùng ngay — 0 file JSON")** | Phụ huynh phổ thông muốn dùng ngay lập tức | Cài `KidGuard_Setup_Public.exe` & `KidGuard-Parent-Public.apk` → **Tạo tài khoản Email/Mật khẩu** → **Dùng ngay trong 30 giây** | Dữ liệu cô lập tuyệt đối theo `/families/{uid}/...` ([`firestore.rules`](firestore.rules)); phiên PC mã hóa bằng **Windows DPAPI (`LocalMachine`)** (`cloud_session.dat`); thông báo đẩy **FCM HTTP v1** đi qua **Cloudflare Worker miễn phí** ([`cloud-relay/`](cloud-relay/DEPLOY_VI.md)). |
+| 🔧 **Chế độ Nâng cao — Tự chủ Firebase riêng (`Self-hosted`)** | Gia đình muốn toàn quyền sở hữu database trên tài khoản Google riêng | Tạo 1 dự án Firebase Spark miễn phí → nạp `firebase-admin.json` lên PC & **Quét mã QR từ PC** (hoặc chọn `google-services.json`) trên Android | Dữ liệu nằm 100% trên dự án Firebase của gia đình bạn; `firebase-admin.json` khóa ACL cho `SYSTEM`/`Administrators` qua Named Pipe Proxy. |
+
+> [!NOTE]
+> **Ghi chú dành cho bản tự build / Fork:** Để dùng ngay chế độ **Cloud Gia Đình (0 file JSON)**, maintainer cần điền `cloud-config.json` (từ [`cloud-config.example.json`](cloud-config.example.json)), chạy `.\apply-cloud-config.ps1` và build Release `v3.0.0` (xem [`docs/CLOUD_DEPLOY_GUIDE_VI.md`](docs/CLOUD_DEPLOY_GUIDE_VI.md)). Nếu bạn tự biên dịch từ mã nguồn chưa điền `CloudDefaults`, cả PC và Android sẽ hiển thị thông báo rõ ràng hướng dẫn chuyển sang **Chế độ Tự chủ Firebase riêng** (Quét QR / nạp JSON).
+
+---
+
+## ✨ Tính năng nổi bật (PC Agent v3.0.0 | Android App v3.0.0+7)
 
 | Nhóm tính năng | Chi tiết |
 |---|---|
-| 📷 **Ghép đôi PC → Điện thoại bằng Mã QR (Mới v2.2.0)** | Không còn phải gửi thủ công `google-services.json` sang điện thoại! Bấm **"Tạo mã QR ghép đôi"** trên khay hệ thống PC (chọn `google-services.json`, chỉ nhúng **4 trường client công khai** `apiKey`, `appId`, `messagingSenderId`, `projectId` — tuyệt đối **không** chứa `private_key`) → mở App Android bấm **"Quét mã QR từ máy tính"** là hoàn tất kết nối trong **2 giây**. |
-| 🔄 **Tự động cập nhật OTA an toàn kiểm tra `SHA256` (Mới v2.2.0)** | • **Trên PC:** `KidGuard.Service` tự động kiểm tra bản mới trên GitHub Releases, tải về, xác minh toàn vẹn **`SHA256`** với `SHA256SUMS.txt` rồi cài đè âm thầm mà giữ nguyên cấu hình (bật/tắt dễ dàng bằng công tắc **`autoUpdatePc`** ở Tab 4).<br>• **Trên Android:** Tải và cài trực tiếp tệp APK ngay trong ứng dụng kèm thanh tiến trình `%` và tự kiểm tra mã `SHA256` trước khi mở trình cài đặt. |
-| ☁️ **Sẵn sàng 2 chế độ kết nối & Chất lượng kiểm chứng (Mới v2.2.0)** | Hỗ trợ nền tảng 2 chế độ **`self_hosted`** (tự vận hành Firebase riêng) và **`cloud_shared`** (sẵn sàng mở rộng đám mây), toàn bộ thông báo lỗi Firebase được Việt hóa rõ ràng dễ hiểu, kiểm chứng đầy đủ thông báo đẩy **FCM trên bản Public APK**, cùng **71 bài Unit Test tự động** (52 xUnit cho PC + 19 Flutter Test cho Android). |
+| ☁️ **Cloud Gia Đình "Dùng ngay — 0 file JSON" (Mới v3.0.0)** | Không cần tạo dự án Firebase hay sao chép bất kỳ tệp JSON nào! Cài đặt 1 chạm trên PC và Android, tạo tài khoản Email/Mật khẩu, đặt tên máy tính và bắt đầu bảo vệ trong **30 giây**. Toàn bộ dữ liệu từng gia đình được cô lập nghiêm ngặt tại `/families/{familyUid}/...` trong [`firestore.rules`](firestore.rules). |
+| ⚡ **Cloudflare Worker FCM Relay 0đ & Bảo mật DPAPI (Mới v3.0.0)** | • **Relay thông báo đẩy miễn phí ([`cloud-relay/`](cloud-relay/)):** Cloudflare Worker không phụ thuộc npm (100.000 lượt/ngày miễn phí) xác thực Firebase ID Token, giới hạn 60 lượt/10 phút/gia đình, dùng secret mã hóa để gửi FCM HTTP v1 và tự dọn token hết hạn.<br>• **Không nhúng `firebase-admin.json`:** Phiên đăng nhập Cloud trên PC được mã hóa cục bộ bằng **Windows DPAPI (`DataProtectionScope.LocalMachine`)** trong `cloud_session.dat` (khóa ACL chỉ cho `SYSTEM` & `Administrators`), nhịp đồng bộ thông minh 45s + đẩy tức thì khi đổi app/trạng thái/cảnh báo. |
+| 📷 **Chế độ Tự chủ & Ghép đôi Mã QR 2 giây (`Self-hosted`)** | Giữ nguyên 100% luồng tự chủ Firebase Spark: bấm **"Tạo mã QR ghép đôi"** ở khay hệ thống PC (chỉ nhúng 4 trường client công khai `apiKey`, `appId`, `messagingSenderId`, `projectId` — tuyệt đối **không** chứa `private_key`) → trên Android bấm **"Quét mã QR từ máy tính"** để kết nối trong **2 giây**, có thể chuyển qua lại Cloud / Tự chủ bất kỳ lúc nào ở Tab 4. |
+| 🔄 **Tự động cập nhật OTA an toàn kiểm tra `SHA256`** | • **Trên PC:** `KidGuard.Service` tự động kiểm tra bản mới trên GitHub Releases, tải về, xác minh toàn vẹn **`SHA256`** với `SHA256SUMS.txt` rồi cài đè âm thầm mà giữ nguyên cấu hình & chế độ kết nối (`autoUpdatePc` ở Tab 4).<br>• **Trên Android:** Tải và cài trực tiếp tệp APK ngay trong ứng dụng kèm thanh tiến trình `%` và tự kiểm tra mã `SHA256`. |
+| 🧪 **Chất lượng kiểm chứng 109 bài Unit Test tự động** | Bao phủ đồng bộ 3 nền tảng: **67 bài xUnit** (.NET 8 PC Core & Cloud REST/DPAPI), **31 bài Flutter Test** (Android UI & Cloud/Self-hosted routing) và **11 bài Node.js Test** (Cloudflare Worker JWT, rate-limit, FCM & token pruning). |
 | ⏱️ **Hạn mức phiên & Tổng ngày (T2–CN)** | Giới hạn phiên chơi liên tục (30p/nghỉ 15p) **và** hạn mức tổng trong ngày tách riêng **Ngày thường (T2–T6, mặc định 60p)** & **Cuối tuần (T7–CN, mặc định 120p)**; hỗ trợ **Giờ giới nghiêm (Curfew)** riêng cuối tuần (`22:30 – 07:00`). |
-| 📅 **Lịch "Giờ học bài" lặp theo tuần** | Tạo nhiều lịch học tự động theo thứ trong tuần (**T2–CN**, giờ bắt đầu – giờ kết thúc) để PC tự vào **Focus Mode** đúng giờ học mà bố mẹ không cần bấm tay mỗi ngày; vẫn hỗ trợ bật nhanh 1 chạm (`30/45/60/90p`). |
-| 🎓 **Chế độ "YouTube học tập" trong Giờ học bài** | Cho phép xem video bài giảng trên YouTube khớp từ khóa học tập (`educationalYoutubeKeywords` như *toán, tiếng anh, scratch, bài giảng...*) trong lúc học mà **không trừ hạn mức**, đồng thời tự đóng tab video giải trí sau **~2 giây**. |
-| 🧱 **Chặn cài đặt phần mềm lạ (`DownloadGuard`)** | Tự động ngăn chạy file `.exe`, `.msi` và các script lạ (`.bat`, `.cmd`, `.ps1`, `.vbs`...) khởi chạy từ thư mục **`Downloads`** và ổ **`USB`** khi chưa bật **Chế độ Bố/mẹ dùng máy** — chống bé tự cài game lậu hoặc tool vượt rào. |
-| 📊 **Tổng kết tuần tự động (`Weekly Digest`)** | Tối Chủ nhật hàng tuần từ **20:00**, hệ thống tự tổng hợp thời gian dùng máy, ứng dụng dùng nhiều, số lần chặn và hiển thị **Bento card** trực quan trên Chi tiết thiết bị kèm thông báo đẩy `WEEKLY_DIGEST`. |
-| 💾 **Sao lưu & Khôi phục cấu hình (`.json`)** | Xuất toàn bộ bộ lọc từ khóa, hạn mức và lịch Giờ học bài ngay trong **Tab 4 (Cài đặt)** qua **Share / Clipboard**; khôi phục lại an toàn từ tệp hoặc dán JSON mà **không ghi đè mã PIN hay token FCM**. |
-| ⭐ **Ngân hàng phút thưởng (Reward Bank)** | Phụ huynh thưởng phút nhanh (`+15p Xong bài tập`, `+15p Đọc sách`, `+10p Việc nhà`) theo cơ chế Firestore Transaction chống âm/trừ đôi; bé có thể xin đổi phút thưởng khi hết giờ. |
-| 👨‍👩‍👧 **Chế độ Bố/mẹ dùng máy & Vai trò Bố/Mẹ** | Định danh thiết bị là **Bố** / **Mẹ** để tránh duyệt trùng (`lastActionSummary`); bật **Chế độ Phụ huynh** (30/60/120p) để dùng máy tạm không bị đếm giờ, tắt lọc VPN, DownloadGuard & YouTube Restricted. |
-| 🛡️ **Phòng thủ Web 4 lớp & Từ khóa tiêu đề ngoại lệ** | Chặn web người lớn, cờ bạc, lừa đảo ở tầng DNS Gia đình (`1.1.1.3` + `94.140.14.15` + IPv6 `::1`), ép SafeSearch, ép **YouTube Restricted Mode** (`restrictmoderate.youtube.com`, TTL 30s), chính xác hóa **Layer 4 `Ctrl+W`** kết hợp **Từ khóa tiêu đề ngoại lệ** (`whitelistTitleKeywords`) để tránh đóng nhầm trang học tập. |
-| 🔒 **Chống lách luật & Bảo mật nâng cao** | • **Named Pipe Proxy bảo mật:** Khóa chặt `firebase-admin.json` chỉ cho `SYSTEM` & `Administrators` đọc; `KidGuard.Tray` giao tiếp an toàn qua Named Pipe.<br>• **Bịt lỗ hổng DoH / Ẩn danh / Guest & Trình duyệt VPN:** Chặn DNS-over-HTTPS, Ẩn danh và Guest Mode trên **Chrome, Edge, Firefox, Brave, Cốc Cốc**; tùy chọn chặn trình duyệt tích hợp VPN **Opera / Opera GX**.<br>• **Sửa bẫy tắt tiếng 45s**, **Lá chắn VPN/Proxy (`VpnShield`)** chặn WARP/ProtonVPN/Psiphon/NordVPN..., **Chống chỉnh đồng hồ Windows (`NetworkTimeService`)** và **Chống gỡ cài đặt bằng mã PIN**. |
-| 🚀 **Tự khởi động chuẩn UniKey & Độ bền Offline** | `KidGuard.Tray` chạy quyền `asInvoker` qua `HKLM\...\Run` (`--autostart`), hiện khay hệ thống tức thì trước khi chờ mạng (retry mỗi 5s); hàng đợi `offline_queue` tách riêng Service/Tray tự đẩy bù khi có mạng lại. |
-| 👀 **Nhắc nghỉ mắt 20-20-20 & Thống kê 7 ngày** | Nhắc bé nghỉ mắt mỗi 20 phút tương tác (dùng `GetLastInputInfo`, không dùng Hook); biểu đồ **Donut hôm nay** & **biểu đồ cột 7 ngày** trực quan trên Android. |
-| 📲 **Điều khiển từ xa & Khóa App Vân tay** | Gửi lời nhắn (tùy chọn bắt buộc dừng), khóa máy tạm thời, hẹn tắt máy đếm ngược `60s/10s` + Hủy tắt máy, thông báo đẩy FCM nổi, và khóa app bằng **Vân tay / Mã PIN**. |
+| 📅 **Lịch "Giờ học bài" lặp theo tuần & YouTube học tập** | Tạo nhiều lịch học tự động theo thứ trong tuần (**T2–CN**, giờ bắt đầu – kết thúc) để PC tự vào **Focus Mode** đúng giờ học; hỗ trợ bật nhanh 1 chạm (`30/45/60/90p`) và chế độ **YouTube học tập** cho phép video bài giảng khớp `educationalYoutubeKeywords` mà không trừ hạn mức (video giải trí tự đóng sau **~2 giây**). |
+| 🧱 **Chặn cài đặt phần mềm lạ (`DownloadGuard`)** | Tự động ngăn chạy file `.exe`, `.msi` và các script lạ (`.bat`, `.cmd`, `.ps1`, `.vbs`...) khởi chạy từ thư mục **`Downloads`** và ổ **`USB`** khi chưa bật **Chế độ Bố/mẹ dùng máy**. |
+| 📊 **Tổng kết tuần tự động (`Weekly Digest`) & Sao lưu JSON** | Tối Chủ nhật từ **20:00**, tự tổng hợp thời gian dùng máy, ứng dụng dùng nhiều, số lần chặn thành **Bento card** kèm thông báo đẩy `WEEKLY_DIGEST`; hỗ trợ **Xuất / Khôi phục cấu hình (`.json`)** ở Tab 4 mà không ghi đè PIN hay token FCM. |
+| ⭐ **Ngân hàng phút thưởng & Vai trò Bố/Mẹ** | Thưởng phút nhanh (`+15p Xong bài tập`, `+15p Đọc sách`, `+10p Việc nhà`) theo Firestore Transaction chống âm/trừ đôi; định danh thiết bị **Bố** / **Mẹ** (`lastActionSummary`) và bật **Chế độ Phụ huynh** (`30/60/120p`). |
+| 🛡️ **Phòng thủ Web 4 lớp, Chống lách luật & Bảo mật nâng cao** | • DNS Gia đình (`1.1.1.3` + `94.140.14.15` + IPv6 `::1`), ép SafeSearch, ép **YouTube Restricted Mode** (`restrictmoderate.youtube.com`, TTL 30s), **Layer 4 `Ctrl+W`** kết hợp **Từ khóa tiêu đề ngoại lệ** (`whitelistTitleKeywords`).<br>• **Bịt DoH / Ẩn danh / Guest & Trình duyệt VPN** (Chrome, Edge, Firefox, Brave, Cốc Cốc; tùy chọn chặn **Opera / Opera GX**), **Lá chắn VPN/Proxy (`VpnShield`)**, **Chống chỉnh đồng hồ (`NetworkTimeService`)**, **Sửa bẫy tắt tiếng 45s**, **Nhắc nghỉ mắt 20-20-20** và **Chống gỡ cài đặt bằng mã PIN**. |
+| 🚀 **Tự khởi động chuẩn UniKey & Độ bền Offline** | `KidGuard.Tray` chạy quyền `asInvoker` qua `HKLM\...\Run` (`--autostart`), hiện khay hệ thống tức thì trước khi chờ mạng; hàng đợi `offline_queue` tách riêng Service/Tray tự đẩy bù khi có mạng lại; khóa App Android bằng **Vân tay / PIN**. |
 
 ---
 
 ## 🔐 Cam kết Bảo mật & Quyền riêng tư
 
 - 🚫 **TUYỆT ĐỐI KHÔNG chụp ảnh màn hình (ZERO Screenshots):** KidGuard không chụp ảnh màn hình, không quay webcam, không thu âm micro và **không sử dụng Global Keyboard/Mouse Hook** (keylogger).
-- 🏠 **100% Tự chủ dữ liệu (Self-Hosted):** Toàn bộ dữ liệu nằm trên dự án Firebase miễn phí của gia đình bạn — không gửi dữ liệu ra máy chủ thứ ba.
-- 🔑 **Mô hình Open-Core bảo vệ bản quyền:** Kho mã nguồn công khai gồm toàn bộ mã nguồn **App Android (`mobile-app/`)**, **Firestore Rules (`firestore.rules`)**, công cụ khôi phục mạng (`tools/`) và tài liệu hướng dẫn. Phần **PC Agent (`KidGuard_Setup_Public.exe`)** được đóng gói sạch hoàn toàn (không nhúng khóa Firebase) và phát hành miễn phí dưới dạng tệp cài đặt ở mục **[GitHub Releases](../../releases)**.
+- 🛡️ **Cô lập gia đình & Bảo vệ khóa tuyệt đối:**
+  - Ở chế độ **Cloud Gia Đình (`cloud_shared`)**, dữ liệu từng gia đình bị khóa chặt trong `/families/{familyUid}/...` bởi [`firestore.rules`](firestore.rules) (`request.auth.uid == familyUid`); bộ cài Public **không chứa `firebase-admin.json`**; phiên đăng nhập PC mã hóa bằng **Windows DPAPI**.
+  - Ở chế độ **Tự chủ (`self_hosted`)**, toàn bộ dữ liệu nằm 100% trên dự án Firebase Spark của riêng gia đình bạn.
+- 🔑 **Mô hình Open-Core bảo vệ bản quyền:** Kho mã nguồn công khai gồm toàn bộ mã nguồn **App Android (`mobile-app/`)**, **Cloudflare Worker FCM Relay (`cloud-relay/`)**, **Firestore Rules (`firestore.rules`)**, script cấu hình (`apply-cloud-config.ps1`), công cụ khôi phục mạng (`tools/`) và tài liệu hướng dẫn. Phần **PC Agent (`KidGuard_Setup_Public.exe`)** được đóng gói sạch hoàn toàn và phát hành miễn phí ở mục **[GitHub Releases](../../releases)**.
 - 📖 **Giấy phép Cá nhân & Phi thương mại:** Xem chi tiết tại [`LICENSE`](LICENSE) — miễn phí trọn đời cho gia đình và giáo dục, nghiêm cấm thương mại hóa/bán lại.
 
 ---
@@ -54,75 +64,74 @@
 
 ```mermaid
 flowchart LR
-    subgraph PC["💻 Máy tính của con (Windows 10/11 x64 — v2.2.0)"]
-        SVC["KidGuard.Service (.NET 8 SYSTEM)<br/>• DNS Gia đình 4 lớp, DoH/Browser Policies & YouTube Restricted<br/>• VpnShield, DownloadGuard, Anti-Uninstall & Silent SHA256 OTA<br/>• Named Pipe Proxy (khóa firebase-admin.json cho SYSTEM/Admin)"]
-        TRAY["KidGuard.Tray (WPF asInvoker HKLM Run)<br/>• Daily Quota, Weekly Focus Schedules, Educational YouTube & QR Pairing<br/>• NetworkTime, Eye Care 20-20-20 & PIN Unlock"]
+    subgraph PC["💻 Máy tính của con (Windows 10/11 x64 — v3.0.0)"]
+        SVC["KidGuard.Service (.NET 8 SYSTEM)<br/>• DNS Gia đình 4 lớp, DoH/Browser Policies, VpnShield & DownloadGuard<br/>• Cloud REST Bridge + DPAPI cloud_session.dat (cloud_shared)<br/>• Hoặc Admin SDK + Named Pipe Proxy (self_hosted)"]
+        TRAY["KidGuard.Tray (WPF asInvoker HKLM Run)<br/>• Dual-Mode Login, Daily Quota, Focus Schedules & QR Pairing<br/>• NetworkTime, Eye Care 20-20-20 & PIN Unlock"]
         SVC <-->|"Named Pipe Proxy + runtime_state.json"| TRAY
     end
 
-    subgraph FB["☁️ Firebase Spark của gia đình (self_hosted / cloud_shared)"]
-        FS[("Cloud Firestore<br/>config / devices / commands / blocked_logs")]
-        AUTH["Firebase Auth<br/>(Email / Password)"]
+    subgraph RELAY["⚡ Cloudflare Workers Free (0đ)"]
+        WK["kidguard-fcm-relay (cloud-relay/)<br/>• Xác thực Firebase ID Token + Rate Limit 60/10p<br/>• Ký JWT Web Crypto & gửi FCM HTTP v1"]
+    end
+
+    subgraph FB["☁️ Firebase Spark (cloud_shared / self_hosted)"]
+        AUTH["Firebase Auth (Email/Password)"]
+        FS[("Cloud Firestore<br/>cloud_shared: /families/{uid}/...<br/>self_hosted: /config, /devices, /blocked_logs")]
         FCM["Firebase Cloud Messaging"]
     end
 
-    subgraph MOBILE["📱 Điện thoại Phụ huynh (Android Flutter v2.2.0+6)"]
-        APP["KidGuard Parent App (Material 3)<br/>• Quét mã QR ghép đôi (2s) & Cập nhật APK SHA256 trong ứng dụng<br/>• 7-Day BarChart, Weekly Digest Bento & Donut Stats<br/>• Weekly Focus Schedules, Reward Bank & JSON Backup/Restore"]
+    subgraph MOBILE["📱 Điện thoại Phụ huynh (Android Flutter v3.0.0+7)"]
+        APP["KidGuard Parent App (Material 3)<br/>• Chế độ Cloud 0-JSON (Đăng ký/Đăng nhập 30s)<br/>• Chế độ Tự chủ (Quét QR 2s / google-services.json)<br/>• Biểu đồ 7 ngày, Focus Schedules, Reward Bank & OTA SHA256"]
     end
 
-    PC <-->|"firebase-admin.json (Admin SDK)"| FS
-    PC -->|"Alerts"| FCM
+    PC <-->|"Auth REST + Firestore v1 REST (hoặc Admin SDK)"| FS
+    PC -->|"Bearer idToken (cloud_shared)"| WK
+    WK -->|"Đọc parentFcmTokens"| FS
+    WK -->|"FCM HTTP v1"| FCM
     FCM --> APP
-    APP <-->|"google-services.json + Auth"| AUTH
-    APP <-->|"Bảo vệ bởi firestore.rules"| FS
+    APP <-->|"Auth & Firestore Rules"| AUTH
+    APP <-->|"Theo dõi & Điều khiển"| FS
 ```
 
 ---
 
-## 🚀 Thiết lập Firebase Spark miễn phí trong 5 phút
+## 📥 Tải và Cài đặt nhanh (Chỉ 2 tệp — 0 file JSON)
+
+Người dùng phổ thông **không cần cài .NET, không cần Flutter, không cần Fork GitHub**. Chỉ cần tải sẵn **2 tệp** tại trang **[GitHub Releases](../../releases)**:
+- 💻 **`KidGuard_Setup_Public.exe`** (cho máy tính Windows 10/11 x64 của con)
+- 📱 **`KidGuard-Parent-Public.apk`** (cho điện thoại Android của bố/mẹ)
+
+### Phương án A (Mặc định — Khuyên dùng): Cloud Gia Đình ("Dùng ngay — 0 file JSON")
+
+1. **Trên máy tính Windows của con:** Chạy **`KidGuard_Setup_Public.exe`** (cài đặt 1 chạm, không cần chọn file JSON). Sau khi cài xong, biểu tượng khiên dưới khay hệ thống hiện thông báo *"KidGuard đã sẵn sàng — hãy đăng nhập tài khoản phụ huynh"*.
+2. **Trên điện thoại Android của bố/mẹ:** Cài và mở **`KidGuard-Parent-Public.apk`** → chọn **"Dùng ngay trên Cloud miễn phí (0 file JSON)"** → chuyển sang tab **"Tạo tài khoản mới"**, nhập Email & Mật khẩu của bố/mẹ và cấp quyền thông báo.
+3. **Liên kết máy tính trong 10 giây:** Trên máy tính PC, tại cửa sổ *"Liên kết thiết bị KidGuard v3.0"* (hoặc nhấp chuột phải khay hệ thống → **"Đăng nhập / Liên kết tài khoản"**), chọn tab **"☁️ Dùng ngay — 0 file JSON"**, đăng nhập đúng Email & Mật khẩu vừa tạo → đặt tên máy → bấm **"Lưu & Kích hoạt"** là xong!
+
+> *(Nếu bạn dùng bản tự biên dịch/fork chưa gắn sẵn `CloudDefaults`, app và PC sẽ hướng dẫn chuyển sang Phương án B bên dưới).*
+
+### Phương án B (Nâng cao): Tự chủ Firebase Spark riêng (`Self-hosted`)
+
+Phù hợp cho phụ huynh muốn toàn quyền vận hành trên dự án Firebase Spark cá nhân (**vẫn hoàn toàn miễn phí**):
+
+<details>
+<summary>🚀 Mở hướng dẫn 5 phút thiết lập Firebase Spark riêng + 2 tệp JSON & Quét QR</summary>
 
 1. **Tạo dự án Firebase:** Truy cập [Firebase Console](https://console.firebase.google.com/) → **Add project** → đặt tên (ví dụ `kidguard-gia-dinh`) → **Create project**.
 2. **Bật đăng nhập Phụ huynh:** Vào **Build → Authentication → Get started → Sign-in method** → bật **Email/Password** → sang tab **Users → Add user** tạo tài khoản Email & Mật khẩu cho bố/mẹ.
 3. **Tạo cơ sở dữ liệu Firestore:** Vào **Build → Firestore Database → Create database** → chọn khu vực `asia-southeast1` (Singapore) → **Start in production mode** → **Create**.
 4. **Dán Security Rules:** Vào tab **Firestore → Rules**, sao chép toàn bộ nội dung tệp [`firestore.rules`](firestore.rules) dán vào và nhấn **Publish**.
-5. **Tải 2 tệp JSON của gia đình (cùng 1 tài khoản Google / 1 dự án Firebase):**
-   - **Tệp 1 — Cho máy tính PC (`firebase-admin.json`):** Lấy theo 7 bước chi tiết ngay dưới đây.
-   - **Tệp 2 — Cho điện thoại Android (`google-services.json`, mất ~20 giây ngay cùng chỗ):** Ở **Project settings (⚙️) → tab General**, cuộn xuống mục **Your apps** → bấm biểu tượng **Android** → nhập chính xác Android package name là **`com.kidguard.parent`** → bấm **Register app** → bấm **Download `google-services.json`**.
+5. **Tải 2 tệp JSON của gia đình (cùng 1 dự án Firebase):**
+   - **Tệp 1 — Cho máy tính PC (`firebase-admin.json`):**
+     1. Nhấp bánh răng **(⚙️) → Project settings → tab Service accounts**.
+     2. Tại mục **Firebase Admin SDK**, bấm **Generate new private key → Generate key**.
+     3. Tệp `ten-du-an-firebase-adminsdk-xxxxx-yyyyy.json` tải về **Downloads**. *(Bạn có thể đặt cùng thư mục với `KidGuard_Setup_Public.exe` hoặc nạp qua tab **"🔧 Chế độ nâng cao: Dùng Firebase riêng"** trên cửa sổ Liên kết thiết bị PC; tuyệt đối không chia sẻ tệp này lên mạng).*
+   - **Tệp 2 — Cho điện thoại Android (`google-services.json`):**
+     - Ở **Project settings (⚙️) → tab General → Your apps**, bấm biểu tượng **Android** → nhập package name **`com.kidguard.parent`** → **Register app** → **Download `google-services.json`**.
+6. **Kết nối Android chỉ 2 giây bằng Mã QR:**
+   - Trên PC, nhấp chuột phải biểu tượng KidGuard ở khay hệ thống → chọn **"Tạo mã QR ghép đôi"** → chọn `google-services.json` *(chỉ nhúng 4 trường client công khai, không bao giờ chứa `private_key`)*.
+   - Trên Android, vào **"Chế độ nâng cao: Dùng Firebase riêng (QR / JSON)"** → bấm **"Quét mã QR từ máy tính"** (hoặc chọn/dán `google-services.json`) → đăng nhập Email & Mật khẩu đã tạo ở bước 2!
 
-### 🔑 Hướng dẫn chi tiết cách tạo tệp `firebase-admin.json` (từng cú nhấp chuột)
-
-Nhiều phụ huynh lần đầu dùng Firebase thường bỏ sót mục này — bạn chỉ cần làm đúng 7 bước sau:
-
-1. Truy cập https://console.firebase.google.com/ và bấm mở dự án Firebase bạn vừa tạo.
-2. Nhìn menu bên trái trên cùng, nhấp vào **biểu tượng bánh răng (⚙️)** ngay cạnh chữ **Project Overview** → chọn **Project settings** (*Cài đặt dự án*).
-3. Ở thanh tab ngang phía trên cùng của trang Cài đặt, chuyển sang tab **Service accounts** (*Tài khoản dịch vụ*).
-4. Tại mục **Firebase Admin SDK** (giữ nguyên ngôn ngữ mặc định), cuộn xuống dưới bấm nút màu xanh **Generate new private key** (*Tạo khóa riêng tư mới*).
-5. Trình duyệt hiện hộp thoại cảnh báo bảo mật → bấm **Generate key** (*Tạo khóa*).
-6. Một tệp JSON có tên dạng `ten-du-an-firebase-adminsdk-xxxxx-yyyyy.json` sẽ tự động tải về thư mục **Downloads**.
-7. **Cách dùng tệp vừa tải khi cài đặt PC:**
-   - **Cách dễ nhất (khuyên dùng):** Giữ nguyên tệp trong thư mục **Downloads** hoặc copy đặt cùng thư mục với `KidGuard_Setup_Public.exe`. Trình cài đặt **tự động nhận diện** cả tên `firebase-admin.json` lẫn tên gốc `*firebase-adminsdk*.json`!
-   - **Nếu muốn đổi tên thủ công:** Đổi tên tệp thành `firebase-admin.json` *(Lưu ý trên Windows: nếu máy đang ẩn đuôi `.json`, bạn chỉ gõ `firebase-admin` để tránh bị thành tên kép `firebase-admin.json.json`)*.
-
-> ⚠️ **Cảnh báo bảo mật:** Tệp `firebase-admin.json` chứa toàn quyền quản trị cơ sở dữ liệu Firebase của gia đình bạn. Tuyệt đối **KHÔNG** gửi tệp này cho người lạ hay đăng tải lên mạng / GitHub.
-
----
-
-## 📥 Tải và Cài đặt nhanh (Chỉ 2 tệp — Không cần Fork hay Build)
-
-Người dùng phổ thông **không cần cài .NET, không cần Flutter, không cần Fork GitHub**. Chỉ cần tải sẵn **2 tệp** tại trang **[GitHub Releases](../../releases)**:
-
-1. **Trên máy tính Windows của con — tải `KidGuard_Setup_Public.exe`:**
-   - Mở `KidGuard_Setup_Public.exe` → chọn tệp **`firebase-admin.json`** (bộ cài tự nhận diện cả tên gốc `*firebase-adminsdk*.json` nếu để trong `Downloads` hoặc cùng thư mục với file cài).
-   - Cài đặt xong sẽ tự bật lá chắn DNS Gia đình, chống ẩn danh/VPN và tự khởi động cùng Windows.
-
-2. **Trên điện thoại Android của bố/mẹ — tải `KidGuard-Parent-Public.apk`:**
-   - Cài và mở ứng dụng **KidGuard Phụ Huynh** (phiên bản không khóa dùng chung cho mọi gia đình).
-   - Lần đầu mở app, màn hình **"Kết nối dự án Firebase của gia đình"** sẽ hiện ra — hỗ trợ **3 cách kết nối siêu nhanh**:
-     * **Cách 1 — Quét mã QR từ PC (Khuyên dùng, chỉ mất 2 giây):** Trên máy tính Windows vừa cài KidGuard, nhấp chuột phải biểu tượng KidGuard ở khay hệ thống → chọn **"Tạo mã QR ghép đôi"** → chọn tệp `google-services.json` (mã QR chỉ chứa 4 trường client công khai `apiKey`, `appId`, `messagingSenderId`, `projectId`, tuyệt đối không chứa `private_key`) → trên điện thoại bấm **"Quét mã QR từ máy tính"**.
-     * **Cách 2 — Chọn tệp `google-services.json`:** Nếu đã chép tệp sang điện thoại.
-     * **Cách 3 — Dán nội dung JSON:** Bấm **"Hoặc dán nội dung JSON"**.
-   - Ứng dụng tự trích xuất 4 trường client và **lưu vĩnh viễn** trên máy.
-   - Đăng nhập bằng **Email & Mật khẩu** phụ huynh vừa tạo ở Firebase Authentication là sử dụng ngay **100% tính năng**, bao gồm **thông báo đẩy FCM tức thì** và **cập nhật OTA trực tiếp trong app**!
+</details>
 
 ---
 
@@ -148,39 +157,37 @@ Get-FileHash .\KidGuard_Setup_Public.exe -Algorithm SHA256
 Get-FileHash .\KidGuard-Parent-Public.apk -Algorithm SHA256
 ```
 
-Đối chiếu chuỗi 64 ký tự hex trả về (không phân biệt chữ hoa/thường) với nội dung tệp **`SHA256SUMS.txt`** trên GitHub Releases. Nếu khớp 100%, tệp cài đặt là nguyên bản chưa từng bị chỉnh sửa. *(Hệ thống tự động cập nhật OTA của KidGuard từ `v2.2.0` cũng tự động thực hiện bước kiểm tra `SHA256` này trước mọi lần cài đặt!)*
+Đối chiếu chuỗi 64 ký tự hex trả về (không phân biệt chữ hoa/thường) với nội dung tệp **`SHA256SUMS.txt`** trên GitHub Releases. Nếu khớp 100%, tệp cài đặt là nguyên bản chưa từng bị chỉnh sửa. *(Hệ thống tự động cập nhật OTA của KidGuard cũng tự động thực hiện bước kiểm tra `SHA256` này trước mọi lần cài đặt!)*
+
+---
+
+## 📘 Tài liệu Hướng dẫn & Triển khai (Dành cho Phụ huynh & Maintainer)
+
+- 📘 **Hướng dẫn sử dụng đầy đủ (Tiếng Việt):** [docs/USER_GUIDE_VI.md](docs/USER_GUIDE_VI.md)
+- 📗 **Complete User Guide (English):** [docs/USER_GUIDE_EN.md](docs/USER_GUIDE_EN.md)
+- ☁️ **Checklist Go-Live 5 phút cho Maintainer (Cloud 0-JSON + Release v3.0.0):** [docs/CLOUD_DEPLOY_GUIDE_VI.md](docs/CLOUD_DEPLOY_GUIDE_VI.md)
+- ⚡ **Triển khai Cloudflare Worker FCM Relay (0đ):** [cloud-relay/DEPLOY_VI.md](cloud-relay/DEPLOY_VI.md) | [English](cloud-relay/DEPLOY_EN.md)
+- 📦 **Bản phát hành (PC Installer & Android APK):** [GitHub Releases](../../releases)
 
 <details>
-<summary>⚙️ Tùy chọn nâng cao: Tự build APK gắn sẵn cấu hình bằng GitHub Actions</summary>
+<summary>⚙️ Tùy chọn nâng cao: Tự build APK gắn sẵn cấu hình bằng GitHub Actions hoặc Build cục bộ</summary>
 
-Nếu bạn muốn đóng gói sẵn `google-services.json` vào trong file APK riêng (không cần chọn file trên điện thoại khi cài nhiều máy của bố và mẹ):
-
-1. Nhấn **Fork** ở góc trên bên phải repository này về tài khoản GitHub của bạn.
-2. Mã hóa tệp `google-services.json` sang Base64:
+### 1. Build qua GitHub Actions
+1. Nhấn **Fork** repository này về tài khoản GitHub của bạn.
+2. Mã hóa `google-services.json` sang Base64:
    ```powershell
    [Convert]::ToBase64String([IO.File]::ReadAllBytes("path\to\google-services.json")) | Set-Clipboard
    ```
    *(macOS/Linux: `base64 -w 0 path/to/google-services.json`)*
-3. Trên GitHub repo vừa Fork, vào **Settings → Secrets and variables → Actions → New repository secret** → tạo secret tên **`GOOGLE_SERVICES_JSON_B64`** và dán chuỗi vừa copy.
-4. Vào tab **Actions → Build & Release KidGuard (Android Parent App) → Run workflow** → chờ khoảng 3–5 phút để tải về **`KidGuard-Parent.apk`** (và **`KidGuard-Parent-Public.apk`**).
-</details>
+3. Tạo Repository Secret tên **`GOOGLE_SERVICES_JSON_B64`** trong **Settings → Secrets and variables → Actions**.
+4. Chạy **Actions → Build & Release KidGuard (Android Parent App) → Run workflow**.
 
----
-
-## 📘 Tài liệu & Video hướng dẫn
-
-- 📘 **Hướng dẫn sử dụng đầy đủ (Tiếng Việt):** [docs/USER_GUIDE_VI.md](docs/USER_GUIDE_VI.md)
-- 📗 **Complete User Guide (English):** [docs/USER_GUIDE_EN.md](docs/USER_GUIDE_EN.md)
-- 📦 **Bản phát hành (PC Installer & Android APK):** [GitHub Releases](../../releases)
-
-<details>
-<summary>🛠️ Dành cho lập trình viên: Build App Android cục bộ</summary>
-
+### 2. Build App Android cục bộ
 Yêu cầu: [Flutter SDK (Stable)](https://docs.flutter.dev/get-started/install), JDK 17/21 và Android SDK.
-
-1. Đặt `google-services.json` vào `mobile-app/android/app/google-services.json`.
-2. Đổi hằng số `githubRepo` trong [`update_check_service.dart`](mobile-app/lib/services/update_check_service.dart) thành `ten-github-cua-ban/KidGuard`.
-3. Build APK:
+1. Để dùng chế độ Cloud 0-JSON: điền [`cloud-config.json`](cloud-config.example.json) và chạy `.\apply-cloud-config.ps1`.
+2. Hoặc đặt `google-services.json` vào `mobile-app/android/app/google-services.json`.
+3. Đổi hằng số `githubRepo` trong [`update_check_service.dart`](mobile-app/lib/services/update_check_service.dart) nếu dùng repo fork riêng.
+4. Build APK:
    ```cmd
    cd mobile-app
    flutter pub get

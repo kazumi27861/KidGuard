@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +10,7 @@ import 'screens/login_screen.dart';
 import 'services/app_lock_service.dart';
 import 'services/fcm_service.dart';
 import 'services/firebase_config_service.dart';
+import 'services/firestore_service.dart';
 import 'services/parent_role_service.dart';
 import 'services/theme_service.dart';
 import 'theme/app_theme.dart';
@@ -58,25 +61,76 @@ class KidGuardApp extends StatelessWidget {
   }
 }
 
-class _AuthGate extends StatelessWidget {
+class _AuthGate extends StatefulWidget {
   const _AuthGate();
 
   @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
+  State<_AuthGate> createState() => _AuthGateState();
+}
 
-        if (snapshot.data != null) {
-          return const HomeShell();
-        }
-        return const LoginScreen();
-      },
+class _AuthGateState extends State<_AuthGate> {
+  StreamSubscription<User?>? _authSub;
+  User? _currentUser;
+  bool _authResolved = false;
+  String? _ensuredCloudUid;
+
+  @override
+  void initState() {
+    super.initState();
+    final initialUser = FirebaseAuth.instance.currentUser;
+    FirebaseConfigService.instance.syncCloudFamilyUid(initialUser?.uid);
+    _authSub = FirebaseAuth.instance.authStateChanges().listen(
+      _handleAuthStateChanged,
     );
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
+  }
+
+  void _handleAuthStateChanged(User? user) {
+    FirebaseConfigService.instance.syncCloudFamilyUid(user?.uid);
+    if (user != null && FirebaseConfigService.instance.isCloudSharedMode) {
+      if (_ensuredCloudUid != user.uid) {
+        _ensuredCloudUid = user.uid;
+        unawaited(_ensureFamilyGlobalConfig(user.uid));
+      }
+    } else if (user == null) {
+      _ensuredCloudUid = null;
+    }
+
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _currentUser = user;
+      _authResolved = true;
+    });
+  }
+
+  Future<void> _ensureFamilyGlobalConfig(String uid) async {
+    try {
+      await FirestoreService.instance.ensureGlobalConfigForNewFamily();
+    } catch (_) {
+      if (_ensuredCloudUid == uid) {
+        _ensuredCloudUid = null;
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_authResolved) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_currentUser != null) {
+      return const HomeShell();
+    }
+    return const LoginScreen();
   }
 }

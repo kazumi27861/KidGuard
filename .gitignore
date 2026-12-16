@@ -26,6 +26,13 @@ key.properties
 # Embedded Firebase key staging directory (used for private local builds)
 pc-agent/installer/embedded/
 
+# Cloud Shared Mode maintainer config & Cloudflare Worker local state/secrets
+cloud-config.json
+cloud-relay/.wrangler/
+cloud-relay/.dev.vars
+cloud-relay/.dev.vars.*
+cloud-relay/node_modules/
+
 # ==============================================================================
 # Compiled Release Installers & APKs (distribute via GitHub Releases instead)
 # ==============================================================================

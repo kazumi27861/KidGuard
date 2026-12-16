@@ -1,0 +1,14 @@
+{
+  "name": "kidguard-fcm-relay",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Zero-dependency Cloudflare Worker authenticated FCM HTTP v1 relay for KidGuard v3.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/worker.test.mjs",
+    "deploy": "wrangler deploy"
+  }
+}

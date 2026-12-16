@@ -5,6 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/cloud_defaults.dart';
 import 'fcm_service.dart';
 
 /// Parsed Firebase client configuration extracted from `google-services.json`
@@ -98,8 +99,16 @@ class SavedFirebaseConfig {
   }
 }
 
-/// Manages runtime Firebase initialization from `google-services.json` or PC pairing QR code,
-/// plus connection mode persistence (`self_hosted` | `cloud_shared`).
+/// Startup configuration source resolved by [FirebaseConfigService.resolveStartupSource].
+enum StartupFirebaseSource {
+  savedSelfHosted,
+  cloudDefaults,
+  savedCloudShared,
+  nativeDefault,
+}
+
+/// Manages runtime Firebase initialization from [CloudDefaults], `google-services.json`,
+/// or PC pairing QR code, plus connection mode persistence (`self_hosted` | `cloud_shared`).
 class FirebaseConfigService {
   FirebaseConfigService._();
 
@@ -117,15 +126,22 @@ class FirebaseConfigService {
   final ValueNotifier<String> connectionModeNotifier = ValueNotifier<String>(
     modeSelfHosted,
   );
+  final ValueNotifier<String?> cloudFamilyUidNotifier = ValueNotifier<String?>(
+    null,
+  );
 
   SavedFirebaseConfig? currentConfig;
   bool isUsingRuntimeConfig = false;
+  bool lastSwitchRequiresRestart = false;
   String? lastError;
   String _connectionMode = modeSelfHosted;
   String? _cloudFamilyUid;
 
   /// Connection mode: `'self_hosted'` (default) or `'cloud_shared'`.
   String get connectionMode => _connectionMode;
+
+  /// Whether the active connection mode is `'cloud_shared'`.
+  bool get isCloudSharedMode => _connectionMode == modeCloudShared;
 
   /// Optional family UID used when [connectionMode] is `'cloud_shared'`.
   String? get cloudFamilyUid => _cloudFamilyUid;
@@ -135,18 +151,70 @@ class FirebaseConfigService {
       isUsingRuntimeConfig || currentConfig != null;
 
   String get connectionModeLabel => _connectionMode == modeCloudShared
-      ? 'Cloud dùng chung (Cloud Shared)'
-      : 'Tự chủ miễn phí (Self-hosted)';
+      ? 'Cloud miễn phí (0 file JSON)'
+      : 'Tự chủ Firebase riêng';
 
   String? get activeProjectId {
     final savedId = currentConfig?.projectId;
     if (savedId != null && savedId.isNotEmpty) {
       return savedId;
     }
+    if (_connectionMode == modeCloudShared && CloudDefaults.isConfigured) {
+      return CloudDefaults.projectId.trim();
+    }
     if (Firebase.apps.isNotEmpty) {
       return Firebase.app().options.projectId;
     }
     return null;
+  }
+
+  /// Resolves the startup Firebase source following v3.0.0 zero-JSON precedence:
+  /// 1. Previously saved `self_hosted` custom config (preserves v2.x users).
+  /// 2. Centralized [CloudDefaults] when configured.
+  /// 3. Saved `cloud_shared` runtime config (e.g. from QR pairing).
+  /// 4. Bundled native `google-services.json` (Private builds).
+  static StartupFirebaseSource resolveStartupSource({
+    required SavedFirebaseConfig? savedConfig,
+    required String? storedConnectionMode,
+    required bool cloudDefaultsConfigured,
+  }) {
+    if (savedConfig != null &&
+        savedConfig.isComplete &&
+        normalizeConnectionMode(savedConfig.connectionMode) == modeSelfHosted &&
+        normalizeConnectionMode(storedConnectionMode) == modeSelfHosted) {
+      return StartupFirebaseSource.savedSelfHosted;
+    }
+    if (cloudDefaultsConfigured) {
+      return StartupFirebaseSource.cloudDefaults;
+    }
+    if (savedConfig != null && savedConfig.isComplete) {
+      return StartupFirebaseSource.savedCloudShared;
+    }
+    return StartupFirebaseSource.nativeDefault;
+  }
+
+  /// Builds a [SavedFirebaseConfig] from [CloudDefaults] for `cloud_shared` mode.
+  static SavedFirebaseConfig buildCloudDefaultsConfig({String? cloudFamilyUid}) {
+    if (!CloudDefaults.isConfigured) {
+      throw StateError(
+        'Ứng dụng chưa được cấu hình máy chủ Cloud mặc định (CloudDefaults). '
+        'Vui lòng dùng chế độ Tự chủ Firebase riêng (Quét QR / google-services.json).',
+      );
+    }
+    final bucket = CloudDefaults.storageBucket.trim();
+    final trimmedUid = cloudFamilyUid?.trim();
+    return SavedFirebaseConfig(
+      apiKey: CloudDefaults.apiKey.trim(),
+      appId: CloudDefaults.appId.trim(),
+      messagingSenderId: CloudDefaults.messagingSenderId.trim(),
+      projectId: CloudDefaults.projectId.trim(),
+      storageBucket: bucket.isNotEmpty ? bucket : null,
+      packageName: expectedPackageName,
+      connectionMode: modeCloudShared,
+      cloudFamilyUid: (trimmedUid != null && trimmedUid.isNotEmpty)
+          ? trimmedUid
+          : null,
+    );
   }
 
   static String normalizeConnectionMode(String? raw) {
@@ -382,23 +450,114 @@ class FirebaseConfigService {
     }
 
     _connectionMode = normalizedMode;
-    _cloudFamilyUid = effectiveUid;
+    _cloudFamilyUid = normalizedMode == modeCloudShared ? effectiveUid : null;
     connectionModeNotifier.value = normalizedMode;
+    cloudFamilyUidNotifier.value = _cloudFamilyUid;
   }
 
-  /// Attempts to initialize Firebase at app launch from saved config or compiled `google-services.json`.
+  /// Synchronizes [cloudFamilyUid] and [cloudFamilyUidNotifier] when signing in/out
+  /// in `cloud_shared` mode.
+  void syncCloudFamilyUid(String? uid) {
+    if (_connectionMode != modeCloudShared) {
+      if (_cloudFamilyUid != null || cloudFamilyUidNotifier.value != null) {
+        _cloudFamilyUid = null;
+        cloudFamilyUidNotifier.value = null;
+      }
+      return;
+    }
+    final trimmed = uid?.trim();
+    final nextUid = (trimmed != null && trimmed.isNotEmpty) ? trimmed : null;
+    if (_cloudFamilyUid != nextUid || cloudFamilyUidNotifier.value != nextUid) {
+      _cloudFamilyUid = nextUid;
+      cloudFamilyUidNotifier.value = nextUid;
+    }
+  }
+
+  /// Switches to `cloud_shared` mode using [CloudDefaults] and initializes the `[DEFAULT]`
+  /// Firebase app if needed.
+  Future<void> activateCloudMode() async {
+    final cloudConfig = buildCloudDefaultsConfig(
+      cloudFamilyUid: _cloudFamilyUid,
+    );
+    final outcome = await saveAndInitialize(cloudConfig);
+    lastSwitchRequiresRestart = outcome.requiresRestart;
+  }
+
+  /// Attempts to initialize Firebase at app launch:
+  /// 1. Previously saved `self_hosted` config (preserves v2.x self-hosted users)
+  /// 2. Centralized [CloudDefaults] (`cloud_shared`, zero `google-services.json`)
+  /// 3. Saved `cloud_shared` config or bundled native `google-services.json` (Private builds)
+  /// 4. Returns `false` so [KidGuardApp] opens [FirebaseSetupScreen]
   Future<bool> initializeOnStartup() async {
     lastError = null;
+    lastSwitchRequiresRestart = false;
     await _loadConnectionMode();
 
     final saved = await _loadSavedConfig();
-    if (saved != null && saved.isComplete) {
+    final source = resolveStartupSource(
+      savedConfig: saved,
+      storedConnectionMode: _connectionMode,
+      cloudDefaultsConfigured: CloudDefaults.isConfigured,
+    );
+
+    if (source == StartupFirebaseSource.savedSelfHosted && saved != null) {
       try {
         if (Firebase.apps.isEmpty) {
           await Firebase.initializeApp(options: saved.toFirebaseOptions());
         }
         currentConfig = saved;
         isUsingRuntimeConfig = true;
+        _connectionMode = modeSelfHosted;
+        _cloudFamilyUid = null;
+        connectionModeNotifier.value = modeSelfHosted;
+        cloudFamilyUidNotifier.value = null;
+        isReadyNotifier.value = true;
+        return true;
+      } catch (e) {
+        lastError = e.toString();
+      }
+    }
+
+    if (source == StartupFirebaseSource.cloudDefaults ||
+        (source != StartupFirebaseSource.savedSelfHosted &&
+            CloudDefaults.isConfigured)) {
+      try {
+        final cloudConfig = buildCloudDefaultsConfig(
+          cloudFamilyUid: _cloudFamilyUid,
+        );
+        if (Firebase.apps.isEmpty) {
+          await Firebase.initializeApp(options: cloudConfig.toFirebaseOptions());
+        }
+        await _persistConfigToPrefs(
+          cloudConfig,
+          mode: modeCloudShared,
+          cloudFamilyUid: _cloudFamilyUid,
+        );
+        currentConfig = cloudConfig;
+        isUsingRuntimeConfig = true;
+        _connectionMode = modeCloudShared;
+        connectionModeNotifier.value = modeCloudShared;
+        cloudFamilyUidNotifier.value = _cloudFamilyUid;
+        isReadyNotifier.value = true;
+        return true;
+      } catch (e) {
+        lastError = e.toString();
+      }
+    }
+
+    if (saved != null &&
+        saved.isComplete &&
+        normalizeConnectionMode(saved.connectionMode) == modeCloudShared) {
+      try {
+        if (Firebase.apps.isEmpty) {
+          await Firebase.initializeApp(options: saved.toFirebaseOptions());
+        }
+        currentConfig = saved;
+        isUsingRuntimeConfig = true;
+        _connectionMode = modeCloudShared;
+        _cloudFamilyUid = saved.cloudFamilyUid ?? _cloudFamilyUid;
+        connectionModeNotifier.value = modeCloudShared;
+        cloudFamilyUidNotifier.value = _cloudFamilyUid;
         isReadyNotifier.value = true;
         return true;
       } catch (e) {
@@ -412,6 +571,10 @@ class FirebaseConfigService {
       }
       currentConfig = null;
       isUsingRuntimeConfig = false;
+      _connectionMode = modeSelfHosted;
+      _cloudFamilyUid = null;
+      connectionModeNotifier.value = modeSelfHosted;
+      cloudFamilyUidNotifier.value = null;
       isReadyNotifier.value = true;
       return true;
     } catch (e) {
@@ -452,7 +615,20 @@ class FirebaseConfigService {
         }
       }
     } catch (_) {
-      // Fall through to native default FirebaseApp initialization if runtime config failed.
+      // Fall through to CloudDefaults or native default FirebaseApp initialization.
+    }
+
+    if (CloudDefaults.isConfigured) {
+      try {
+        await Firebase.initializeApp(options: CloudDefaults.toFirebaseOptions());
+        return Firebase.apps.isNotEmpty;
+      } on FirebaseException catch (e) {
+        if (e.code == 'duplicate-app' && Firebase.apps.isNotEmpty) {
+          return true;
+        }
+      } catch (_) {
+        // Fall through to native default FirebaseApp initialization.
+      }
     }
 
     try {
@@ -471,24 +647,25 @@ class FirebaseConfigService {
   ) async {
     final normalizedMode = normalizeConnectionMode(config.connectionMode);
     final trimmedUid = config.cloudFamilyUid?.trim();
-    final effectiveUid = (trimmedUid != null && trimmedUid.isNotEmpty)
+    final effectiveUid =
+        (normalizedMode == modeCloudShared &&
+            trimmedUid != null &&
+            trimmedUid.isNotEmpty)
         ? trimmedUid
         : null;
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(prefsKey, jsonEncode(config.toJson()));
-    await prefs.setString(connectionModePrefsKey, normalizedMode);
-    if (effectiveUid != null) {
-      await prefs.setString(cloudFamilyUidPrefsKey, effectiveUid);
-    } else {
-      await prefs.remove(cloudFamilyUidPrefsKey);
-    }
+    await _persistConfigToPrefs(
+      config,
+      mode: normalizedMode,
+      cloudFamilyUid: effectiveUid,
+    );
 
     currentConfig = config;
     isUsingRuntimeConfig = true;
     _connectionMode = normalizedMode;
     _cloudFamilyUid = effectiveUid;
     connectionModeNotifier.value = normalizedMode;
+    cloudFamilyUidNotifier.value = effectiveUid;
     lastError = null;
 
     var requiresRestart = false;
@@ -518,6 +695,7 @@ class FirebaseConfigService {
       }
     }
 
+    lastSwitchRequiresRestart = requiresRestart;
     if (!requiresRestart) {
       isReadyNotifier.value = true;
     }
@@ -525,7 +703,7 @@ class FirebaseConfigService {
     return (requiresRestart: requiresRestart, projectId: config.projectId);
   }
 
-  /// Clears stored runtime Firebase configuration so the parent can connect another project.
+  /// Clears stored runtime Firebase configuration so the parent can switch mode or project.
   Future<void> clearRuntimeConfig() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(prefsKey);
@@ -533,11 +711,28 @@ class FirebaseConfigService {
     await prefs.remove(cloudFamilyUidPrefsKey);
     currentConfig = null;
     isUsingRuntimeConfig = false;
+    lastSwitchRequiresRestart = false;
     _connectionMode = modeSelfHosted;
     _cloudFamilyUid = null;
     connectionModeNotifier.value = modeSelfHosted;
+    cloudFamilyUidNotifier.value = null;
     lastError = null;
     isReadyNotifier.value = false;
+  }
+
+  Future<void> _persistConfigToPrefs(
+    SavedFirebaseConfig config, {
+    required String mode,
+    String? cloudFamilyUid,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(prefsKey, jsonEncode(config.toJson()));
+    await prefs.setString(connectionModePrefsKey, mode);
+    if (cloudFamilyUid != null && cloudFamilyUid.trim().isNotEmpty) {
+      await prefs.setString(cloudFamilyUidPrefsKey, cloudFamilyUid.trim());
+    } else {
+      await prefs.remove(cloudFamilyUidPrefsKey);
+    }
   }
 
   Future<void> _loadConnectionMode() async {
@@ -546,14 +741,19 @@ class FirebaseConfigService {
       final storedMode = prefs.getString(connectionModePrefsKey);
       final storedUid = prefs.getString(cloudFamilyUidPrefsKey)?.trim();
       _connectionMode = normalizeConnectionMode(storedMode);
-      _cloudFamilyUid = (storedUid != null && storedUid.isNotEmpty)
+      _cloudFamilyUid =
+          (_connectionMode == modeCloudShared &&
+              storedUid != null &&
+              storedUid.isNotEmpty)
           ? storedUid
           : null;
       connectionModeNotifier.value = _connectionMode;
+      cloudFamilyUidNotifier.value = _cloudFamilyUid;
     } catch (_) {
       _connectionMode = modeSelfHosted;
       _cloudFamilyUid = null;
       connectionModeNotifier.value = modeSelfHosted;
+      cloudFamilyUidNotifier.value = null;
     }
   }
 

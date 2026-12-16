@@ -21,12 +21,64 @@ class FirestoreService {
   final ValueNotifier<DeviceStatus?> selectedDeviceFilter =
       ValueNotifier<DeviceStatus?>(null);
 
+  Future<void>? _pendingEnsureGlobalConfig;
+  String? _pendingEnsurePath;
+
   FirebaseFirestore get _db => FirebaseFirestore.instance;
 
   FirestorePathProvider get _paths => FirestorePathProvider.instance;
 
   DocumentReference<Map<String, dynamic>> get _globalConfigRef =>
       _db.doc(_paths.globalConfigDocPath);
+
+  /// Returns only default keys missing from [existing] `config/global` so
+  /// initializing a family preserves `parentFcmTokens` and existing overrides.
+  static Map<String, dynamic> buildMissingGlobalConfigDefaults(
+    Map<String, dynamic>? existing,
+  ) {
+    final defaults = GlobalConfig.defaults().toFirestore();
+    if (existing == null || existing.isEmpty) {
+      return defaults;
+    }
+    final missing = <String, dynamic>{};
+    for (final entry in defaults.entries) {
+      if (!existing.containsKey(entry.key)) {
+        missing[entry.key] = entry.value;
+      }
+    }
+    return missing;
+  }
+
+  /// Ensures `config/global` (or `families/{uid}/config/global` in cloud_shared mode)
+  /// exists with KidGuard defaults upon login/registration without clobbering FCM tokens.
+  Future<void> ensureGlobalConfigForNewFamily() {
+    final targetPath = _paths.globalConfigDocPath;
+    if (_pendingEnsurePath == targetPath &&
+        _pendingEnsureGlobalConfig != null) {
+      return _pendingEnsureGlobalConfig!;
+    }
+    _pendingEnsurePath = targetPath;
+    final future = _runEnsureGlobalConfig(targetPath);
+    _pendingEnsureGlobalConfig = future;
+    return future.whenComplete(() {
+      if (identical(_pendingEnsureGlobalConfig, future)) {
+        _pendingEnsureGlobalConfig = null;
+        _pendingEnsurePath = null;
+      }
+    });
+  }
+
+  Future<void> _runEnsureGlobalConfig(String targetPath) async {
+    final docRef = _db.doc(targetPath);
+    await _db.runTransaction<void>((transaction) async {
+      final snap = await transaction.get(docRef);
+      final missingFields = buildMissingGlobalConfigDefaults(snap.data());
+      if (missingFields.isEmpty) {
+        return;
+      }
+      transaction.set(docRef, missingFields, SetOptions(merge: true));
+    });
+  }
 
   CollectionReference<Map<String, dynamic>> get _devicesCol =>
       _db.collection(_paths.devicesCollectionPath);

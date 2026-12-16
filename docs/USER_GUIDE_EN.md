@@ -1,23 +1,56 @@
-# 📗 KidGuard v2.2.0 Complete User Guide (English)
+# 📗 KidGuard v3.0.0 Complete User Guide (English)
 
-[🇻🇳 Hướng dẫn tiếng Việt](USER_GUIDE_VI.md) | [🏠 Home (README_EN)](../README_EN.md)
+[🇻🇳 Hướng dẫn tiếng Việt](USER_GUIDE_VI.md) | [🏠 Home (README_EN)](../README_EN.md) | [☁️ Cloud Go-Live Guide (VI)](CLOUD_DEPLOY_GUIDE_VI.md)
 
-> **Version:** PC Agent `v2.2.0` | Android App `v2.2.0+6` | **Quality:** 71 Automated Unit Tests (52 xUnit + 19 Flutter) | **Connection Modes:** `self_hosted` / `cloud_shared`
-
----
-
-## Super-Quick Setup Overview (Just 2 Files — NO Forking or Building)
-
-Everyday parents only need **2 prebuilt files** from **[GitHub Releases](../../../releases)** and **1 free Firebase Spark project** (under the same Google email):
-
-| Device | File from GitHub Releases | JSON File from Firebase (same project) |
-|---|---|---|
-| 💻 **Child's Windows PC** | `KidGuard_Setup_Public.exe` | `firebase-admin.json` *(or `*firebase-adminsdk*.json`)* |
-| 📱 **Parent's Android Phone** | `KidGuard-Parent-Public.apk` | `google-services.json` *(takes ~20s in the same settings page)* |
+> **Version:** PC Agent `v3.0.0` | Android App `v3.0.0+7` | **Quality:** 109 Automated Unit Tests (67 xUnit + 31 Flutter + 11 Worker) | **Connection Modes:** `cloud_shared` *(Default — Zero-JSON)* / `self_hosted` *(Advanced — Own Firebase)*
 
 ---
 
-## Part 0: Create 1 Free Firebase Spark Project & Download Both JSON Files
+## Quick Setup Overview (2 Connection Modes)
+
+Parents only need **2 prebuilt files** from **[GitHub Releases](../../../releases)**:
+- 💻 **`KidGuard_Setup_Public.exe`** (for the child's Windows 10/11 x64 PC)
+- 📱 **`KidGuard-Parent-Public.apk`** (for the parent's Android phone)
+
+| Mode | What You Need | Setup Time | Security Architecture |
+|---|---|---|---|
+| ☁️ **Default — Family Cloud ("Zero-JSON Ready")** | Just a parent Email & Password (**zero Firebase Console setup, zero JSON files**) | **~30 seconds** | Strict per-family isolation at `/families/{uid}/...` ([`firestore.rules`](../firestore.rules)); PC session encrypted via **Windows DPAPI (`LocalMachine`)** (`cloud_session.dat`); FCM HTTP v1 push notifications relayed via free **Cloudflare Worker** ([`cloud-relay/`](../cloud-relay/DEPLOY_EN.md)). |
+| 🔧 **Advanced — Self-Hosted Firebase (`self_hosted`)** | 1 free Firebase Spark project owned by your family + `firebase-admin.json` (PC) + `google-services.json` or QR Code (Android) | **~5 minutes** | 100% of data stays inside your family's own Firebase project; `firebase-admin.json` is ACL-locked to `SYSTEM`/`Administrators`. |
+
+> [!NOTE]
+> **Note on Community Cloud Mode:** Zero-JSON Family Cloud works out of the box on official `v3.0.0` releases where the maintainer has populated `cloud-config.json` (see [CLOUD_DEPLOY_GUIDE_VI.md](CLOUD_DEPLOY_GUIDE_VI.md)). If you run an unconfigured self-build or fork where `CloudDefaults` is empty, both the PC Tray and Android app automatically display clear guidance to switch to **Advanced Self-Hosted Mode**.
+
+---
+
+## Option A (Default): Family Cloud Mode ("Zero-JSON Ready" — 30 Seconds)
+
+### Step 1: Install on the Child's Windows PC (`KidGuard_Setup_Public.exe`)
+1. Download and double-click **`KidGuard_Setup_Public.exe`** (if **Windows SmartScreen** appears, click **More info → Run anyway** — see Part 2.5 for `SHA256SUMS.txt` verification).
+2. The 1-click installer runs **without requiring `firebase-admin.json`**, launches **`KidGuardService`** in the background (Family DNS proxy on `127.0.0.1` & `[::1]`), and opens **`KidGuard.Tray.exe`** in the System Tray.
+3. A tray balloon notifies you: **"KidGuard đã sẵn sàng — hãy đăng nhập tài khoản phụ huynh"** (*KidGuard is ready — please sign in with your parent account*).
+
+### Step 2: Install & Create an Account on the Parent's Android Phone (`KidGuard-Parent-Public.apk`)
+1. Download and install **`KidGuard-Parent-Public.apk`** (Android 6.0+; allow *Install unknown apps* when prompted; if Google Play Protect warns about an unrecognized publisher, tap *More details → Install anyway*).
+2. Open **KidGuard Phụ Huynh** → tap **"Dùng ngay trên Cloud miễn phí (0 file JSON)"** *(Use free Cloud now — 0 JSON files)*.
+3. Switch to the **"Tạo tài khoản mới"** (*Create new account*) segment, enter your **Parent Email & Password** (min. 6 characters), tap **"Tạo tài khoản"**, and grant notification permission.
+   - The app automatically initializes your isolated `/families/{uid}/config/global` defaults and syncs your FCM push token.
+
+### Step 3: Link the PC to Your New Account
+1. On the child's PC, in the **"Liên kết thiết bị KidGuard v3.0"** window *(or right-click the KidGuard System Tray shield → **"Đăng nhập / Liên kết tài khoản"**)*:
+   - Stay on the **"☁️ Dùng ngay — 0 file JSON"** tab → select **"Đăng nhập"** (*Sign in*).
+   - Enter the exact **Email & Password** created on your phone → click **"Đăng nhập"**.
+2. Choose **"Đăng ký máy tính mới"** (*Register new PC*, e.g., `Study PC - Minh`, keeping hardware-ID binding checked to prevent duplicates after Windows reinstalls) or **"Chọn thay thế máy đã có"** (*Replace existing PC*) → click **"Lưu & Kích hoạt"** (*Save & Activate*).
+3. Done! The PC syncs heartbeats on a smart 45-second cadence (with instant sync whenever the active app, lock state, or alerts change), while instant push alerts flow through the **Cloudflare Worker FCM Relay**.
+
+> **Setting up both Mom's and Dad's phones in Cloud Mode:** Install `KidGuard-Parent-Public.apk` on the second phone, tap **Dùng ngay trên Cloud miễn phí**, sign in with the **same** Email & Password, and set each device's role (**Bố** / **Mẹ**) in Tab 4.
+
+---
+
+## Option B (Advanced): Self-Hosted Firebase Spark (`self_hosted`)
+
+If you prefer full database ownership under your own Google account (**also 100% free**), follow Part 0 → Part 1 → Part 2 below.
+
+### Part 0: Create 1 Free Firebase Spark Project & Download Both JSON Files
 
 1. Open https://console.firebase.google.com/ (sign in with your parent Gmail) → **Add project** → name it (e.g., `kidguard-family`) → **Create project**.
 2. **Enable Parent Login:** Go to **Build → Authentication → Get started → Sign-in method** → enable **Email/Password** → open **Users → Add user** and create your parent Email + Password account.
@@ -27,51 +60,33 @@ Everyday parents only need **2 prebuilt files** from **[GitHub Releases](../../.
    - Click the **gear icon (⚙️)** next to **Project Overview** → select **Project settings**.
    - Switch to the **Service accounts** tab.
    - Under **Firebase Admin SDK**, scroll down and click **Generate new private key** → confirm **Generate key**.
-   - A file named `your-project-firebase-adminsdk-xxxx-yyyy.json` downloads to **Downloads**. *(Keep it in Downloads or rename it to `firebase-admin.json` — tip: if Windows hides `.json`, type only `firebase-admin`.)*
+   - A file named `your-project-firebase-adminsdk-xxxxx-yyyy.json` downloads to **Downloads**. *(Place it alongside `KidGuard_Setup_Public.exe`, rename it to `firebase-admin.json`, or load it directly under **"🔧 Chế độ nâng cao: Dùng Firebase riêng"** in the PC linking window).*
 6. **Download File 2 — `google-services.json` (for Android — takes ~20s in the same place):**
    - Still inside **Project settings (⚙️)**, switch to the **General** tab.
    - Scroll to **Your apps** → click the **Android** icon.
    - Enter the exact **Android package name**: **`com.kidguard.parent`** → click **Register app**.
-   - Click **Download `google-services.json`** and keep it on your PC (starting in `v2.2.0`, you no longer need to transfer the file manually — generate a pairing QR code on your PC and scan it with your phone in 2 seconds!).
+   - Click **Download `google-services.json`** and keep it on your PC (generate a pairing QR code on your PC and scan it with your phone in 2 seconds!).
 
 > ⚠️ **Security Note:** Keep `firebase-admin.json` private for your family; never upload or share it publicly.
 
----
-
-## Part 1: Windows PC Installation (Windows 10/11 x64)
-
-### PC Installation Steps
-1. Have your **`firebase-admin.json`** (or `*firebase-adminsdk*.json` from Part 0) ready.
-2. Keep it in **Downloads** or place it next to **`KidGuard_Setup_Public.exe`**.
-3. Double-click **`KidGuard_Setup_Public.exe`** (if **Windows SmartScreen** appears, click **More info → Run anyway** — see Part 2.5 for `SHA256SUMS.txt` verification) and approve the Administrator UAC prompt:
-   - If the installer finds `firebase-admin.json` automatically, setup completes cleanly in seconds.
-   - Otherwise, enter the PC display name (e.g., `Study PC - Minh`) and browse to `firebase-admin.json`.
-4. After setup finishes:
-   - **`KidGuardService`** starts automatically in the background (Family DNS proxy on `127.0.0.1` & `[::1]`).
-   - **`KidGuard.Tray.exe`** launches immediately into your desktop System Tray and registers standard UniKey-style `HKLM\...\Run` (`asInvoker`, `--autostart`) so it starts reliably on every Windows logon — even for non-admin child accounts.
-5. **First-time Device Linking:** If unlinked, the Fluent Design login window opens so you can register a new PC or re-attach an existing device profile after a Windows reinstall.
+### Part 1: Windows PC Setup (`Self-hosted`)
+1. Place **`firebase-admin.json`** (or `*firebase-adminsdk*.json`) alongside **`KidGuard_Setup_Public.exe`** before installing, **or** open the PC **"Liên kết thiết bị KidGuard v3.0"** window → switch to **"🔧 Chế độ nâng cao: Dùng Firebase riêng"** → click **"📂 Chọn tệp..."** to load `firebase-admin.json`.
+2. Optionally enter your parent email (to verify it exists in Firebase Auth) and enter your **Parent PIN** (default is **`1234`**).
+3. Choose **"Đăng ký máy tính mới"** or **"Chọn thay thế máy đã có"** → click **"Lưu & Kích hoạt"**.
 
 > **Silent multi-PC deployment:** Place `firebase-admin.json` alongside the installer and run `Cai-Dat-An-Hoan-Toan.bat` as Administrator.
 
----
-
-## Part 2: Android Parent App Setup & App Lock
-
-1. Download **`KidGuard-Parent-Public.apk`** from **[GitHub Releases](../../../releases)** onto the parent's Android phone (Android 6.0+; enable *Install unknown apps* when prompted; if Google Play Protect warns about an unknown publisher, tap *More details → Install anyway*).
-2. Open **KidGuard Phụ Huynh** for the first time — the **"Kết nối dự án Firebase của gia đình"** (Connect Family Firebase Project) screen appears with **3 connection methods**:
-   - **Method 1 — Scan Pairing QR from PC (New in v2.2.0, Recommended, 2 seconds):**
-     1. On your Windows PC, right-click the **KidGuard** shield in the System Tray → click **"Tạo mã QR ghép đôi"** (*Generate Pairing QR*).
+### Part 2: Android Parent App Setup (`Self-hosted`)
+1. On the Login screen, tap **"Chế độ nâng cao: Dùng Firebase riêng (QR / JSON)"** *(or from Tab 4 tap **"Chuyển chế độ Cloud / Tự chủ"**)*.
+2. On the **"Kết nối KidGuard cho gia đình"** screen, pick any of **3 connection methods**:
+   - **Method 1 — Scan Pairing QR from PC (Recommended, 2 seconds):**
+     1. On your Windows PC, right-click the **KidGuard** shield in the System Tray → click **"Tạo mã QR ghép đôi"** (*Generate Pairing QR*, also available inside the Self-Hosted tab).
      2. Select **`google-services.json`** on the PC. The displayed QR code encodes **only 4 public client fields** (`apiKey`, `appId`, `messagingSenderId`, `projectId`) and **never** includes any `private_key` or admin credential.
      3. On the Android phone, tap **"Quét mã QR từ máy tính"** (*Scan QR from PC*) and scan the screen — setup completes in 2 seconds!
    - **Method 2 — Pick `google-services.json` file:** Tap **"Chọn tệp `google-services.json`"** if you transferred the file to your phone.
-   - **Method 3 — Paste JSON text:** Tap **"Hoặc dán nội dung JSON"** to paste the file content.
-   - The app automatically extracts the 4 client fields and **persists them permanently** on your device.
-3. Sign in with the **Email & Password** created in Firebase Authentication (Part 0) and grant notification permission:
-   - Starting in `v2.2.0`, all Firebase setup/auth errors display clear, actionable Vietnamese guidance.
-   - Enjoy **100% of features including verified FCM push notifications on the Public APK** (extra-time requests, blocked-site alerts, tamper alerts).
-   - Setting up both **Mom's and Dad's phones**? Install `KidGuard-Parent-Public.apk` on both, scan the same QR code (or load the same `google-services.json`), and tag each phone's role (**Bố** / **Mẹ**) in Tab 4!
-4. **Switching Firebase projects later:** Tap **"Đổi dự án Firebase / Nạp lại `google-services.json`"** on the Login screen or inside **Tab 4 (Settings) → Dự án Firebase**.
-5. On subsequent launches (when App Lock is enabled in Tab 4), unlock via **Fingerprint / Biometrics** or tap **Enter Parent PIN** (the default PIN is **`1234`** — change it right away in Tab 4!).
+   - **Method 3 — Paste JSON text:** Tap **"Dán nội dung JSON"** to paste the file content.
+3. Sign in with the **Email & Password** created in Firebase Authentication (Part 0) and grant notification permission.
+4. On subsequent launches (when App Lock is enabled in Tab 4), unlock via **Fingerprint / Biometrics** or tap **Enter Parent PIN** (the default PIN is **`1234`** — change it right away in Tab 4!).
 
 ---
 
@@ -101,7 +116,7 @@ Because **KidGuard** is a **free, non-commercial open-source project**, it does 
   3. **Khóa máy / Mở khóa (Lock / Unlock):** Lock or unlock the PC screen remotely.
   4. **Tắt máy (Remote Shutdown):** Trigger a `60s` or `10s` shutdown countdown (giving the child time to save work) with a live **Cancel Shutdown** button.
 - **Renaming or Deleting Redundant PCs (2 methods):**
-  - Tap the **3-dot menu (`⋮`)** on a card to rename or delete a single device.
+  - Tap the **3-dot menu (`⋮`)** on a card to rename or delete a single device (in Cloud Mode, deleting a PC cleanly signs out the old PC session).
   - Or **long-press** any card to enter batch selection mode, tap **Select Offline** (`Chọn máy ngoại tuyến`), and press the **Trash** icon to clean up old profiles in batches.
 
 ### 2. Device Detail Center (`DeviceDetailScreen` — tap any card)
@@ -137,22 +152,26 @@ Because **KidGuard** is a **free, non-commercial open-source project**, it does 
 - **Light / Dark Mode** and **Biometric / PIN App Lock**.
 - **Advanced Protection Toggles:**
   - Toggle **YouTube Restricted Mode**, **Block VPN & Proxy**, **Block VPN Browsers (Opera / Opera GX)**, **Block unknown `.exe`/`.msi` from Downloads & USB (`DownloadGuard`)**, and **20-20-20 Eye Care Reminders**.
-  - On the PC side, `KidGuardService` locks `firebase-admin.json` strictly to `SYSTEM` & `Administrators` via an authenticated **Named Pipe Proxy**, closes DoH/Incognito/Guest bypasses across **Chrome, Edge, Firefox, Brave, and Cốc Cốc**, and fixes the 45-second mute trap.
+  - On the PC side, `KidGuardService` locks `cloud_session.dat` (DPAPI) or `firebase-admin.json` strictly to `SYSTEM` & `Administrators` via an authenticated **Named Pipe Proxy**, closes DoH/Incognito/Guest bypasses across **Chrome, Edge, Firefox, Brave, and Cốc Cốc**, and fixes the 45-second mute trap.
 - **JSON Config Backup & Restore:**
   - Export all filters, quotas, and Focus schedules to `kidguard_backup_YYYYMMDD.json` via **Share** (with automatic **Clipboard** fallback).
   - Restore safely from a `.json` file or pasted JSON without overwriting your parent PIN or FCM tokens.
-- **SHA-256 Verified OTA Auto-Updates (New in v2.2.0):**
-  - **Windows PC (`autoUpdatePc`):** Toggle **"Tự động cập nhật PC Agent"** so `KidGuard.Service` automatically checks GitHub Releases, verifies **`SHA256`** against `SHA256SUMS.txt`, and performs a silent in-place upgrade while preserving all local settings and Firebase credentials.
-  - **Android App:** Tap **"Kiểm tra cập nhật"** → download and install the new APK directly inside the app with a live **`%` progress bar** and automatic `SHA256` verification.
-- **Global Limits**, **Change PC Parent PIN**, and **Connection Mode (`self_hosted` / `cloud_shared`)**.
+- **Connection Mode & Push Notifications (FCM):**
+  - Displays active mode (`Cloud miễn phí (0 file JSON)` or `Tự chủ Firebase riêng (<projectId>)`) with a **"Chuyển chế độ Cloud / Tự chủ"** switch action.
+  - Check **FCM Push Status** (`Trạng thái thông báo đẩy (FCM)`) and tap to resync your device token anytime.
+- **SHA-256 Verified OTA Auto-Updates:**
+  - **Windows PC (`autoUpdatePc`):** Toggle **"Tự động cập nhật PC Agent"** so `KidGuard.Service` automatically checks GitHub Releases, verifies **`SHA256`** against `SHA256SUMS.txt`, and performs a silent in-place upgrade while preserving all local settings, connection mode, and credentials.
+  - **Android App:** Tap **"Phiên bản v3.0.0+7 & Kiểm tra cập nhật"** → download and install the new APK directly inside the app with a live **`%` progress bar** and automatic `SHA256` verification.
+- **Global Limits** & **Change PC Parent PIN**.
 
 ---
 
 ## Part 4: PC System Tray & Safe PIN-Protected Uninstallation
 
 Right-click the **KidGuard** shield icon in the Windows notification area:
-- **Status (`Trạng thái`):** Inspect live session usage, daily quota, Firebase sync state, and version.
-- **Generate Pairing QR (`Tạo mã QR ghép đôi`, New in v2.2.0):** Select `google-services.json` to display a pairing QR code for the Android app (contains only 4 public client fields, never `private_key`).
+- **Sign In / Link Account (`Đăng nhập / Liên kết tài khoản`, PIN-protected when linked):** Open the *Liên kết thiết bị KidGuard v3.0* window to sign in to Cloud mode, switch family accounts, switch to Self-Hosted Firebase, or re-link an existing PC profile.
+- **Status (`Trạng thái`):** Inspect connection mode (`Cloud gia đình (0 file JSON)` vs `Tự chủ Firebase riêng`), linked parent account, live session usage, daily quota, and sync state.
+- **Generate Pairing QR (`Tạo mã QR ghép đôi`):** Select `google-services.json` to display a 2-second pairing QR code for Self-Hosted Android setup (contains only 4 public client fields, never `private_key`).
 - **Parent Mode (`Chế độ Bố/mẹ dùng máy`):** Unlock full unrestricted access for `30 / 60 / 120` minutes with your parent PIN.
 - **Unlock Protection for Uninstall/Maintenance (`Mở khóa bảo vệ để gỡ/bảo trì`):** Enter your parent PIN to unlock the self-defense shield for **15 minutes**, enabling Exit or safe **Uninstall KidGuard** (`unins000.exe`). While locked, *Your Uninstaller!*, *Revo*, *IObit*, and unauthorized uninstaller launches are terminated automatically and reported to the parent phone.
 - Uninstalling cleanly restores IPv4/IPv6 network adapters to **DHCP** and removes browser policy registry values.
@@ -163,8 +182,11 @@ Right-click the **KidGuard** shield icon in the Windows notification area:
 
 | Issue | Resolution |
 |---|---|
-| Android app says *"wrong file (`firebase-admin.json`)"* | You selected the PC Admin SDK JSON by mistake. On Android, pick **`google-services.json`** from **Project settings → General → Your apps (Android)**. |
-| Login fails or data never loads on Android | Verify **Authentication (Email/Password)** is enabled, **Firestore Database** is created, and [`firestore.rules`](../firestore.rules) is **Published**. |
+| PC/App shows *"CloudDefaults chưa được cấu hình sẵn"* (Cloud Defaults unconfigured) | You are using an unconfigured self-build/fork without `cloud-config.json`. Switch to **"Chế độ nâng cao: Dùng Firebase riêng"** (Option B), or follow [CLOUD_DEPLOY_GUIDE_VI.md](CLOUD_DEPLOY_GUIDE_VI.md) to deploy your own zero-JSON Cloud backend. |
+| PC installed in Cloud Mode does not appear in the Android app | Ensure both Android and the PC *Liên kết thiết bị* window signed in with the **exact same Email & Password**, and click **Lưu & Kích hoạt** on the PC. |
+| Not receiving FCM push alerts in Cloud Mode | Open **Tab 4 (Settings) → Trạng thái thông báo đẩy (FCM)** and tap to resync your token; if self-deploying the backend, verify `pushRelayUrl` and your Worker `/health` endpoint ([`cloud-relay/DEPLOY_EN.md`](../cloud-relay/DEPLOY_EN.md)). |
+| Android app says *"KHÔNG nạp hoặc quét tệp `firebase-admin.json`"* | You selected the PC Admin SDK JSON by mistake. On Android in Self-Hosted mode, pick **`google-services.json`** or scan the pairing QR from the PC. |
+| Self-Hosted login fails or data never loads on Android | Verify **Authentication (Email/Password)** is enabled, **Firestore Database** is created, and [`firestore.rules`](../firestore.rules) is **Published**. |
 | Inspect Tray startup diagnostics | Open `C:\ProgramData\KidGuard\tray_startup.log`. |
 | Restore normal DNS after unexpected shutdown during maintenance | Run `tools\Restore-DNS.bat` as Administrator to reset adapters back to DHCP and clear KidGuard browser policies (Chrome, Edge, Brave, Cốc Cốc, Firefox). |
-| Clean up old PC profiles after reinstalling Windows | Use the 3-dot delete menu or long-press multi-select delete in Tab 1. |
+| Clean up old PC profiles after reinstalling Windows | Use the 3-dot delete menu or long-press multi-select delete in Tab 1 (old Cloud-linked PCs automatically disconnect and sign out). |

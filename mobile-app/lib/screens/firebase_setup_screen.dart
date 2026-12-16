@@ -5,12 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../config/cloud_defaults.dart';
 import '../services/firebase_config_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/firebase_error_formatter.dart';
 
-/// First-launch setup screen allowing parents to connect any Firebase Spark project
-/// via PC QR code pairing, picking `google-services.json`, or pasting JSON.
+/// First-launch & mode-switching setup screen supporting both:
+/// 1. Zero-JSON Cloud Shared Mode ([CloudDefaults])
+/// 2. Self-Hosted Firebase project via PC QR code pairing, `google-services.json`, or pasted JSON.
 class FirebaseSetupScreen extends StatefulWidget {
   const FirebaseSetupScreen({super.key, this.allowBack = false});
 
@@ -199,6 +201,87 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
     }
   }
 
+  Future<void> _activateCloudSharedMode() async {
+    if (_isProcessing) {
+      return;
+    }
+
+    setState(() {
+      _isProcessing = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await FirebaseConfigService.instance.activateCloudMode();
+      if (!mounted) {
+        return;
+      }
+
+      HapticFeedback.mediumImpact();
+
+      if (FirebaseConfigService.instance.lastSwitchRequiresRestart) {
+        final projectId =
+            FirebaseConfigService.instance.activeProjectId ??
+            CloudDefaults.projectId;
+        await _showRestartRequiredDialog(projectId);
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Đã kích hoạt chế độ Cloud miễn phí (0 file JSON) thành công!',
+          ),
+        ),
+      );
+
+      if (widget.allowBack && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop(true);
+      }
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _errorMessage = FirebaseErrorFormatter.format(
+          e,
+          fallback: 'Không thể kích hoạt chế độ Cloud miễn phí.',
+        );
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isProcessing = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _showRestartRequiredDialog(String projectId) async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => AlertDialog(
+        icon: Icon(
+          Icons.restart_alt_rounded,
+          color: AppColors.of(dialogCtx).accent,
+          size: 36,
+        ),
+        title: const Text('Đã lưu cấu hình kết nối mới'),
+        content: Text(
+          'Đã lưu cấu hình cho dự án "$projectId".\n\n'
+          'Vui lòng đóng hoàn toàn ứng dụng KidGuard Phụ Huynh và mở lại để áp dụng chế độ kết nối mới.',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => SystemNavigator.pop(),
+            child: const Text('Đóng ứng dụng ngay'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _validateAndConnect(String rawContent) async {
     final parsed = FirebaseConfigService.parseJsonConfig(rawContent);
     if (mounted) {
@@ -217,28 +300,7 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
     HapticFeedback.mediumImpact();
 
     if (outcome.requiresRestart) {
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogCtx) => AlertDialog(
-          icon: Icon(
-            Icons.restart_alt_rounded,
-            color: AppColors.of(dialogCtx).accent,
-            size: 36,
-          ),
-          title: const Text('Đã lưu dự án Firebase mới'),
-          content: Text(
-            'Đã lưu cấu hình cho dự án "${outcome.projectId}".\n\n'
-            'Vui lòng đóng hoàn toàn ứng dụng KidGuard Phụ Huynh và mở lại để áp dụng kết nối mới.',
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => SystemNavigator.pop(),
-              child: const Text('Đóng ứng dụng ngay'),
-            ),
-          ],
-        ),
-      );
+      await _showRestartRequiredDialog(outcome.projectId);
       return;
     }
 
@@ -260,10 +322,11 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
     final appColors = AppColors.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final cloudConfigured = CloudDefaults.isConfigured;
 
     return Scaffold(
       appBar: widget.allowBack
-          ? AppBar(title: const Text('Cấu hình Firebase'))
+          ? AppBar(title: const Text('Chế độ kết nối KidGuard'))
           : null,
       body: SafeArea(
         child: Center(
@@ -301,15 +364,17 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
                             color: Colors.white.withValues(alpha: 0.18),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
-                            Icons.qr_code_scanner_rounded,
+                          child: Icon(
+                            cloudConfigured
+                                ? Icons.cloud_done_rounded
+                                : Icons.qr_code_scanner_rounded,
                             size: 34,
                             color: Colors.white,
                           ),
                         ),
                         const SizedBox(height: 14),
                         Text(
-                          'Kết nối dự án Firebase\ncủa gia đình',
+                          'Kết nối KidGuard\ncho gia đình',
                           textAlign: TextAlign.center,
                           style: textTheme.headlineSmall?.copyWith(
                             color: Colors.white,
@@ -319,8 +384,7 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Quét mã QR hiển thị trên KidGuard PC hoặc nạp tệp google-services.json 1 lần duy nhất. '
-                          'Ứng dụng tự lưu cấu hình an toàn trên điện thoại của bạn.',
+                          'Chọn dùng ngay trên Cloud miễn phí (không cần tệp JSON) hoặc tự chủ bằng dự án Firebase riêng qua mã QR / google-services.json.',
                           textAlign: TextAlign.center,
                           style: textTheme.bodyMedium?.copyWith(
                             color: Colors.white.withValues(alpha: 0.92),
@@ -360,8 +424,8 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
                                   Flexible(
                                     child: Text(
                                       isCloud
-                                          ? 'Chế độ: Cloud dùng chung'
-                                          : 'Chế độ: Tự chủ miễn phí (Self-hosted)',
+                                          ? 'Chế độ: Cloud miễn phí (0 file JSON)'
+                                          : 'Chế độ: Tự chủ Firebase riêng',
                                       style: textTheme.labelSmall?.copyWith(
                                         color: Colors.white,
                                         fontWeight: FontWeight.w600,
@@ -379,44 +443,211 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Action Card
+                  // Option 1: Zero-JSON Cloud Shared Mode (or friendly unconfigured notice)
+                  if (cloudConfigured)
+                    Container(
+                      decoration: appColors.cardDecoration(
+                        borderColor: AppColors.emerald.withValues(alpha: 0.45),
+                      ),
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: AppColors.emerald.withValues(
+                                    alpha: 0.14,
+                                  ),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Icon(
+                                  Icons.cloud_done_rounded,
+                                  color: AppColors.emerald,
+                                  size: 22,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Dùng ngay trên Cloud miễn phí',
+                                      style: textTheme.titleMedium?.copyWith(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Khuyên dùng • Không cần tệp JSON',
+                                      style: textTheme.labelMedium?.copyWith(
+                                        color: AppColors.emerald,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Chỉ cần tạo tài khoản Email/Mật khẩu để đồng bộ PC và điện thoại ngay trong 30 giây.',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: appColors.secondaryText,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          FilledButton.icon(
+                            onPressed: _isProcessing
+                                ? null
+                                : () {
+                                    HapticFeedback.lightImpact();
+                                    _activateCloudSharedMode();
+                                  },
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(52),
+                            ),
+                            icon: _isProcessing
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.bolt_rounded),
+                            label: const Text(
+                              'Dùng ngay trên Cloud miễn phí (0 file JSON)',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    Container(
+                      decoration: appColors.cardDecoration(
+                        color: appColors.subtleSurface,
+                      ),
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.cloud_off_rounded,
+                            color: AppColors.amber,
+                            size: 24,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Chế độ Cloud dùng chung chưa được cấu hình sẵn',
+                                  style: textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Bản dựng này chưa gắn máy chủ Cloud mặc định (dành cho bản fork hoặc tự biên dịch). Bạn vẫn có thể sử dụng miễn phí 100% bằng cách quét mã QR từ KidGuard PC hoặc chọn tệp google-services.json bên dưới.',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: appColors.secondaryText,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 14),
+
+                  // Option 2: Self-Hosted Action Card (QR / google-services.json / Paste JSON)
                   Container(
                     decoration: appColors.cardDecoration(),
                     padding: const EdgeInsets.all(20),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Primary: QR Code pairing from PC
-                        FilledButton.icon(
-                          onPressed: _isProcessing
-                              ? null
-                              : () {
-                                  HapticFeedback.lightImpact();
-                                  _scanQrFromPc();
-                                },
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size.fromHeight(54),
-                          ),
-                          icon: _isProcessing
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Icon(Icons.qr_code_scanner_rounded),
-                          label: Text(
-                            _isProcessing
-                                ? 'Đang kiểm tra cấu hình...'
-                                : 'Quét mã QR từ máy tính',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
+                        Text(
+                          'Tự chủ Firebase riêng (QR / JSON)',
+                          style: textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Dữ liệu lưu hoàn toàn trên dự án Firebase của riêng bạn.',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: appColors.secondaryText,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        // Primary/Tonal: QR Code pairing from PC
+                        if (!cloudConfigured)
+                          FilledButton.icon(
+                            onPressed: _isProcessing
+                                ? null
+                                : () {
+                                    HapticFeedback.lightImpact();
+                                    _scanQrFromPc();
+                                  },
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(54),
+                            ),
+                            icon: _isProcessing
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.qr_code_scanner_rounded),
+                            label: Text(
+                              _isProcessing
+                                  ? 'Đang kiểm tra cấu hình...'
+                                  : 'Quét mã QR từ máy tính',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          )
+                        else
+                          FilledButton.tonalIcon(
+                            onPressed: _isProcessing
+                                ? null
+                                : () {
+                                    HapticFeedback.lightImpact();
+                                    _scanQrFromPc();
+                                  },
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(50),
+                            ),
+                            icon: const Icon(Icons.qr_code_scanner_rounded),
+                            label: Text(
+                              _isProcessing
+                                  ? 'Đang kiểm tra cấu hình...'
+                                  : 'Quét mã QR từ máy tính',
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
                         const SizedBox(height: 10),
 
                         // Secondary: Pick google-services.json file
@@ -550,7 +781,7 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
                                   '• Sender ID: ${_previewConfig!.messagingSenderId}\n'
                                   '• App ID: ${_previewConfig!.appId}\n'
                                   '• API Key: ${_previewConfig!.maskedApiKey}\n'
-                                  '• Chế độ: ${_previewConfig!.connectionMode == FirebaseConfigService.modeCloudShared ? 'Cloud dùng chung' : 'Tự chủ miễn phí (Self-hosted)'}',
+                                  '• Chế độ: ${_previewConfig!.connectionMode == FirebaseConfigService.modeCloudShared ? 'Cloud miễn phí (0 file JSON)' : 'Tự chủ Firebase riêng (Self-hosted)'}',
                                   style: AppTheme.tabular(
                                     textTheme.bodySmall?.copyWith(
                                       color: appColors.primaryText,
@@ -599,47 +830,52 @@ class _FirebaseSetupScreenState extends State<FirebaseSetupScreen> {
                   // 20-second guide expansion card
                   Container(
                     decoration: appColors.cardDecoration(),
-                    child: Theme(
-                      data: Theme.of(
-                        context,
-                      ).copyWith(dividerColor: Colors.transparent),
-                      child: ExpansionTile(
-                        leading: Icon(
-                          Icons.help_outline_rounded,
-                          color: appColors.accent,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      borderRadius: BorderRadius.circular(20),
+                      clipBehavior: Clip.antiAlias,
+                      child: Theme(
+                        data: Theme.of(
+                          context,
+                        ).copyWith(dividerColor: Colors.transparent),
+                        child: ExpansionTile(
+                          leading: Icon(
+                            Icons.help_outline_rounded,
+                            color: appColors.accent,
+                          ),
+                          title: const Text(
+                            'Hướng dẫn ghép nối QR & lấy google-services.json',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                            ),
+                          ),
+                          childrenPadding: const EdgeInsets.fromLTRB(
+                            18,
+                            0,
+                            18,
+                            16,
+                          ),
+                          children: [
+                            _buildStepRow(
+                              context,
+                              '1',
+                              'Cách nhanh nhất (5 giây): Trên máy tính PC cài KidGuard, mở mục "Ghép nối điện thoại (QR)" rồi bấm nút "Quét mã QR từ máy tính" ở trên.',
+                            ),
+                            const SizedBox(height: 8),
+                            _buildStepRow(
+                              context,
+                              '2',
+                              'Hoặc nạp thủ công: Mở Firebase Console → Project settings (⚙️) → mục Your apps → chọn/thêm ứng dụng Android với package name: com.kidguard.parent.',
+                            ),
+                            const SizedBox(height: 8),
+                            _buildStepRow(
+                              context,
+                              '3',
+                              'Tải tệp google-services.json về điện thoại rồi bấm "Chọn tệp google-services.json". (Lưu ý: KHÔNG nạp tệp firebase-admin.json lên điện thoại).',
+                            ),
+                          ],
                         ),
-                        title: const Text(
-                          'Hướng dẫn ghép nối QR & lấy google-services.json',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                        childrenPadding: const EdgeInsets.fromLTRB(
-                          18,
-                          0,
-                          18,
-                          16,
-                        ),
-                        children: [
-                          _buildStepRow(
-                            context,
-                            '1',
-                            'Cách nhanh nhất (5 giây): Trên máy tính PC cài KidGuard, mở mục "Ghép nối điện thoại (QR)" rồi bấm nút "Quét mã QR từ máy tính" ở trên.',
-                          ),
-                          const SizedBox(height: 8),
-                          _buildStepRow(
-                            context,
-                            '2',
-                            'Hoặc nạp thủ công: Mở Firebase Console → Project settings (⚙️) → mục Your apps → chọn/thêm ứng dụng Android với package name: com.kidguard.parent.',
-                          ),
-                          const SizedBox(height: 8),
-                          _buildStepRow(
-                            context,
-                            '3',
-                            'Tải tệp google-services.json về điện thoại rồi bấm "Chọn tệp google-services.json". (Lưu ý: KHÔNG nạp tệp firebase-admin.json lên điện thoại).',
-                          ),
-                        ],
                       ),
                     ),
                   ),

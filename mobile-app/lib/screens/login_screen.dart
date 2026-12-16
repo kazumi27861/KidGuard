@@ -1,12 +1,18 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/fcm_service.dart';
 import '../services/firebase_config_service.dart';
+import '../services/firestore_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/firebase_error_formatter.dart';
 import 'firebase_setup_screen.dart';
 
-/// Parent authentication screen using Firebase Email/Password sign-in.
+enum _AuthMode { signIn, signUp }
+
+/// Parent authentication screen supporting both Sign-In and New Account Creation
+/// in Cloud Shared Mode (0-JSON) and Self-Hosted Mode.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -18,8 +24,11 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
 
+  _AuthMode _authMode = _AuthMode.signIn;
   bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -27,7 +36,32 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
+  }
+
+  void _setAuthMode(_AuthMode mode) {
+    if (_authMode == mode || _isLoading) {
+      return;
+    }
+    HapticFeedback.selectionClick();
+    setState(() {
+      _authMode = mode;
+      _errorMessage = null;
+    });
+  }
+
+  Future<void> _initializeCloudFamilyBestEffort() async {
+    try {
+      await FirestoreService.instance.ensureGlobalConfigForNewFamily();
+    } catch (_) {
+      // Best-effort; _AuthGate also reconciles defaults once signed in.
+    }
+    try {
+      await FcmService.instance.syncFcmToken();
+    } catch (_) {
+      // Best-effort; HomeShell also syncs the FCM token after mount.
+    }
   }
 
   Future<void> _submit() async {
@@ -40,11 +74,27 @@ class _LoginScreenState extends State<LoginScreen> {
       _errorMessage = null;
     });
 
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-      );
+      final UserCredential credential;
+      if (_authMode == _AuthMode.signUp) {
+        credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+      } else {
+        credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+      }
+
+      FirebaseConfigService.instance.syncCloudFamilyUid(credential.user?.uid);
+      if (FirebaseConfigService.instance.isCloudSharedMode) {
+        await _initializeCloudFamilyBestEffort();
+      }
     } on FirebaseAuthException catch (e) {
       if (!mounted) {
         return;
@@ -59,7 +109,9 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() {
         _errorMessage = FirebaseErrorFormatter.format(
           e,
-          fallback: 'Đăng nhập thất bại. Vui lòng thử lại.',
+          fallback: _authMode == _AuthMode.signUp
+              ? 'Tạo tài khoản thất bại. Vui lòng thử lại.'
+              : 'Đăng nhập thất bại. Vui lòng thử lại.',
         );
       });
     } finally {
@@ -76,6 +128,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final appColors = AppColors.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final isSignUp = _authMode == _AuthMode.signUp;
 
     return Scaffold(
       body: SafeArea(
@@ -94,33 +147,35 @@ class _LoginScreenState extends State<LoginScreen> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Container(
-                          width: 68,
-                          height: 68,
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: <Color>[
-                                Color(0xFF4F46E5),
-                                Color(0xFF2563EB),
-                              ],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            shape: BoxShape.circle,
-                            boxShadow: <BoxShadow>[
-                              BoxShadow(
-                                color: const Color(0xFF4F46E5).withValues(
-                                  alpha: 0.25,
-                                ),
-                                blurRadius: 16,
-                                offset: const Offset(0, 6),
+                        Center(
+                          child: Container(
+                            width: 68,
+                            height: 68,
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: <Color>[
+                                  Color(0xFF4F46E5),
+                                  Color(0xFF2563EB),
+                                ],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
                               ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.shield_rounded,
-                            size: 36,
-                            color: Colors.white,
+                              shape: BoxShape.circle,
+                              boxShadow: <BoxShadow>[
+                                BoxShadow(
+                                  color: const Color(0xFF4F46E5).withValues(
+                                    alpha: 0.25,
+                                  ),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.shield_rounded,
+                              size: 36,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -133,13 +188,91 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Đăng nhập để theo dõi và điều khiển máy tính của con',
+                          isSignUp
+                              ? 'Tạo tài khoản gia đình mới để kết nối và bảo vệ máy tính của con'
+                              : 'Đăng nhập để theo dõi và điều khiển máy tính của con',
                           textAlign: TextAlign.center,
                           style: textTheme.bodyMedium?.copyWith(
                             color: appColors.secondaryText,
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 12),
+                        ValueListenableBuilder<String>(
+                          valueListenable: FirebaseConfigService
+                              .instance
+                              .connectionModeNotifier,
+                          builder: (context, mode, _) {
+                            final isCloudShared =
+                                mode == FirebaseConfigService.modeCloudShared;
+                            final pillColor = isCloudShared
+                                ? AppColors.emerald
+                                : appColors.accent;
+                            return Center(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: pillColor.withValues(
+                                    alpha: appColors.isDark ? 0.18 : 0.10,
+                                  ),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: pillColor.withValues(alpha: 0.35),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      isCloudShared
+                                          ? Icons.cloud_done_rounded
+                                          : Icons.verified_user_rounded,
+                                      size: 15,
+                                      color: pillColor,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        isCloudShared
+                                            ? 'Cloud gia đình (0 file JSON)'
+                                            : 'Tự chủ Firebase riêng',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: textTheme.labelMedium?.copyWith(
+                                          color: pillColor,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 18),
+                        SegmentedButton<_AuthMode>(
+                          segments: const <ButtonSegment<_AuthMode>>[
+                            ButtonSegment<_AuthMode>(
+                              value: _AuthMode.signIn,
+                              icon: Icon(Icons.login_rounded, size: 17),
+                              label: Text('Đăng nhập'),
+                            ),
+                            ButtonSegment<_AuthMode>(
+                              value: _AuthMode.signUp,
+                              icon: Icon(Icons.person_add_rounded, size: 17),
+                              label: Text('Tạo tài khoản mới'),
+                            ),
+                          ],
+                          selected: <_AuthMode>{_authMode},
+                          onSelectionChanged: (selection) {
+                            if (selection.isNotEmpty) {
+                              _setAuthMode(selection.first);
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 18),
                         TextFormField(
                           controller: _emailController,
                           keyboardType: TextInputType.emailAddress,
@@ -161,9 +294,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         TextFormField(
                           controller: _passwordController,
                           obscureText: _obscurePassword,
-                          textInputAction: TextInputAction.done,
-                          autofillHints: const <String>[AutofillHints.password],
-                          onFieldSubmitted: (_) => _isLoading ? null : _submit(),
+                          textInputAction: isSignUp
+                              ? TextInputAction.next
+                              : TextInputAction.done,
+                          autofillHints: isSignUp
+                              ? const <String>[AutofillHints.newPassword]
+                              : const <String>[AutofillHints.password],
+                          onFieldSubmitted: (_) =>
+                              (!isSignUp && !_isLoading) ? _submit() : null,
                           decoration: InputDecoration(
                             labelText: 'Mật khẩu',
                             prefixIcon: const Icon(Icons.lock_rounded),
@@ -187,8 +325,65 @@ class _LoginScreenState extends State<LoginScreen> {
                             if (value == null || value.isEmpty) {
                               return 'Vui lòng nhập mật khẩu';
                             }
+                            if (_authMode == _AuthMode.signUp &&
+                                value.length < 6) {
+                              return 'Mật khẩu phải có ít nhất 6 ký tự';
+                            }
                             return null;
                           },
+                        ),
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          child: isSignUp
+                              ? Padding(
+                                  padding: const EdgeInsets.only(top: 16),
+                                  child: TextFormField(
+                                    controller: _confirmPasswordController,
+                                    obscureText: _obscureConfirmPassword,
+                                    textInputAction: TextInputAction.done,
+                                    autofillHints: const <String>[
+                                      AutofillHints.newPassword,
+                                    ],
+                                    onFieldSubmitted: (_) =>
+                                        _isLoading ? null : _submit(),
+                                    decoration: InputDecoration(
+                                      labelText: 'Xác nhận mật khẩu',
+                                      prefixIcon: const Icon(
+                                        Icons.lock_outline_rounded,
+                                      ),
+                                      suffixIcon: IconButton(
+                                        tooltip: _obscureConfirmPassword
+                                            ? 'Hiện mật khẩu'
+                                            : 'Ẩn mật khẩu',
+                                        onPressed: () {
+                                          setState(() {
+                                            _obscureConfirmPassword =
+                                                !_obscureConfirmPassword;
+                                          });
+                                        },
+                                        icon: Icon(
+                                          _obscureConfirmPassword
+                                              ? Icons.visibility_rounded
+                                              : Icons.visibility_off_rounded,
+                                        ),
+                                      ),
+                                    ),
+                                    validator: (value) {
+                                      if (_authMode != _AuthMode.signUp) {
+                                        return null;
+                                      }
+                                      if (value == null || value.isEmpty) {
+                                        return 'Vui lòng nhập lại mật khẩu xác nhận';
+                                      }
+                                      if (value != _passwordController.text) {
+                                        return 'Mật khẩu xác nhận không khớp';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
                         ),
                         if (_errorMessage != null) ...[
                           const SizedBox(height: 14),
@@ -221,26 +416,44 @@ class _LoginScreenState extends State<LoginScreen> {
                                     strokeWidth: 2.5,
                                   ),
                                 )
-                              : const Text(
-                                  'Đăng nhập',
-                                  style: TextStyle(
+                              : Text(
+                                  isSignUp
+                                      ? 'Tạo tài khoản'
+                                      : 'Đăng nhập ngay',
+                                  style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
                         ),
                         const SizedBox(height: 14),
-                        if ((FirebaseConfigService.instance.activeProjectId ?? '')
-                            .isNotEmpty)
-                          Text(
-                            'Dự án Firebase: ${FirebaseConfigService.instance.activeProjectId}',
-                            textAlign: TextAlign.center,
-                            style: AppTheme.tabular(
-                              textTheme.bodySmall?.copyWith(
-                                color: appColors.secondaryText,
+                        ValueListenableBuilder<String>(
+                          valueListenable: FirebaseConfigService
+                              .instance
+                              .connectionModeNotifier,
+                          builder: (context, mode, _) {
+                            final projectId =
+                                FirebaseConfigService.instance.activeProjectId ??
+                                '';
+                            if (mode ==
+                                    FirebaseConfigService.modeCloudShared ||
+                                projectId.isEmpty) {
+                              return const SizedBox.shrink();
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Text(
+                                'Dự án Firebase: $projectId',
+                                textAlign: TextAlign.center,
+                                style: AppTheme.tabular(
+                                  textTheme.bodySmall?.copyWith(
+                                    color: appColors.secondaryText,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
+                            );
+                          },
+                        ),
                         TextButton.icon(
                           onPressed: _isLoading
                               ? null
@@ -256,9 +469,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                     setState(() {});
                                   }
                                 },
-                          icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                          icon: const Icon(Icons.tune_rounded, size: 18),
                           label: const Text(
-                            'Đổi dự án Firebase / Nạp lại google-services.json',
+                            'Chế độ nâng cao: Dùng Firebase riêng (QR / JSON)',
                             textAlign: TextAlign.center,
                           ),
                         ),

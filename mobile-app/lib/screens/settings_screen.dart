@@ -249,7 +249,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final shareResult = await SharePlus.instance.share(
         ShareParams(
           files: <XFile>[XFile(tempFile.path)],
-          text: 'Sao lưu cấu hình KidGuard v2.2',
+          text: 'Sao lưu cấu hình KidGuard v${UpdateCheckService.currentVersion}',
         ),
       );
 
@@ -599,15 +599,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _switchFirebaseProject() async {
-    final currentProject =
-        FirebaseConfigService.instance.activeProjectId ?? 'chưa rõ';
+    final configService = FirebaseConfigService.instance;
+    final currentProject = configService.activeProjectId ?? 'chưa rõ';
+    final modeSummary = configService.isCloudSharedMode
+        ? 'Cloud miễn phí (0 file JSON)'
+        : 'Tự chủ Firebase riêng ($currentProject)';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Đổi dự án Firebase'),
+        title: const Text('Chuyển chế độ Cloud / Tự chủ'),
         content: Text(
-          'Hiện đang kết nối dự án "$currentProject".\n\n'
-          'Bạn có muốn đăng xuất và nạp lại tệp google-services.json khác không?',
+          'Hiện đang dùng chế độ: $modeSummary.\n\n'
+          'Bạn có muốn đăng xuất và mở màn hình chọn Cloud miễn phí hoặc Tự chủ Firebase riêng (QR / google-services.json) không?',
         ),
         actions: [
           TextButton(
@@ -616,7 +619,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Đổi dự án'),
+            child: const Text('Chuyển chế độ'),
           ),
         ],
       ),
@@ -1537,48 +1540,86 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 14),
 
-            // Khối 6: Phiên bản v2.2.0 & Dự án Firebase & Thông báo đẩy & Kiểm tra cập nhật
+            // Khối 6: Phiên bản, Chế độ kết nối, Thông báo đẩy & Kiểm tra cập nhật
             Container(
               decoration: appColors.cardDecoration(),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Column(
+              child: Material(
+                type: MaterialType.transparency,
+                borderRadius: BorderRadius.circular(20),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: Column(
                 children: [
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: AppColors.emerald.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(
-                        Icons.cloud_done_rounded,
-                        color: AppColors.emerald,
-                        size: 22,
-                      ),
-                    ),
-                    title: Text(
-                      'Dự án Firebase (${FirebaseConfigService.instance.activeProjectId ?? 'chưa rõ'})',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text(
-                      'Chế độ: ${FirebaseConfigService.instance.connectionModeLabel}\n'
-                      'Chạm để đổi dự án, quét lại mã QR hoặc nạp google-services.json',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: appColors.secondaryText,
-                      ),
-                    ),
-                    trailing: Icon(
-                      Icons.chevron_right_rounded,
-                      color: appColors.secondaryText,
-                    ),
-                    onTap: _isSigningOut
-                        ? null
-                        : () {
-                            HapticFeedback.lightImpact();
-                            _switchFirebaseProject();
-                          },
+                  ValueListenableBuilder<String>(
+                    valueListenable:
+                        FirebaseConfigService.instance.connectionModeNotifier,
+                    builder: (context, mode, _) {
+                      final isCloudShared =
+                          mode == FirebaseConfigService.modeCloudShared;
+                      final activeProject =
+                          FirebaseConfigService.instance.activeProjectId ??
+                          'chưa rõ';
+                      final modeTitle = isCloudShared
+                          ? 'Cloud miễn phí (0 file JSON)'
+                          : 'Tự chủ Firebase riêng ($activeProject)';
+                      final modeSubtitle = isCloudShared
+                          ? 'Đồng bộ riêng theo tài khoản gia đình — không cần tệp cấu hình'
+                          : 'Đang kết nối dự án Firebase riêng của gia đình';
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: AppColors.emerald.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                isCloudShared
+                                    ? Icons.cloud_done_rounded
+                                    : Icons.verified_user_rounded,
+                                color: AppColors.emerald,
+                                size: 22,
+                              ),
+                            ),
+                            title: Text(
+                              modeTitle,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              modeSubtitle,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: appColors.secondaryText,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          OutlinedButton.icon(
+                            onPressed: _isSigningOut
+                                ? null
+                                : () {
+                                    HapticFeedback.lightImpact();
+                                    _switchFirebaseProject();
+                                  },
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(44),
+                            ),
+                            icon: const Icon(Icons.swap_horiz_rounded),
+                            label: const Text('Chuyển chế độ Cloud / Tự chủ'),
+                          ),
+                          const SizedBox(height: 6),
+                        ],
+                      );
+                    },
                   ),
                   const Divider(height: 8),
                   ValueListenableBuilder<String>(
@@ -1686,6 +1727,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           },
                   ),
                 ],
+              ),
+                ),
               ),
             ),
             const SizedBox(height: 16),

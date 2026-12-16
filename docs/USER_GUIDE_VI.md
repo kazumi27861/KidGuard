@@ -1,23 +1,56 @@
-# 📘 Hướng dẫn sử dụng chi tiết KidGuard v2.2.0 (Tiếng Việt)
+# 📘 Hướng dẫn sử dụng chi tiết KidGuard v3.0.0 (Tiếng Việt)
 
-[🇬🇧 English User Guide](USER_GUIDE_EN.md) | [🏠 Trang chủ (README)](../README.md)
+[🇬🇧 English User Guide](USER_GUIDE_EN.md) | [🏠 Trang chủ (README)](../README.md) | [☁️ Triển khai Cloud 0-JSON (Maintainer)](CLOUD_DEPLOY_GUIDE_VI.md)
 
-> **Phiên bản:** PC Agent `v2.2.0` | Android App `v2.2.0+6` | **Chất lượng:** 71 bài Unit Test tự động (52 xUnit + 19 Flutter) | **Chế độ kết nối:** `self_hosted` / `cloud_shared`
-
----
-
-## Tổng quan cài đặt siêu nhanh (Chỉ 2 tệp — KHÔNG cần Fork hay Build)
-
-Người dùng phổ thông chỉ cần tải sẵn **2 tệp** từ trang **[GitHub Releases](../../../releases)** và tạo **1 dự án Firebase Spark miễn phí** (dùng chung 1 email Google):
-
-| Thiết bị | Tệp cần tải từ GitHub Releases | Tệp JSON lấy từ Firebase (cùng 1 dự án) |
-|---|---|---|
-| 💻 **Máy tính Windows (của con)** | `KidGuard_Setup_Public.exe` | `firebase-admin.json` *(hoặc `*firebase-adminsdk*.json`)* |
-| 📱 **Điện thoại Android (của bố/mẹ)** | `KidGuard-Parent-Public.apk` | `google-services.json` *(lấy cùng chỗ, mất ~20 giây)* |
+> **Phiên bản:** PC Agent `v3.0.0` | Android App `v3.0.0+7` | **Chất lượng:** 109 bài Unit Test tự động (67 xUnit + 31 Flutter + 11 Worker) | **Chế độ kết nối:** `cloud_shared` *(Mặc định — 0 file JSON)* / `self_hosted` *(Nâng cao — Tự chủ Firebase riêng)*
 
 ---
 
-## Phần 0: Tạo 1 dự án Firebase Spark miễn phí & Tải 2 tệp JSON (Cùng 1 email Google)
+## Tổng quan cài đặt nhanh (2 Chế độ kết nối)
+
+Người dùng chỉ cần tải sẵn **2 tệp** từ trang **[GitHub Releases](../../../releases)**:
+- 💻 **`KidGuard_Setup_Public.exe`** (cho máy tính Windows 10/11 x64 của con)
+- 📱 **`KidGuard-Parent-Public.apk`** (cho điện thoại Android của bố/mẹ)
+
+| Chế độ | Cần chuẩn bị gì | Thời gian cài đặt | Cơ chế bảo mật |
+|---|---|---|---|
+| ☁️ **Chế độ Mặc định — Cloud Gia Đình ("Dùng ngay — 0 file JSON")** | Chỉ cần Email & Mật khẩu của bố/mẹ (**không cần tạo dự án Firebase, không cần tệp JSON**) | **~30 giây** | Dữ liệu cô lập tuyệt đối theo `/families/{uid}/...` ([`firestore.rules`](../firestore.rules)); phiên PC mã hóa bằng **Windows DPAPI (`LocalMachine`)** (`cloud_session.dat`); thông báo đẩy FCM qua **Cloudflare Worker miễn phí** ([`cloud-relay/`](../cloud-relay/DEPLOY_VI.md)). |
+| 🔧 **Chế độ Nâng cao — Tự chủ Firebase riêng (`Self-hosted`)** | 1 dự án Firebase Spark miễn phí của riêng gia đình + `firebase-admin.json` (PC) + `google-services.json` hoặc Mã QR (Android) | **~5 phút** | Toàn bộ dữ liệu nằm 100% trên dự án Firebase của gia đình bạn; `firebase-admin.json` khóa quyền cho `SYSTEM`/`Administrators`. |
+
+> [!NOTE]
+> **Ghi chú quan trọng về chế độ Cloud cộng đồng:** Chế độ **"Dùng ngay — 0 file JSON"** hoạt động tức thì trên bản Release `v3.0.0` đã được maintainer điền `cloud-config.json` (xem [CLOUD_DEPLOY_GUIDE_VI.md](CLOUD_DEPLOY_GUIDE_VI.md)). Nếu bạn dùng bản tự biên dịch hoặc fork chưa điền `CloudDefaults`, cả PC lẫn Android sẽ hiển thị thông báo hướng dẫn chuyển sang **Chế độ Nâng cao — Tự chủ Firebase riêng**.
+
+---
+
+## Phương án A (Mặc định): Dùng ngay trên Cloud Gia Đình ("0 file JSON" — Xong trong 30 giây)
+
+### Bước 1: Cài đặt trên Máy tính Windows của con (`KidGuard_Setup_Public.exe`)
+1. Tải **`KidGuard_Setup_Public.exe`** và nhấp đúp để cài đặt (nếu hiện bảng xanh **Windows SmartScreen**, bấm **More info → Run anyway** — xem Phần 2.5 để kiểm tra `SHA256SUMS.txt`).
+2. Trình cài đặt chạy 1 chạm **không đòi tệp `firebase-admin.json`**, tự động thiết lập dịch vụ bảo vệ nền **`KidGuardService`** (DNS Gia đình `127.0.0.1` & `[::1]`) và mở **`KidGuard.Tray.exe`** dưới khay hệ thống.
+3. Khay hệ thống sẽ hiện thông báo: **"KidGuard đã sẵn sàng — hãy đăng nhập tài khoản phụ huynh"**.
+
+### Bước 2: Cài đặt & Tạo tài khoản trên Điện thoại Phụ huynh (`KidGuard-Parent-Public.apk`)
+1. Tải và cài **`KidGuard-Parent-Public.apk`** lên điện thoại Android (Android 6.0 trở lên; bật *Cho phép cài đặt từ nguồn không xác định* khi được hỏi; nếu Google Play Protect cảnh báo nhà phát hành mới, bấm *Chi tiết thêm → Vẫn cài đặt*).
+2. Mở **KidGuard Phụ Huynh** → bấm **"Dùng ngay trên Cloud miễn phí (0 file JSON)"** *(nếu màn hình đăng nhập đã mở sẵn, kiểm tra nhãn `Cloud gia đình (0 file JSON)`)*.
+3. Chuyển sang tab **"Tạo tài khoản mới"**, nhập **Email phụ huynh** và **Mật khẩu** (tối thiểu 6 ký tự) rồi bấm **"Tạo tài khoản"** và cấp quyền **Thông báo** khi Android hỏi.
+   - Hệ thống tự khởi tạo cấu hình mặc định cho riêng gia đình bạn tại `/families/{uid}/config/global` và đồng bộ mã thông báo đẩy FCM.
+
+### Bước 3: Liên kết Máy tính với Tài khoản vừa tạo
+1. Trên máy tính của con, tại cửa sổ **"Liên kết thiết bị KidGuard v3.0"** *(hoặc nhấp chuột phải biểu tượng KidGuard dưới khay hệ thống → chọn **"Đăng nhập / Liên kết tài khoản"**)*:
+   - Chọn tab **"☁️ Dùng ngay — 0 file JSON"** → chọn **"Đăng nhập"**.
+   - Nhập đúng **Email & Mật khẩu** vừa tạo trên điện thoại → bấm **"Đăng nhập"**.
+2. Chọn **"Đăng ký máy tính mới"** (đặt tên máy dễ nhớ như `PC Phong Hoc - Be Minh` và giữ tick *Sử dụng mã phần cứng cố định* để tránh trùng khi cài lại Windows) hoặc **"Chọn thay thế máy đã có"** → bấm **"Lưu & Kích hoạt"**.
+3. Xong! PC đồng bộ nhịp thông minh mỗi 45 giây (và đẩy tức thì ngay khi đổi ứng dụng, đổi trạng thái hoặc có cảnh báo chặn) — mọi cảnh báo tức thì được chuyển tới điện thoại qua **Cloudflare Worker FCM Relay**.
+
+> **Dùng 2 điện thoại (Bố và Mẹ) trong chế độ Cloud:** Cài `KidGuard-Parent-Public.apk` trên máy còn lại, chọn **Dùng ngay trên Cloud miễn phí** và bấm **"Đăng nhập"** bằng cùng Email & Mật khẩu trên, rồi đặt vai trò **Bố** / **Mẹ** ở Tab 4.
+
+---
+
+## Phương án B (Nâng cao): Tự chủ Firebase Spark riêng (`Self-hosted`)
+
+Nếu gia đình muốn tự sở hữu 100% cơ sở dữ liệu trên tài khoản Google cá nhân (**vẫn hoàn toàn miễn phí**), hãy thực hiện Phần 0 → Phần 1 → Phần 2 ngay dưới đây.
+
+### Phần 0: Tạo 1 dự án Firebase Spark miễn phí & Tải 2 tệp JSON (Cùng 1 email Google)
 
 1. Truy cập https://console.firebase.google.com/ (đăng nhập bằng Gmail của bố/mẹ) → **Add project** → đặt tên (ví dụ `kidguard-gia-dinh`) → **Create project**.
 2. **Bật đăng nhập phụ huynh:** Vào menu trái **Build → Authentication → Get started → Sign-in method** → bật **Email/Password** → chuyển sang tab **Users → Add user**, tạo tài khoản Email + Mật khẩu cho bố/mẹ.
@@ -27,51 +60,33 @@ Người dùng phổ thông chỉ cần tải sẵn **2 tệp** từ trang **[Gi
    - Nhấp vào **biểu tượng bánh răng (⚙️)** cạnh **Project Overview** → chọn **Project settings** (*Cài đặt dự án*).
    - Chuyển sang tab **Service accounts** (*Tài khoản dịch vụ*).
    - Tại mục **Firebase Admin SDK**, cuộn xuống bấm nút **Generate new private key** → xác nhận **Generate key**.
-   - Tệp dạng `ten-du-an-firebase-adminsdk-xxxx-yyyy.json` sẽ tải về thư mục **Downloads**. *(Bạn có thể giữ nguyên tên trong Downloads hoặc đổi tên thành `firebase-admin.json` — lưu ý trên Windows nếu ẩn đuôi `.json` thì chỉ gõ `firebase-admin`).*
+   - Tệp dạng `ten-du-an-firebase-adminsdk-xxxx-yyyy.json` sẽ tải về thư mục **Downloads**. *(Bạn có thể đặt cùng thư mục với `KidGuard_Setup_Public.exe`, đổi tên thành `firebase-admin.json`, hoặc chọn trực tiếp trong tab **"🔧 Chế độ nâng cao: Dùng Firebase riêng"** trên cửa sổ Liên kết thiết bị PC).*
 6. **Tải Tệp 2 — `google-services.json` (cho Android — mất ~20 giây ngay cùng chỗ):**
    - Vẫn ở màn hình **Project settings (⚙️)** vừa mở, chuyển sang tab **General** (*Chung*).
    - Cuộn xuống dưới cùng tới mục **Your apps** → bấm biểu tượng **Android**.
    - Nhập chính xác **Android package name** là **`com.kidguard.parent`** → bấm **Register app**.
-   - Bấm **Download `google-services.json`** và lưu ngay trên máy tính (từ `v2.2.0`, bạn **không cần gửi file qua Zalo/Drive** — chỉ cần mở mã QR trên PC rồi dùng điện thoại quét trong 2 giây!).
+   - Bấm **Download `google-services.json`** và lưu ngay trên máy tính (chỉ cần mở mã QR trên PC rồi dùng điện thoại quét trong 2 giây!).
 
 > ⚠️ **Lưu ý bảo mật:** Giữ kín tệp `firebase-admin.json` cho gia đình, tuyệt đối không gửi lên mạng công cộng hay chia sẻ cho người lạ.
 
----
+### Phần 1: Cài đặt & Liên kết trên Máy tính (`Self-hosted`)
+1. Đặt **`firebase-admin.json`** (hoặc `*firebase-adminsdk*.json`) cùng thư mục với **`KidGuard_Setup_Public.exe`** rồi nhấp đúp để cài đặt; **hoặc** cài đặt trước rồi mở cửa sổ **Liên kết thiết bị KidGuard v3.0** → chọn tab **"🔧 Chế độ nâng cao: Dùng Firebase riêng"** → bấm **"📂 Chọn tệp..."** để nạp `firebase-admin.json`.
+2. Nhập Email phụ huynh (tùy chọn để kiểm tra tài khoản) và **Mã PIN phụ huynh** (mặc định ban đầu là **`1234`**).
+3. Chọn **"Đăng ký máy tính mới"** hoặc **"Chọn thay thế máy đã có"** → bấm **"Lưu & Kích hoạt"**.
 
-## Phần 1: Cài đặt trên Máy tính (Windows 10/11)
+> **Lưu ý triển khai hàng loạt:** Để cài ngầm trên nhiều máy `Self-hosted`, đặt `firebase-admin.json` cạnh bộ cài và chạy `Cai-Dat-An-Hoan-Toan.bat`.
 
-### Các bước cài đặt trên PC
-1. Chuẩn bị tệp **`firebase-admin.json`** (hoặc `*firebase-adminsdk*.json` vừa tải ở Phần 0).
-2. Đặt tệp này trong thư mục **Downloads** hoặc đặt cùng thư mục với **`KidGuard_Setup_Public.exe`**.
-3. Nhấp đúp **`KidGuard_Setup_Public.exe`** (nếu hiện cảnh báo xanh **Windows SmartScreen**, bấm **More info → Run anyway** — xem hướng dẫn kiểm tra `SHA256SUMS.txt` ở Phần 2.5) và chọn **Yes** khi Windows hỏi quyền Administrator:
-   - Nếu trình cài đặt tìm thấy tệp khóa Firebase tự động, quá trình cài sẽ chạy hoàn toàn tự động trong vài giây.
-   - Nếu hiện cửa sổ chọn tệp: đặt tên máy hiển thị (ví dụ `PC Phong Hoc - Be Minh`) và bấm **Chọn tệp...** trỏ tới `firebase-admin.json`.
-4. Sau khi cài xong, hệ thống tự động:
-   - Khởi chạy dịch vụ bảo vệ nền **`KidGuardService`** (DNS Gia đình `127.0.0.1` & `[::1]`).
-   - Khởi chạy ngay **`KidGuard.Tray.exe`** dưới khay hệ thống và đăng ký tự khởi động cùng Windows theo chuẩn `asInvoker`.
-5. **Liên kết lần đầu:** Nếu máy tính chưa liên kết, cửa sổ đăng nhập Fluent Design sẽ mở ra để phụ huynh chọn **"Đăng ký máy tính mới"** hoặc **"Chọn thay thế máy đã có"** (tránh tạo máy rác khi cài lại Windows).
-
-> **Lưu ý:** Để cài ngầm trên nhiều máy, đặt `firebase-admin.json` cạnh bộ cài và chạy `Cai-Dat-An-Hoan-Toan.bat`.
-
----
-
-## Phần 2: Cài đặt & Kết nối Firebase trên Điện thoại (Android)
-
-1. Tải **`KidGuard-Parent-Public.apk`** từ **[GitHub Releases](../../../releases)** về điện thoại Android của bố/mẹ (Android 6.0 trở lên; bật *Cho phép cài đặt từ nguồn không xác định* khi được hỏi; nếu Google Play Protect hiện cảnh báo nhà phát hành mới, bấm *Chi tiết thêm → Vẫn cài đặt*).
-2. Mở **KidGuard Phụ Huynh** lần đầu tiên — màn hình **"Kết nối dự án Firebase của gia đình"** sẽ tự động hiện ra với **3 cách kết nối**:
-   - **Cách 1 — Ghép đôi bằng Mã QR từ PC (Mới v2.2.0, khuyên dùng, chỉ 2 giây):**
-     1. Trên máy tính Windows đã cài KidGuard, nhấp chuột phải vào biểu tượng chiếc khiên **KidGuard** dưới khay hệ thống → chọn **"Tạo mã QR ghép đôi"**.
-     2. Chọn tệp **`google-services.json`** trên máy tính. Cửa sổ mã QR hiện ra **chỉ chứa 4 trường client công khai** (`apiKey`, `appId`, `messagingSenderId`, `projectId`) — tuyệt đối **không** chứa `private_key` hay thông tin quản trị.
+### Phần 2: Kết nối Firebase riêng trên Điện thoại (Android)
+1. Nếu màn hình Đăng nhập đang hiển thị, bấm **"Chế độ nâng cao: Dùng Firebase riêng (QR / JSON)"** *(hoặc ở Tab 4 bấm **"Chuyển chế độ Cloud / Tự chủ"**)*.
+2. Chọn **1 trong 3 cách kết nối** trên màn hình **"Kết nối KidGuard cho gia đình"**:
+   - **Cách 1 — Ghép đôi bằng Mã QR từ PC (Khuyên dùng, chỉ 2 giây):**
+     1. Trên máy tính Windows đã cài KidGuard, nhấp chuột phải vào biểu tượng chiếc khiên **KidGuard** dưới khay hệ thống → chọn **"Tạo mã QR ghép đôi"** *(hoặc bấm nút `📱 Tạo mã QR ghép đôi` ở tab Firebase riêng)*.
+     2. Chọn tệp **`google-services.json`** trên máy tính. Cửa sổ mã QR hiện ra **chỉ chứa 4 trường client công khai** (`apiKey`, `appId`, `messagingSenderId`, `projectId`) — tuyệt đối **không** chứa `private_key`.
      3. Trên điện thoại Android, bấm **"Quét mã QR từ máy tính"** và đưa camera vào mã QR trên màn hình PC → kết nối tự động hoàn tất trong 2 giây!
-   - **Cách 2 — Chọn tệp `google-services.json`:** Bấm **"Chọn tệp `google-services.json`"** nếu bạn đã chép tệp vào điện thoại.
-   - **Cách 3 — Dán nội dung JSON:** Bấm **"Hoặc dán nội dung JSON"** nếu bạn sao chép văn bản JSON.
-   - Ứng dụng sẽ **tự động trích xuất** 4 trường client và **lưu vĩnh viễn** trên điện thoại (không phải làm lại ở các lần mở sau).
-3. Đăng nhập bằng tài khoản **Email & Mật khẩu** phụ huynh đã tạo trong Firebase Authentication ở Phần 0, và cấp quyền **Thông báo** khi Android hỏi:
-   - Mọi thông báo lỗi cấu hình Firebase (sai mật khẩu, chưa bật Email/Password, thiếu Firestore Rules...) từ `v2.2.0` đều hiển thị bằng **tiếng Việt rõ ràng kèm hướng dẫn xử lý**.
-   - Dùng đầy đủ **100% tính năng** điều khiển từ xa và nhận **thông báo đẩy FCM tức thì** đã kiểm chứng hoàn chỉnh trên bản Public APK (xin thêm giờ, truy cập web bị chặn, cảnh báo gỡ phần mềm...).
-   - Nếu có **2 điện thoại (Bố và Mẹ)**, chỉ cần cài `KidGuard-Parent-Public.apk` trên cả 2 máy, quét cùng mã QR (hoặc chọn cùng `google-services.json`) và đăng nhập cùng tài khoản Firebase đó (chọn vai trò **Bố** / **Mẹ** ở Tab 4).
-4. **Đổi dự án Firebase về sau:** Tại màn hình Đăng nhập bấm **"Đổi dự án Firebase / Nạp lại `google-services.json`"**, hoặc vào **Tab 4 (Cài đặt) → Dự án Firebase**.
-5. Khi mở lại app ở những lần sau, nếu đã bật **Khóa ứng dụng**, xác thực bằng **Vân tay / Khuôn mặt** hoặc bấm **Nhập mã PIN phụ huynh** (mã PIN mặc định ban đầu là **`1234`** — hãy đổi ngay ở Tab 4!).
+   - **Cách 2 — Chọn tệp `google-services.json`:** Bấm **"Chọn tệp `google-services.json`"** nếu đã chép tệp vào điện thoại.
+   - **Cách 3 — Dán nội dung JSON:** Bấm **"Dán nội dung JSON"** nếu bạn sao chép văn bản JSON.
+3. Đăng nhập bằng tài khoản **Email & Mật khẩu** phụ huynh đã tạo trong Firebase Authentication ở Phần 0 và cấp quyền **Thông báo**.
+4. Khi mở lại app ở những lần sau, nếu đã bật **Khóa ứng dụng**, xác thực bằng **Vân tay / Khuôn mặt** hoặc bấm **Nhập mã PIN phụ huynh** (mã PIN mặc định ban đầu là **`1234`** — hãy đổi ngay ở Tab 4!).
 
 ---
 
@@ -101,7 +116,7 @@ Vì **KidGuard** là phần mềm **mã nguồn mở miễn phí trọn đời**
   3. **Khóa máy / Mở khóa:** Khóa tạm màn hình ngay lập tức hoặc mở khóa từ xa.
   4. **Tắt máy:** Hẹn tắt máy đếm ngược **60 giây** (để bé lưu bài) hoặc **10 giây**, kèm nút **Hủy tắt máy** bất kỳ lúc nào.
 - **Xóa hoặc đổi tên máy dư thừa (2 cách):**
-  - Bấm nút **3 chấm (`⋮`)** góc trên phải thẻ → chọn *Đổi tên máy* hoặc *Xóa thiết bị này*.
+  - Bấm nút **3 chấm (`⋮`)** góc trên phải thẻ → chọn *Đổi tên máy* hoặc *Xóa thiết bị này* (ở chế độ Cloud, PC sẽ tự đăng xuất khỏi phiên cũ một cách an toàn).
   - Hoặc **nhấn giữ** vào thẻ bất kỳ để bật chế độ chọn nhiều máy → bấm **Chọn máy ngoại tuyến** → bấm biểu tượng **Thùng rác** để xóa sạch hàng loạt.
 
 ### 2. Màn hình Chi tiết thiết bị (`DeviceDetailScreen` — chạm vào thẻ máy)
@@ -137,22 +152,26 @@ Vì **KidGuard** là phần mềm **mã nguồn mở miễn phí trọn đời**
 - **Giao diện Sáng / Tối (Dark Mode)** và **Khóa App bằng Vân tay / PIN**.
 - **Bảo vệ nâng cao:**
   - Bật/tắt **Ép YouTube Restricted Mode**, **Chặn VPN & Proxy**, **Chặn trình duyệt VPN (Opera / Opera GX)**, **Chặn file `.exe`/`.msi` lạ từ Downloads & USB (`DownloadGuard`)**, và **Nhắc nghỉ mắt 20-20-20**.
-  - Ở tầng hệ thống PC, `KidGuardService` tự động khóa chặt `firebase-admin.json` (chỉ `SYSTEM` & `Administrators`) qua **Named Pipe Proxy**, bịt lỗ hổng DoH / Ẩn danh / Guest trên **Chrome, Edge, Firefox, Brave, Cốc Cốc** và sửa bẫy tắt tiếng 45s.
+  - Ở tầng hệ thống PC, `KidGuardService` tự động khóa chặt `cloud_session.dat` (DPAPI) hoặc `firebase-admin.json` chỉ cho `SYSTEM` & `Administrators` qua **Named Pipe Proxy**, bịt lỗ hổng DoH / Ẩn danh / Guest trên **Chrome, Edge, Firefox, Brave, Cốc Cốc** và sửa bẫy tắt tiếng 45s.
 - **Sao lưu & Khôi phục cấu hình (`.json`):**
-  - Bấm **Xuất bản sao lưu** để chia sẻ tệp `kidguard_backup_YYYYMMDD.json` (hoặc tự động sao chép JSON vào Clipboard).
+  - Bấm **Xuất cấu hình (`.json`)** để chia sẻ tệp `kidguard_backup_YYYYMMDD.json` (hoặc tự động sao chép JSON vào Clipboard).
   - Bấm **Khôi phục từ tệp (`.json`)** hoặc **Hoặc dán nội dung JSON để khôi phục** để áp dụng lại bộ lọc, hạn mức và lịch Giờ học bài mà **không ghi đè mã PIN hay token FCM**.
-- **Tự động cập nhật OTA an toàn kiểm tra `SHA256` (Mới v2.2.0):**
-  - **Trên PC (`autoUpdatePc`):** Bật công tắc **"Tự động cập nhật PC Agent"** để `KidGuard.Service` định kỳ kiểm tra GitHub Releases, xác minh mã băm **`SHA256`** đối chiếu `SHA256SUMS.txt` và tự cài đè âm thầm (giữ nguyên toàn bộ cấu hình & khóa Firebase).
-  - **Trên Android:** Bấm **"Kiểm tra cập nhật"** → khi có bản mới, ứng dụng tải APK ngay trong app kèm **thanh tiến trình `%`**, tự kiểm tra `SHA256` và mở trình cài đặt Android chỉ với 1 chạm.
-- **Giới hạn mặc định toàn gia đình**, **Đổi mã PIN phụ huynh trên PC**, và **Chế độ kết nối (`self_hosted` / `cloud_shared`)**.
+- **Chế độ kết nối & Thông báo đẩy (FCM):**
+  - Xem chế độ hiện tại (`Cloud miễn phí (0 file JSON)` hoặc `Tự chủ Firebase riêng (<projectId>)`) và bấm **"Chuyển chế độ Cloud / Tự chủ"** nếu muốn chuyển đổi.
+  - Xem **Trạng thái thông báo đẩy (FCM)** và chạm để đồng bộ lại token FCM nếu cần.
+- **Tự động cập nhật OTA an toàn kiểm tra `SHA256`:**
+  - **Trên PC (`autoUpdatePc`):** Bật công tắc **"Tự động cập nhật PC Agent"** để `KidGuard.Service` định kỳ kiểm tra GitHub Releases, xác minh mã băm **`SHA256`** đối chiếu `SHA256SUMS.txt` và tự cài đè âm thầm (giữ nguyên toàn bộ cấu hình, chế độ kết nối & phiên đăng nhập).
+  - **Trên Android:** Bấm **"Phiên bản v3.0.0+7 & Kiểm tra cập nhật"** → khi có bản mới, ứng dụng tải APK ngay trong app kèm **thanh tiến trình `%`**, tự kiểm tra `SHA256` và mở trình cài đặt Android chỉ với 1 chạm.
+- **Giới hạn mặc định toàn gia đình** & **Đổi mã PIN phụ huynh trên PC**.
 
 ---
 
 ## Phần 4: Menu Khay Hệ thống PC & Cách Gỡ Cài Đặt An Toàn
 
 Nhấp chuột phải vào biểu tượng chiếc khiên **KidGuard** cạnh đồng hồ Windows (góc dưới phải màn hình):
-- **Trạng thái:** Xem thông số phiên chơi, hạn mức ngày, đồng bộ Firebase và chi tiết thiết bị.
-- **Tạo mã QR ghép đôi (Mới v2.2.0):** Chọn tệp `google-services.json` để hiển thị mã QR ghép đôi tức thì với App Android (chỉ chứa 4 trường client công khai, tuyệt đối không chứa `private_key`).
+- **Đăng nhập / Liên kết tài khoản** *(có khóa PIN khi máy đã liên kết)*: Mở cửa sổ *Liên kết thiết bị KidGuard v3.0* để đăng nhập Cloud, đổi tài khoản gia đình, chuyển sang Tự chủ Firebase riêng, hoặc thay thế máy tính cũ.
+- **Trạng thái:** Xem chế độ kết nối (`Cloud gia đình (0 file JSON)` hoặc `Tự chủ Firebase riêng`), tài khoản phụ huynh đang liên kết, phiên chơi, hạn mức ngày, và thông số đồng bộ.
+- **Tạo mã QR ghép đôi:** Chọn tệp `google-services.json` để hiển thị mã QR ghép đôi 2 giây với App Android ở chế độ Tự chủ (chỉ chứa 4 trường client công khai, tuyệt đối không chứa `private_key`).
 - **Chế độ Bố/mẹ dùng máy (Cần PIN):** Bật nhanh 30/60/120 phút khi bố mẹ mượn máy tính của con.
 - **Mở khóa bảo vệ để gỡ/bảo trì (Cần PIN):** Nhập đúng mã PIN phụ huynh để mở khóa lá chắn trong **15 phút** (cho phép thoát ứng dụng hoặc chạy **Gỡ cài đặt KidGuard**; mọi nỗ lực dùng *Your Uninstaller!* hay gỡ từ Settings khi chưa mở khóa đều bị chặn).
 - Khi gỡ cài đặt hợp lệ, hệ thống tự động **trả DNS IPv4/IPv6 về DHCP** và xóa sạch khóa Registry chính sách trình duyệt để máy luôn có Internet bình thường.
@@ -163,8 +182,11 @@ Nhấp chuột phải vào biểu tượng chiếc khiên **KidGuard** cạnh đ
 
 | Tình huống | Cách xử lý |
 |---|---|
-| App Android báo *"chọn nhầm tệp firebase-admin.json"* | Bạn đã chọn nhầm tệp của máy tính PC (`firebase-adminsdk`). Trên điện thoại Android hãy chọn tệp **`google-services.json`** tải ở tab **Project settings → General → Your apps (Android)**. |
-| Đăng nhập Android báo lỗi hoặc không tải được dữ liệu | Kiểm tra lại ở Firebase Console đã bật **Authentication (Email/Password)**, đã tạo **Firestore Database**, và đã **Publish** nội dung [`firestore.rules`](../firestore.rules) chưa. |
+| PC/App báo *"Chưa cấu hình Cloud dùng chung (`CloudDefaults`)"* | Bạn đang dùng bản tự build/fork chưa gắn sẵn `cloud-config.json`. Hãy chuyển sang tab **"Chế độ nâng cao: Dùng Firebase riêng"** (Phương án B), hoặc xem [CLOUD_DEPLOY_GUIDE_VI.md](CLOUD_DEPLOY_GUIDE_VI.md) để tự triển khai Cloud 0-JSON. |
+| PC đã cài xong ở chế độ Cloud nhưng chưa thấy hiện trên điện thoại | Hãy đảm bảo bạn đã đăng nhập **cùng 1 Email & Mật khẩu** ở cả App Android và cửa sổ *Liên kết thiết bị* trên PC, sau đó chọn **Lưu & Kích hoạt**. |
+| Không nhận được thông báo đẩy FCM ở chế độ Cloud | Vào **Tab 4 (Cài đặt) → Trạng thái thông báo đẩy (FCM)** chạm để đồng bộ lại token; nếu là Maintainer tự deploy, kiểm tra `pushRelayUrl` và `/health` của Cloudflare Worker ([`cloud-relay/DEPLOY_VI.md`](../cloud-relay/DEPLOY_VI.md)). |
+| App Android báo *"KHÔNG nạp hoặc quét tệp `firebase-admin.json` lên điện thoại"* | Bạn đã chọn nhầm tệp của máy tính PC (`firebase-adminsdk`). Trên điện thoại Android ở chế độ Tự chủ, hãy chọn **`google-services.json`** hoặc quét mã QR từ PC. |
+| Đăng nhập Android báo lỗi ở chế độ Tự chủ (`Self-hosted`) | Kiểm tra lại ở Firebase Console đã bật **Authentication (Email/Password)**, đã tạo **Firestore Database**, và đã **Publish** nội dung [`firestore.rules`](../firestore.rules) chưa. |
 | Kiểm tra lý do lỗi khởi động Tray trên PC | Xem nhật ký tại `C:\ProgramData\KidGuard\tray_startup.log`. |
 | Mất mạng sau khi tắt nóng máy lúc đang bảo trì | Chạy tệp `tools\Restore-DNS.bat` với quyền Administrator để khôi phục DNS DHCP và xóa các chính sách trình duyệt (Chrome, Edge, Brave, Cốc Cốc, Firefox) ngay lập tức. |
-| Muốn chuyển dữ liệu sang máy tính mới mà không bị trùng thẻ máy | Xóa thẻ máy cũ bằng nút 3 chấm hoặc nhấn giữ trên App Android (máy cũ tự ngắt kết nối). |
+| Muốn chuyển dữ liệu sang máy tính mới mà không bị trùng thẻ máy | Xóa thẻ máy cũ bằng nút 3 chấm hoặc nhấn giữ trên App Android (máy cũ tự ngắt kết nối và tự đăng xuất phiên Cloud). |
