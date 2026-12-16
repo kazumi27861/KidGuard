@@ -6,7 +6,16 @@
 
 ## Phần 1: Cài đặt trên Máy tính (Windows 10/11)
 
-1. Chuẩn bị tệp **`firebase-admin.json`** đã tải từ Firebase Console của gia đình bạn.
+### Bước 0: Cách tự tạo tệp khóa `firebase-admin.json` trên Firebase Console
+Nếu bạn chưa biết lấy tệp khóa cho máy tính ở đâu, hãy làm đúng theo từng bước dưới đây:
+1. Mở https://console.firebase.google.com/ và chọn dự án Firebase của gia đình bạn *(nếu chưa bật **Build → Authentication → Sign-in method → Email/Password** và **Build → Firestore Database**, hãy bật 2 mục này trước)*.
+2. Nhìn menu bên trái trên cùng, bấm **biểu tượng bánh răng (⚙️)** cạnh chữ **Project Overview** → chọn **Project settings** (*Cài đặt dự án*).
+3. Bấm chọn tab **Service accounts** (*Tài khoản dịch vụ*) ở phía trên.
+4. Tại mục **Firebase Admin SDK**, bấm nút **Generate new private key** → chọn **Generate key** để tải tệp JSON dạng `ten-du-an-firebase-adminsdk-xxxx.json` về máy.
+5. *(Không bắt buộc)* Nếu muốn đổi tên thành `firebase-admin.json` trên Windows mà không thấy đuôi `.json`, chỉ gõ `firebase-admin` (tránh thành `firebase-admin.json.json`). Hoặc cứ giữ nguyên tên gốc trong thư mục **Downloads** / đặt cùng thư mục với `KidGuard_Setup_Public.exe`, bộ cài đều tự động tìm thấy!
+
+### Các bước cài đặt trên PC
+1. Chuẩn bị tệp **`firebase-admin.json`** (hoặc tệp `*firebase-adminsdk*.json` vừa tải ở Bước 0).
 2. Đặt tệp `firebase-admin.json` vào cùng thư mục với **`KidGuard_Setup_Public.exe`** (hoặc để trong `Downloads` / `Desktop`).
 3. Nhấp đúp **`KidGuard_Setup_Public.exe`** và chọn **Yes** khi Windows hỏi quyền Administrator:
    - Nếu trình cài đặt tìm thấy `firebase-admin.json` tự động, quá trình cài sẽ chạy hoàn toàn tự động trong vài giây.

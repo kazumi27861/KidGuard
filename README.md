@@ -79,7 +79,23 @@ flowchart LR
 4. **Dán Security Rules:** Vào tab **Firestore → Rules**, sao chép toàn bộ nội dung tệp [`firestore.rules`](firestore.rules) dán vào và nhấn **Publish**.
 5. **Tải 2 tệp khóa riêng của gia đình:**
    - **Cho Android:** Trang chủ dự án → nhấn biểu tượng **Android** → nhập Package name chính xác `com.kidguard.parent` → tải **`google-services.json`**.
-   - **Cho PC:** Bánh răng **Project settings → Service accounts → Generate new private key** → tải tệp JSON về và đổi tên thành **`firebase-admin.json`**.
+   - **Cho PC:** Lấy tệp **`firebase-admin.json`** theo hướng dẫn từng bước chi tiết ngay dưới đây.
+
+### 🔑 Hướng dẫn chi tiết cách tạo tệp `firebase-admin.json` (từng cú nhấp chuột)
+
+Nhiều phụ huynh lần đầu dùng Firebase thường bỏ sót mục này — bạn chỉ cần làm đúng 7 bước sau:
+
+1. Truy cập https://console.firebase.google.com/ và bấm mở dự án Firebase bạn vừa tạo.
+2. Nhìn menu bên trái trên cùng, nhấp vào **biểu tượng bánh răng (⚙️)** ngay cạnh chữ **Project Overview** → chọn **Project settings** (*Cài đặt dự án*).
+3. Ở thanh tab ngang phía trên cùng của trang Cài đặt, chuyển sang tab **Service accounts** (*Tài khoản dịch vụ*).
+4. Tại mục **Firebase Admin SDK** (giữ nguyên ngôn ngữ mặc định), cuộn xuống dưới bấm nút màu xanh **Generate new private key** (*Tạo khóa riêng tư mới*).
+5. Trình duyệt hiện hộp thoại cảnh báo bảo mật → bấm **Generate key** (*Tạo khóa*).
+6. Một tệp JSON có tên dạng `ten-du-an-firebase-adminsdk-xxxxx-yyyyy.json` sẽ tự động tải về thư mục **Downloads**.
+7. **Cách dùng tệp vừa tải khi cài đặt PC:**
+   - **Cách dễ nhất (khuyên dùng):** Giữ nguyên tệp trong thư mục **Downloads** hoặc copy đặt cùng thư mục với `KidGuard_Setup_Public.exe`. Trình cài đặt **tự động nhận diện** cả tên `firebase-admin.json` lẫn tên gốc `*firebase-adminsdk*.json`!
+   - **Nếu muốn đổi tên thủ công:** Đổi tên tệp thành `firebase-admin.json` *(Lưu ý trên Windows: nếu máy đang ẩn đuôi `.json`, bạn chỉ gõ `firebase-admin` để tránh bị thành tên kép `firebase-admin.json.json`)*.
+
+> ⚠️ **Cảnh báo bảo mật:** Tệp `firebase-admin.json` chứa toàn quyền quản trị cơ sở dữ liệu Firebase của gia đình bạn. Tuyệt đối **KHÔNG** gửi tệp này cho người lạ hay đăng tải lên mạng / GitHub.
 
 ---
 

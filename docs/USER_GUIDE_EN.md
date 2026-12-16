@@ -6,7 +6,15 @@
 
 ## Part 1: Windows PC Installation (Windows 10/11 x64)
 
-1. Download **`firebase-admin.json`** from your family's Firebase Console (*Project settings → Service accounts → Generate new private key*).
+### Step 0: How to Create Your `firebase-admin.json` Key File
+1. Open https://console.firebase.google.com/ and open your family's Firebase project *(ensure **Build → Authentication → Sign-in method → Email/Password** and **Build → Firestore Database** are enabled first)*.
+2. Click the **gear icon (⚙️)** next to **Project Overview** in the top-left menu → select **Project settings**.
+3. Open the **Service accounts** tab at the top.
+4. Under **Firebase Admin SDK**, click **Generate new private key** → confirm **Generate key** to download `your-project-firebase-adminsdk-xxxx.json` to your **Downloads** folder.
+5. *(Optional)* If you rename it manually on Windows while file extensions are hidden, type only `firebase-admin` (to avoid `firebase-admin.json.json`). Or simply keep the original `*firebase-adminsdk*.json` filename in **Downloads** or alongside `KidGuard_Setup_Public.exe` — the installer detects it automatically!
+
+### PC Installation Steps
+1. Have your **`firebase-admin.json`** (or `*firebase-adminsdk*.json` from Step 0) ready.
 2. Place `firebase-admin.json` next to **`KidGuard_Setup_Public.exe`** (or in your `Downloads` / `Desktop` folder).
 3. Double-click **`KidGuard_Setup_Public.exe`** and approve the Administrator UAC prompt:
    - If the installer finds `firebase-admin.json` automatically, setup completes cleanly in seconds.

@@ -79,7 +79,21 @@ flowchart LR
 4. **Publish Security Rules:** Open **Firestore → Rules**, paste the contents of [`firestore.rules`](firestore.rules), and click **Publish**.
 5. **Download Your Family Credentials:**
    - **Android App:** Project Overview → click the **Android** icon → enter Package Name `com.kidguard.parent` → download **`google-services.json`**.
-   - **Windows PC Agent:** Gear icon **Project settings → Service accounts → Generate new private key** → download the JSON file and rename it to **`firebase-admin.json`**.
+   - **Windows PC Agent:** Follow the step-by-step click-by-click instructions below to create **`firebase-admin.json`**.
+
+### 🔑 Step-by-Step: How to Create `firebase-admin.json`
+
+1. Open https://console.firebase.google.com/ and select your newly created Firebase project.
+2. In the top-left sidebar, click the **gear icon (⚙️)** next to **Project Overview** → select **Project settings**.
+3. Switch to the **Service accounts** tab along the top horizontal navigation bar.
+4. Under **Firebase Admin SDK**, scroll down and click the blue **Generate new private key** button.
+5. Confirm the security dialog by clicking **Generate key**.
+6. Your browser downloads a JSON file named like `your-project-firebase-adminsdk-xxxxx-yyyyy.json` into your **Downloads** folder.
+7. **How to use it with the PC installer:**
+   - **Easiest option (Recommended):** Leave the file in **Downloads** or place it in the same folder as `KidGuard_Setup_Public.exe` — the installer **automatically detects** both `firebase-admin.json` and `*firebase-adminsdk*.json`!
+   - **Manual rename:** Rename the file to `firebase-admin.json` *(Windows tip: if File Explorer hides `.json` extensions, type only `firebase-admin` so you don't end up with `firebase-admin.json.json`)*.
+
+> ⚠️ **Security Warning:** `firebase-admin.json` grants full Admin access to your family's Firebase database. **NEVER** share it with anyone or upload it publicly to GitHub.
 
 ---
 
