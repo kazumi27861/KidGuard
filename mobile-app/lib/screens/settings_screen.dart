@@ -1,6 +1,11 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../models/global_config.dart';
 import '../services/app_lock_service.dart';
@@ -39,6 +44,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isCheckingUpdate = false;
   bool _isSavingPin = false;
   bool _isUpdatingAppLock = false;
+  bool _isBackingUpOrRestoring = false;
   bool _isSigningOut = false;
   bool _obscurePin = true;
 
@@ -136,6 +142,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     bool? blockIncognito,
     bool? blockVpnAndProxy,
     bool? eyeCareEnabled,
+    bool? blockExtraBrowsers,
+    bool? blockUntrustedDownloadsExe,
   }) async {
     if (_isUpdatingAntiBypass) {
       return;
@@ -151,6 +159,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         blockIncognito: blockIncognito,
         blockVpnAndProxy: blockVpnAndProxy,
         eyeCareEnabled: eyeCareEnabled,
+        blockExtraBrowsers: blockExtraBrowsers,
+        blockUntrustedDownloadsExe: blockUntrustedDownloadsExe,
       );
       if (!mounted) {
         return;
@@ -168,6 +178,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         label = blockVpnAndProxy
             ? 'Đã bật chặn phần mềm VPN & Proxy vượt rào trên PC.'
             : 'Đã tắt chặn phần mềm VPN & Proxy trên PC.';
+      } else if (blockExtraBrowsers != null) {
+        label = blockExtraBrowsers
+            ? 'Đã bật chặn trình duyệt VPN (Opera / Opera GX) trên PC.'
+            : 'Đã tắt chặn trình duyệt VPN (Opera / Opera GX).';
+      } else if (blockUntrustedDownloadsExe != null) {
+        label = blockUntrustedDownloadsExe
+            ? 'Đã bật chặn file .exe/.msi lạ từ Downloads & USB trên PC.'
+            : 'Đã tắt chặn file .exe/.msi lạ từ Downloads & USB.';
       } else {
         label = eyeCareEnabled == true
             ? 'Đã bật nhắc nghỉ mắt 20-20-20 khi dùng máy.'
@@ -188,6 +206,262 @@ class _SettingsScreenState extends State<SettingsScreen> {
         });
       }
     }
+  }
+
+  Future<void> _exportBackupJson() async {
+    if (_isBackingUpOrRestoring) {
+      return;
+    }
+
+    setState(() {
+      _isBackingUpOrRestoring = true;
+    });
+
+    String? formattedJson;
+    try {
+      final payload = await FirestoreService.instance.exportBackupConfigJson();
+      formattedJson = const JsonEncoder.withIndent('  ').convert(payload);
+      final now = DateTime.now();
+      final dateStamp =
+          '${now.year.toString().padLeft(4, '0')}'
+          '${now.month.toString().padLeft(2, '0')}'
+          '${now.day.toString().padLeft(2, '0')}';
+      final tempFile = File(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}'
+        'kidguard_backup_$dateStamp.json',
+      );
+      await tempFile.writeAsString(formattedJson, flush: true);
+
+      final shareResult = await SharePlus.instance.share(
+        ShareParams(
+          files: <XFile>[XFile(tempFile.path)],
+          text: 'Sao lưu cấu hình KidGuard v2.1',
+        ),
+      );
+
+      if (!mounted) {
+        return;
+      }
+      if (shareResult.status == ShareResultStatus.unavailable) {
+        await Clipboard.setData(ClipboardData(text: formattedJson));
+        if (!mounted) {
+          return;
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Không mở được hộp thoại chia sẻ; đã sao chép JSON sao lưu vào bộ nhớ tạm.',
+            ),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Đã xuất tệp sao lưu kidguard_backup_$dateStamp.json.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (formattedJson != null) {
+        await Clipboard.setData(ClipboardData(text: formattedJson));
+        if (!mounted) {
+          return;
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Không thể chia sẻ tệp; đã sao chép nội dung JSON sao lưu vào bộ nhớ tạm.',
+            ),
+          ),
+        );
+      } else {
+        if (!mounted) {
+          return;
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Xuất cấu hình thất bại: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isBackingUpOrRestoring = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _restoreBackupFromFile() async {
+    if (_isBackingUpOrRestoring) {
+      return;
+    }
+
+    setState(() {
+      _isBackingUpOrRestoring = true;
+    });
+
+    try {
+      final picked = await FilePicker.pickFile(type: FileType.any);
+      if (picked == null) {
+        return;
+      }
+
+      var bytes = await picked.readAsBytes();
+      if (bytes.isEmpty && picked.path != null) {
+        bytes = await File(picked.path!).readAsBytes();
+      }
+      if (bytes.isEmpty) {
+        throw const FormatException(
+          'Tệp đã chọn trống hoặc không thể đọc nội dung.',
+        );
+      }
+
+      final rawJson = utf8.decode(bytes, allowMalformed: false);
+      await _validateConfirmAndImportBackup(rawJson);
+    } on FormatException catch (e) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Khôi phục thất bại: $e')));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isBackingUpOrRestoring = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _restoreBackupFromPasteDialog() async {
+    if (_isBackingUpOrRestoring) {
+      return;
+    }
+
+    final pastedText = await showDialog<String>(
+      context: context,
+      builder: (_) => const _PasteBackupJsonDialog(),
+    );
+
+    if (pastedText == null || pastedText.isEmpty || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _isBackingUpOrRestoring = true;
+    });
+
+    try {
+      await _validateConfirmAndImportBackup(pastedText);
+    } on FormatException catch (e) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Khôi phục thất bại: $e')));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isBackingUpOrRestoring = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _validateConfirmAndImportBackup(String rawJson) async {
+    final Object? decodedRaw;
+    try {
+      decodedRaw = jsonDecode(rawJson);
+    } on FormatException {
+      throw const FormatException(
+        'Nội dung không phải định dạng JSON hợp lệ.',
+      );
+    }
+
+    if (decodedRaw is! Map) {
+      throw const FormatException(
+        'Tệp sao lưu JSON phải là một đối tượng cấu hình hợp lệ.',
+      );
+    }
+
+    final decoded = Map<String, dynamic>.from(decodedRaw);
+    final schemaVersion = decoded['schemaVersion'];
+    final globalConfig = decoded['globalConfig'];
+    if (schemaVersion is! String ||
+        schemaVersion.trim().isEmpty ||
+        globalConfig is! Map) {
+      throw const FormatException(
+        'JSON sao lưu thiếu trường schemaVersion hoặc globalConfig hợp lệ.',
+      );
+    }
+
+    if (!mounted) {
+      return;
+    }
+
+    final deviceCount = decoded['devices'] is Map
+        ? (decoded['devices'] as Map).length
+        : 0;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        icon: Icon(
+          Icons.restore_page_rounded,
+          color: Theme.of(dialogCtx).colorScheme.primary,
+          size: 32,
+        ),
+        title: const Text('Xác nhận khôi phục cấu hình'),
+        content: Text(
+          'Khôi phục quy tắc bảo vệ từ bản sao lưu (schema v$schemaVersion'
+          '${deviceCount > 0 ? ', $deviceCount thiết bị' : ''})?\n\n'
+          'Mã PIN phụ huynh và token thông báo hiện tại sẽ được giữ nguyên.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: const Text('Khôi phục'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) {
+      return;
+    }
+
+    final restoredDevices = await FirestoreService.instance
+        .importBackupConfigJson(decoded);
+    if (!mounted) {
+      return;
+    }
+    HapticFeedback.mediumImpact();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Đã khôi phục cấu hình thành công (cập nhật $restoredDevices thiết bị).',
+        ),
+      ),
+    );
   }
 
   Future<void> _checkForUpdates() async {
@@ -929,6 +1203,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             _toggleProtectionSetting(blockIncognito: val);
                           },
                   ),
+                  const Divider(height: 16),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: Icon(
+                      Icons.public_off_rounded,
+                      color: colorScheme.primary,
+                    ),
+                    title: const Text(
+                      'Chặn trình duyệt VPN (Opera / Opera GX)',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Ngăn dùng trình duyệt tích hợp VPN miễn phí để vượt qua bộ lọc web.',
+                    ),
+                    value: activeConfig.blockExtraBrowsers,
+                    onChanged: _isUpdatingAntiBypass
+                        ? null
+                        : (val) {
+                            HapticFeedback.lightImpact();
+                            _toggleProtectionSetting(blockExtraBrowsers: val);
+                          },
+                  ),
+                  const Divider(height: 16),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: Icon(
+                      Icons.gpp_maybe_rounded,
+                      color: colorScheme.primary,
+                    ),
+                    title: const Text(
+                      'Chặn file .exe/.msi lạ từ Downloads & USB',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Ngăn con tự ý chạy bộ cài phần mềm hoặc game tải từ mạng và USB.',
+                    ),
+                    value: activeConfig.blockUntrustedDownloadsExe,
+                    onChanged: _isUpdatingAntiBypass
+                        ? null
+                        : (val) {
+                            HapticFeedback.lightImpact();
+                            _toggleProtectionSetting(
+                              blockUntrustedDownloadsExe: val,
+                            );
+                          },
+                  ),
                 ],
               ),
             ),
@@ -1095,7 +1415,89 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 14),
 
-            // Khối 6: Phiên bản v2.0.0 & Dự án Firebase & Kiểm tra cập nhật
+            // Khối 5.5: Sao lưu & Khôi phục cấu hình (.json)
+            Container(
+              decoration: appColors.cardDecoration(),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.settings_backup_restore_rounded,
+                        color: appColors.accent,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Sao lưu & Khôi phục cấu hình (.json)',
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Xuất toàn bộ bộ lọc từ khóa, hạn mức và lịch Giờ học bài ra tệp .json để dự phòng hoặc chuyển sang gia đình mới.',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: appColors.secondaryText,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.tonalIcon(
+                    onPressed: _isBackingUpOrRestoring
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            _exportBackupJson();
+                          },
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(46),
+                    ),
+                    icon: _isBackingUpOrRestoring
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.ios_share_rounded),
+                    label: const Text('Xuất cấu hình (.json)'),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: _isBackingUpOrRestoring
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            _restoreBackupFromFile();
+                          },
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(46),
+                    ),
+                    icon: const Icon(Icons.restore_page_rounded),
+                    label: const Text('Khôi phục từ tệp (.json)'),
+                  ),
+                  const SizedBox(height: 4),
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: _isBackingUpOrRestoring
+                          ? null
+                          : () {
+                              HapticFeedback.lightImpact();
+                              _restoreBackupFromPasteDialog();
+                            },
+                      icon: const Icon(Icons.content_paste_rounded, size: 18),
+                      label: const Text('Hoặc dán nội dung JSON để khôi phục'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Khối 6: Phiên bản v2.1.0 & Dự án Firebase & Kiểm tra cập nhật
             Container(
               decoration: appColors.cardDecoration(),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -1197,6 +1599,80 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         );
       },
+    );
+  }
+}
+
+class _PasteBackupJsonDialog extends StatefulWidget {
+  const _PasteBackupJsonDialog();
+
+  @override
+  State<_PasteBackupJsonDialog> createState() => _PasteBackupJsonDialogState();
+}
+
+class _PasteBackupJsonDialogState extends State<_PasteBackupJsonDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pasteFromClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final clipText = data?.text ?? '';
+    if (!mounted || clipText.trim().isEmpty) {
+      return;
+    }
+    _controller.text = clipText;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Dán JSON sao lưu'),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _controller,
+              maxLines: 7,
+              minLines: 4,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+              decoration: const InputDecoration(
+                labelText: 'Nội dung JSON sao lưu',
+                hintText: '{"schemaVersion": "2.1", "globalConfig": {...}}',
+                alignLabelWithHint: true,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _pasteFromClipboard,
+                icon: const Icon(Icons.content_paste_go_rounded, size: 18),
+                label: const Text('Dán từ bộ nhớ tạm'),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('Tiếp tục'),
+        ),
+      ],
     );
   }
 }

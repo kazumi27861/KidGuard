@@ -42,6 +42,10 @@ class FcmService {
   final ValueNotifier<BlockedCategoryFilter?> requestedLogsCategoryFilter =
       ValueNotifier<BlockedCategoryFilter?>(null);
 
+  /// Optional deviceId requested for opening [DeviceDetailScreen] when tapping a WEEKLY_DIGEST notification.
+  final ValueNotifier<String?> requestedDeviceDetailId =
+      ValueNotifier<String?>(null);
+
   StreamSubscription<RemoteMessage>? _foregroundSub;
   StreamSubscription<RemoteMessage>? _openedAppSub;
   StreamSubscription<String>? _tokenRefreshSub;
@@ -57,6 +61,7 @@ class FcmService {
       case 'TIME_LIMIT':
       case 'EXTRA_TIME_REQUEST':
       case 'CURFEW_SHUTDOWN':
+      case 'WEEKLY_DIGEST':
         return 0; // Tab 1 — Tổng quan
       default:
         return null;
@@ -210,8 +215,7 @@ class FcmService {
   }
 
   void _handleRemoteMessageTap(RemoteMessage message) {
-    final type = message.data['type'] as String?;
-    _routeToType(type);
+    _routeFromData(message.data);
   }
 
   void _handleLocalNotificationTap(NotificationResponse response) {
@@ -225,18 +229,27 @@ class FcmService {
     try {
       final decoded = jsonDecode(payload);
       if (decoded is Map<String, dynamic>) {
-        _routeToType(decoded['type'] as String?);
+        _routeFromData(decoded);
       }
     } catch (_) {
       // Ignore malformed payload
     }
   }
 
-  void _routeToType(String? type) {
+  void _routeFromData(Map<String, dynamic> data) {
+    final type = data['type'] as String?;
     final normalized = type?.trim().toUpperCase();
     if (normalized == 'TAMPER_ALERT') {
       requestedLogsCategoryFilter.value = BlockedCategoryFilter.securityAlert;
       selectedTabIndex.value = 1;
+      return;
+    }
+    if (normalized == 'WEEKLY_DIGEST') {
+      selectedTabIndex.value = 0;
+      final deviceId = (data['deviceId'] as String?)?.trim() ?? '';
+      if (deviceId.isNotEmpty) {
+        requestedDeviceDetailId.value = deviceId;
+      }
       return;
     }
     final targetTab = tabIndexForNotificationType(normalized);

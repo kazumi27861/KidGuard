@@ -34,6 +34,7 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
   DateTime? _shutdownDeadline;
   bool _isSendingCommand = false;
   bool _isSavingSettings = false;
+  bool _isSavingFocus = false;
 
   bool _settingsInitialized = false;
   bool _settingsDirty = false;
@@ -369,7 +370,9 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
   }
 
   Future<void> _handleFocusModeTap(DeviceStatus device, DateTime now) async {
-    if (device.isInFocusMode(now)) {
+    final manualFocusActive =
+        device.focusModeUntil != null && device.focusModeUntil!.isAfter(now);
+    if (manualFocusActive) {
       HapticFeedback.mediumImpact();
       _setSending(true);
       try {
@@ -763,10 +766,24 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
                     context: context,
                     device: device,
                   ),
+                  if (device.latestWeeklyDigest != null) ...[
+                    const SizedBox(height: 14),
+                    _buildWeeklyDigestBlock(
+                      context: context,
+                      digest: device.latestWeeklyDigest!,
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   _buildDailyScreenTimeBlock(
                     context: context,
                     device: device,
+                    now: now,
+                  ),
+                  const SizedBox(height: 14),
+                  _buildFocusSchedulesBlock(
+                    context: context,
+                    device: device,
+                    config: config,
                     now: now,
                   ),
                   const SizedBox(height: 14),
@@ -936,7 +953,9 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      'Đang trong giờ học bài — còn ${device.remainingFocusMinutes(now)} phút',
+                      device.remainingFocusMinutes(now) > 0
+                          ? 'Đang trong giờ học bài — còn ${device.remainingFocusMinutes(now)} phút'
+                          : 'Đang trong giờ học bài theo lịch tuần',
                       style: AppTheme.tabular(
                         textTheme.labelMedium?.copyWith(
                           color: const Color(0xFF7C3AED),
@@ -1226,14 +1245,19 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
             ],
             const SizedBox(height: 14),
             _BentoControlTile(
-              icon: device.isInFocusMode(now)
+              icon: (device.focusModeUntil != null &&
+                      device.focusModeUntil!.isAfter(now))
                   ? Icons.stop_circle_rounded
                   : Icons.menu_book_rounded,
-              label: device.isInFocusMode(now)
+              label: (device.focusModeUntil != null &&
+                      device.focusModeUntil!.isAfter(now))
                   ? 'Kết thúc Giờ học bài ngay'
                   : 'Giờ học bài (Focus Mode)',
-              subtitle: device.isInFocusMode(now)
+              subtitle: (device.focusModeUntil != null &&
+                      device.focusModeUntil!.isAfter(now))
                   ? 'Đang bật — còn ${device.remainingFocusMinutes(now)} phút (chạm để tắt)'
+                  : device.isAutoFocusScheduleActive(now)
+                  ? 'Đang chạy theo lịch tuần (chạm để bật thêm thủ công)'
                   : 'Chọn nhanh 30p / 45p / 60p / 90p chặn giải trí',
               accentColor: const Color(0xFF7C3AED),
               enabled: !_isSendingCommand,
@@ -1488,6 +1512,806 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildWeeklyDigestBlock({
+    required BuildContext context,
+    required WeeklyDigest digest,
+  }) {
+    final appColors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    final totalMins =
+        digest.totalActiveMinutes < 0 ? 0 : digest.totalActiveMinutes;
+    final hours = totalMins ~/ 60;
+    final mins = totalMins % 60;
+
+    final diff = digest.diffPercent;
+    final Color diffColor;
+    final IconData diffIcon;
+    final String diffText;
+    final String diffCaption;
+    if (diff > 0) {
+      diffColor = AppColors.coral;
+      diffIcon = Icons.trending_up_rounded;
+      diffText = '+$diff%';
+      diffCaption = 'Tăng $diff% so với tuần trước';
+    } else if (diff < 0) {
+      diffColor = AppColors.emerald;
+      diffIcon = Icons.trending_down_rounded;
+      diffText = '$diff%';
+      diffCaption = 'Giảm ${diff.abs()}% so với tuần trước';
+    } else {
+      diffColor = appColors.secondaryText;
+      diffIcon = Icons.trending_flat_rounded;
+      diffText = '0%';
+      diffCaption = 'Không đổi so với tuần trước';
+    }
+
+    return Container(
+      decoration: appColors.cardDecoration(),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: appColors.accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(
+                    Icons.insights_rounded,
+                    color: appColors.accent,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Tổng kết tuần ${digest.weekLabel}',
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      if (digest.generatedAt != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'Cập nhật ${DateFormat('dd/MM HH:mm').format(digest.generatedAt!.toLocal())}',
+                          style: AppTheme.tabular(
+                            textTheme.bodySmall?.copyWith(
+                              color: appColors.secondaryText,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: diffColor.withValues(
+                      alpha: appColors.isDark ? 0.22 : 0.12,
+                    ),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: diffColor.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(diffIcon, size: 15, color: diffColor),
+                      const SizedBox(width: 4),
+                      Text(
+                        diffText,
+                        style: AppTheme.tabular(
+                          TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: diffColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: appColors.subtleSurface.withValues(alpha: 0.65),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: appColors.cardBorder),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: appColors.accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.schedule_rounded,
+                      color: appColors.accent,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '$hours giờ $mins phút',
+                          style: AppTheme.tabular(
+                            textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: appColors.accent,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          diffCaption,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: appColors.secondaryText,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _DigestBentoStatTile(
+                    icon: Icons.savings_rounded,
+                    color: AppColors.amber,
+                    value: '${digest.rewardBankMinutes}p',
+                    label: 'Phút thưởng',
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _DigestBentoStatTile(
+                    icon: Icons.gpp_good_rounded,
+                    color: appColors.accent,
+                    value: '${digest.blockedCount}',
+                    label: 'Lượt chặn',
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _DigestBentoStatTile(
+                    icon: Icons.gpp_maybe_rounded,
+                    color: digest.securityAlertCount > 0
+                        ? AppColors.coral
+                        : AppColors.emerald,
+                    value: '${digest.securityAlertCount}',
+                    label: 'Cảnh báo',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFocusSchedulesBlock({
+    required BuildContext context,
+    required DeviceStatus device,
+    required GlobalConfig config,
+    required DateTime now,
+  }) {
+    final appColors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    const focusPurple = Color(0xFF7C3AED);
+    final isAutoActive = device.isAutoFocusScheduleActive(now);
+
+    return Container(
+      decoration: appColors.cardDecoration(),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: focusPurple.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
+                    Icons.event_repeat_rounded,
+                    color: focusPurple,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Lịch "Giờ học bài" lặp theo tuần',
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Tự động chặn giải trí theo khung giờ cố định',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: appColors.secondaryText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.tonal(
+                  onPressed: _isSavingFocus
+                      ? null
+                      : () => _showFocusScheduleSheet(device),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: focusPurple.withValues(
+                      alpha: appColors.isDark ? 0.28 : 0.12,
+                    ),
+                    foregroundColor: focusPurple,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    minimumSize: const Size(0, 38),
+                  ),
+                  child: const Text(
+                    '+ Thêm lịch',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+            if (isAutoActive) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: focusPurple.withValues(
+                    alpha: appColors.isDark ? 0.24 : 0.12,
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.play_circle_filled_rounded,
+                      size: 16,
+                      color: focusPurple,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Đang áp dụng lịch Giờ học bài tự động',
+                      style: textTheme.labelMedium?.copyWith(
+                        color: focusPurple,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            if (device.focusSchedules.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: appColors.subtleSurface.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: appColors.cardBorder),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.calendar_month_rounded,
+                      size: 20,
+                      color: appColors.secondaryText,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Chưa có lịch Giờ học bài tự động. Nhấn "+ Thêm lịch" để tạo lịch lặp theo tuần.',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: appColors.secondaryText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Column(
+                children: device.focusSchedules
+                    .asMap()
+                    .entries
+                    .map((entry) {
+                      final index = entry.key;
+                      final schedule = entry.value;
+                      final isScheduleActive = schedule.isActiveAt(now);
+                      final sortedDays = List<int>.from(schedule.daysOfWeek)
+                        ..sort();
+
+                      return Padding(
+                        padding: EdgeInsets.only(
+                          bottom:
+                              index == device.focusSchedules.length - 1 ? 0 : 10,
+                        ),
+                        child: InkWell(
+                          onTap: _isSavingFocus
+                              ? null
+                              : () => _showFocusScheduleSheet(
+                                  device,
+                                  existingIndex: index,
+                                  existingItem: schedule,
+                                ),
+                          borderRadius: BorderRadius.circular(16),
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: appColors.subtleSurface.withValues(
+                                alpha: 0.55,
+                              ),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: isScheduleActive
+                                    ? focusPurple
+                                    : schedule.enabled
+                                    ? focusPurple.withValues(alpha: 0.28)
+                                    : appColors.cardBorder,
+                                width: isScheduleActive ? 1.5 : 1.0,
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              schedule.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: textTheme.titleSmall
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.bold,
+                                                    color: schedule.enabled
+                                                        ? null
+                                                        : appColors
+                                                              .secondaryText,
+                                                  ),
+                                            ),
+                                          ),
+                                          if (isScheduleActive) ...[
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 2,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: focusPurple,
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                              ),
+                                              child: const Text(
+                                                'Đang chạy',
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                    Switch(
+                                      value: schedule.enabled,
+                                      onChanged: _isSavingFocus
+                                          ? null
+                                          : (val) => _toggleFocusSchedule(
+                                              device,
+                                              index,
+                                              schedule,
+                                              val,
+                                            ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Xóa lịch',
+                                      onPressed: _isSavingFocus
+                                          ? null
+                                          : () => _deleteFocusSchedule(
+                                              device,
+                                              index,
+                                              schedule,
+                                            ),
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        color: AppColors.coral,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.schedule_rounded,
+                                      size: 15,
+                                      color: schedule.enabled
+                                          ? focusPurple
+                                          : appColors.secondaryText,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '${schedule.startTime} - ${schedule.endTime}',
+                                      style: AppTheme.tabular(
+                                        textTheme.bodyMedium?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          color: schedule.enabled
+                                              ? null
+                                              : appColors.secondaryText,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: sortedDays
+                                      .map((day) {
+                                        final label = _weekdayShortLabel(day);
+                                        if (label.isEmpty) {
+                                          return const SizedBox.shrink();
+                                        }
+                                        return Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 9,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: schedule.enabled
+                                                ? focusPurple.withValues(
+                                                    alpha: appColors.isDark
+                                                        ? 0.25
+                                                        : 0.12,
+                                                  )
+                                                : appColors.cardBorder
+                                                      .withValues(alpha: 0.45),
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            label,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: schedule.enabled
+                                                  ? focusPurple
+                                                  : appColors.secondaryText,
+                                            ),
+                                          ),
+                                        );
+                                      })
+                                      .toList(growable: false),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    })
+                    .toList(growable: false),
+              ),
+            const Divider(height: 24),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.coral.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.ondemand_video_rounded,
+                  color: AppColors.coral,
+                  size: 22,
+                ),
+              ),
+              title: const Text(
+                'YouTube học tập trong Giờ học bài',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text(
+                'Cho phép mở video YouTube có tiêu đề chứa từ khóa học tập khi Giờ học bài đang bật.',
+              ),
+              value: device.allowEducationalYoutubeInFocus,
+              onChanged: _isSavingFocus
+                  ? null
+                  : (val) => _toggleAllowEducationalYoutube(device, val),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      _showEducationalYoutubeKeywordsSheet(config),
+                  icon: const Icon(Icons.menu_book_rounded, size: 18),
+                  label: const Text('Quản lý từ khóa học tập'),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  '${config.educationalYoutubeKeywords.length} từ khóa',
+                  style: AppTheme.tabular(
+                    textTheme.bodySmall?.copyWith(
+                      color: appColors.secondaryText,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveFocusSchedules(
+    DeviceStatus device,
+    List<FocusScheduleItem> schedules, {
+    required String successMessage,
+  }) async {
+    setState(() {
+      _isSavingFocus = true;
+    });
+    try {
+      await FirestoreService.instance.updateFocusSchedules(
+        deviceId: device.deviceId,
+        schedules: schedules,
+      );
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(successMessage)));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể cập nhật lịch Giờ học bài: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSavingFocus = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _toggleFocusSchedule(
+    DeviceStatus device,
+    int index,
+    FocusScheduleItem item,
+    bool enabled,
+  ) async {
+    HapticFeedback.selectionClick();
+    final updated = List<FocusScheduleItem>.from(device.focusSchedules);
+    if (index < 0 || index >= updated.length) {
+      return;
+    }
+    updated[index] = FocusScheduleItem(
+      id: item.id,
+      name: item.name,
+      daysOfWeek: item.daysOfWeek,
+      startTime: item.startTime,
+      endTime: item.endTime,
+      enabled: enabled,
+    );
+    await _saveFocusSchedules(
+      device,
+      updated,
+      successMessage: enabled
+          ? 'Đã bật lịch "${item.name}".'
+          : 'Đã tạm tắt lịch "${item.name}".',
+    );
+  }
+
+  Future<void> _deleteFocusSchedule(
+    DeviceStatus device,
+    int index,
+    FocusScheduleItem item,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          icon: const Icon(
+            Icons.delete_outline_rounded,
+            color: AppColors.coral,
+            size: 32,
+          ),
+          title: const Text('Xóa lịch Giờ học bài?'),
+          content: Text(
+            'Xóa lịch "${item.name}" (${item.startTime} - ${item.endTime})?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.coral,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Xóa'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) {
+      return;
+    }
+
+    HapticFeedback.lightImpact();
+    final updated = List<FocusScheduleItem>.from(device.focusSchedules);
+    if (index >= 0 && index < updated.length) {
+      updated.removeAt(index);
+    } else {
+      updated.removeWhere((e) => e.id == item.id);
+    }
+    await _saveFocusSchedules(
+      device,
+      updated,
+      successMessage: 'Đã xóa lịch "${item.name}".',
+    );
+  }
+
+  Future<void> _showFocusScheduleSheet(
+    DeviceStatus device, {
+    int? existingIndex,
+    FocusScheduleItem? existingItem,
+  }) async {
+    final result = await showModalBottomSheet<FocusScheduleItem>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        return _FocusScheduleEditorSheet(existing: existingItem);
+      },
+    );
+
+    if (result == null || !mounted) {
+      return;
+    }
+
+    final updated = List<FocusScheduleItem>.from(device.focusSchedules);
+    if (existingIndex != null &&
+        existingIndex >= 0 &&
+        existingIndex < updated.length) {
+      updated[existingIndex] = result;
+    } else {
+      updated.add(result);
+    }
+
+    await _saveFocusSchedules(
+      device,
+      updated,
+      successMessage: existingItem == null
+          ? 'Đã thêm lịch "${result.name}".'
+          : 'Đã cập nhật lịch "${result.name}".',
+    );
+  }
+
+  Future<void> _toggleAllowEducationalYoutube(
+    DeviceStatus device,
+    bool allow,
+  ) async {
+    HapticFeedback.lightImpact();
+    setState(() {
+      _isSavingFocus = true;
+    });
+    try {
+      await FirestoreService.instance.updateAllowEducationalYoutubeInFocus(
+        deviceId: device.deviceId,
+        allow: allow,
+      );
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            allow
+                ? 'Đã bật cho phép YouTube học tập trong Giờ học bài.'
+                : 'Đã tắt YouTube học tập trong Giờ học bài.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể cập nhật tùy chọn YouTube: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSavingFocus = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _showEducationalYoutubeKeywordsSheet(
+    GlobalConfig initialConfig,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        return _EducationalYoutubeKeywordsSheet(initialConfig: initialConfig);
+      },
     );
   }
 
@@ -2739,6 +3563,551 @@ class _BentoControlTile extends StatelessWidget {
                 ),
         ),
       ),
+    );
+  }
+}
+
+class _DigestBentoStatTile extends StatelessWidget {
+  const _DigestBentoStatTile({
+    required this.icon,
+    required this.color,
+    required this.value,
+    required this.label,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      decoration: BoxDecoration(
+        color: appColors.subtleSurface.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: color, size: 18),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: AppTheme.tabular(
+              textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.labelSmall?.copyWith(
+              color: appColors.secondaryText,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FocusScheduleEditorSheet extends StatefulWidget {
+  const _FocusScheduleEditorSheet({this.existing});
+
+  final FocusScheduleItem? existing;
+
+  @override
+  State<_FocusScheduleEditorSheet> createState() =>
+      _FocusScheduleEditorSheetState();
+}
+
+class _FocusScheduleEditorSheetState extends State<_FocusScheduleEditorSheet> {
+  late final TextEditingController _nameController;
+  late final Set<int> _selectedDays;
+  late TimeOfDay _startTime;
+  late TimeOfDay _endTime;
+  String? _errorText;
+
+  static const List<({int day, String label})> _dayOptions =
+      <({int day, String label})>[
+        (day: 1, label: 'T2'),
+        (day: 2, label: 'T3'),
+        (day: 3, label: 'T4'),
+        (day: 4, label: 'T5'),
+        (day: 5, label: 'T6'),
+        (day: 6, label: 'T7'),
+        (day: 7, label: 'CN'),
+      ];
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    _nameController = TextEditingController(text: existing?.name ?? '');
+    _selectedDays = existing != null && existing.daysOfWeek.isNotEmpty
+        ? existing.daysOfWeek.toSet()
+        : <int>{1, 2, 3, 4, 5};
+    _startTime = existing != null
+        ? _DeviceDetailScreenState._parseTimeOfDay(
+            existing.startTime,
+            fallback: const TimeOfDay(hour: 19, minute: 30),
+          )
+        : const TimeOfDay(hour: 19, minute: 30);
+    _endTime = existing != null
+        ? _DeviceDetailScreenState._parseTimeOfDay(
+            existing.endTime,
+            fallback: const TimeOfDay(hour: 21, minute: 0),
+          )
+        : const TimeOfDay(hour: 21, minute: 0);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickTime({required bool isStart}) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: isStart ? _startTime : _endTime,
+      builder: (pickerContext, child) {
+        return MediaQuery(
+          data: MediaQuery.of(pickerContext).copyWith(
+            alwaysUse24HourFormat: true,
+          ),
+          child: child!,
+        );
+      },
+    );
+    if (picked == null || !mounted) {
+      return;
+    }
+    setState(() {
+      _errorText = null;
+      if (isStart) {
+        _startTime = picked;
+      } else {
+        _endTime = picked;
+      }
+    });
+  }
+
+  void _submit() {
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      setState(() {
+        _errorText = 'Vui lòng nhập tên lịch Giờ học bài.';
+      });
+      return;
+    }
+    if (_selectedDays.isEmpty) {
+      setState(() {
+        _errorText = 'Vui lòng chọn ít nhất một ngày trong tuần.';
+      });
+      return;
+    }
+    final startStr = _DeviceDetailScreenState._formatTimeOfDay(_startTime);
+    final endStr = _DeviceDetailScreenState._formatTimeOfDay(_endTime);
+    if (startStr == endStr) {
+      setState(() {
+        _errorText = 'Giờ bắt đầu và kết thúc không được trùng nhau.';
+      });
+      return;
+    }
+
+    final sortedDays = _selectedDays.toList(growable: false)..sort();
+    final existing = widget.existing;
+    Navigator.of(context).pop(
+      FocusScheduleItem(
+        id: existing?.id.isNotEmpty == true
+            ? existing!.id
+            : DateTime.now().millisecondsSinceEpoch.toString(),
+        name: name,
+        daysOfWeek: sortedDays,
+        startTime: startStr,
+        endTime: endStr,
+        enabled: existing?.enabled ?? true,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    const focusPurple = Color(0xFF7C3AED);
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 4, 20, 24 + bottomInset),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.existing == null
+                  ? 'Thêm lịch Giờ học bài'
+                  : 'Chỉnh sửa lịch Giờ học bài',
+              style: textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Máy tính sẽ tự động kích hoạt Giờ học bài đúng khung giờ và các ngày đã chọn.',
+              style: textTheme.bodyMedium?.copyWith(
+                color: appColors.secondaryText,
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _nameController,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Tên lịch',
+                hintText: 'VD: Học bài buổi tối',
+                prefixIcon: Icon(Icons.menu_book_rounded),
+              ),
+              onChanged: (_) {
+                if (_errorText != null) {
+                  setState(() {
+                    _errorText = null;
+                  });
+                }
+              },
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Lặp lại vào các ngày',
+              style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _dayOptions
+                  .map((option) {
+                    final selected = _selectedDays.contains(option.day);
+                    return FilterChip(
+                      label: Text(
+                        option.label,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: selected ? focusPurple : null,
+                        ),
+                      ),
+                      selected: selected,
+                      selectedColor: focusPurple.withValues(
+                        alpha: appColors.isDark ? 0.28 : 0.14,
+                      ),
+                      checkmarkColor: focusPurple,
+                      side: BorderSide(
+                        color: selected ? focusPurple : appColors.cardBorder,
+                      ),
+                      onSelected: (isSelected) {
+                        setState(() {
+                          _errorText = null;
+                          if (isSelected) {
+                            _selectedDays.add(option.day);
+                          } else {
+                            _selectedDays.remove(option.day);
+                          }
+                        });
+                      },
+                    );
+                  })
+                  .toList(growable: false),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Khung giờ áp dụng',
+              style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _TimePickerBox(
+                    label: 'Bắt đầu từ',
+                    timeLabel: _DeviceDetailScreenState._formatTimeOfDay(
+                      _startTime,
+                    ),
+                    onTap: () => _pickTime(isStart: true),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _TimePickerBox(
+                    label: 'Kết thúc lúc',
+                    timeLabel: _DeviceDetailScreenState._formatTimeOfDay(
+                      _endTime,
+                    ),
+                    onTap: () => _pickTime(isStart: false),
+                  ),
+                ),
+              ],
+            ),
+            if (_errorText != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _errorText!,
+                style: textTheme.bodySmall?.copyWith(
+                  color: AppColors.coral,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: _submit,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                backgroundColor: focusPurple,
+                foregroundColor: Colors.white,
+              ),
+              icon: const Icon(Icons.save_rounded),
+              label: Text(
+                widget.existing == null ? 'Lưu lịch mới' : 'Cập nhật lịch',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EducationalYoutubeKeywordsSheet extends StatefulWidget {
+  const _EducationalYoutubeKeywordsSheet({required this.initialConfig});
+
+  final GlobalConfig initialConfig;
+
+  @override
+  State<_EducationalYoutubeKeywordsSheet> createState() =>
+      _EducationalYoutubeKeywordsSheetState();
+}
+
+class _EducationalYoutubeKeywordsSheetState
+    extends State<_EducationalYoutubeKeywordsSheet> {
+  final _keywordController = TextEditingController();
+  bool _isMutating = false;
+  String? _errorText;
+  String? _statusMessage;
+
+  @override
+  void dispose() {
+    _keywordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addKeyword() async {
+    final raw = _keywordController.text;
+    setState(() {
+      _isMutating = true;
+      _errorText = null;
+      _statusMessage = null;
+    });
+
+    try {
+      HapticFeedback.lightImpact();
+      await FirestoreService.instance.addEducationalYoutubeKeyword(raw);
+      _keywordController.clear();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _statusMessage = 'Đã thêm từ khóa học tập.';
+      });
+    } on FormatException catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorText = e.message;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorText = 'Không thể thêm từ khóa: $e';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isMutating = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _removeKeyword(String keyword) async {
+    setState(() {
+      _isMutating = true;
+      _errorText = null;
+      _statusMessage = null;
+    });
+
+    try {
+      HapticFeedback.lightImpact();
+      await FirestoreService.instance.removeEducationalYoutubeKeyword(keyword);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _statusMessage = 'Đã xóa từ khóa "$keyword".';
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorText = 'Không thể xóa từ khóa: $e';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isMutating = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return StreamBuilder<GlobalConfig>(
+      stream: FirestoreService.instance.watchGlobalConfig(),
+      initialData: widget.initialConfig,
+      builder: (context, snapshot) {
+        final config = snapshot.data ?? widget.initialConfig;
+        final keywords = config.educationalYoutubeKeywords;
+
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 4, 20, 24 + bottomInset),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.72,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Từ khóa YouTube học tập',
+                  style: textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Áp dụng chung cho thiết bị khi bật "YouTube học tập trong Giờ học bài".',
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: appColors.secondaryText,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _keywordController,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _isMutating ? null : _addKeyword(),
+                        onChanged: (_) {
+                          if (_errorText != null || _statusMessage != null) {
+                            setState(() {
+                              _errorText = null;
+                              _statusMessage = null;
+                            });
+                          }
+                        },
+                        decoration: InputDecoration(
+                          hintText: 'VD: toán, english, scratch...',
+                          isDense: true,
+                          errorText: _errorText,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: _isMutating ? null : _addKeyword,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(84, 48),
+                      ),
+                      child: const Text('Thêm'),
+                    ),
+                  ],
+                ),
+                if (_statusMessage != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _statusMessage!,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.emerald,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: keywords.isEmpty
+                        ? Text(
+                            'Chưa có từ khóa YouTube học tập nào.',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: appColors.secondaryText,
+                            ),
+                          )
+                        : Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: keywords
+                                .map(
+                                  (kw) => InputChip(
+                                    label: Text(
+                                      kw,
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                    materialTapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    visualDensity: VisualDensity.compact,
+                                    onDeleted: _isMutating
+                                        ? null
+                                        : () => _removeKeyword(kw),
+                                  ),
+                                )
+                                .toList(growable: false),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

@@ -14,10 +14,14 @@ class GlobalConfig {
     required this.blockedTitleKeywords,
     required this.whitelistDomainKeywords,
     required this.parentFcmTokens,
+    this.whitelistTitleKeywords = defaultWhitelistTitleKeywords,
+    this.educationalYoutubeKeywords = defaultEducationalYoutubeKeywords,
     this.enforceYoutubeRestrictedMode = true,
     this.blockIncognito = true,
     this.blockVpn = true,
     this.blockVpnAndProxy = true,
+    this.blockExtraBrowsers = true,
+    this.blockUntrustedDownloadsExe = true,
     this.eyeCareEnabled = true,
     this.dailyQuotaEnabled = true,
     this.weekdayDailyLimitMinutes = 60,
@@ -122,6 +126,40 @@ class GlobalConfig {
     'factchecker',
   ];
 
+  static const List<String> defaultWhitelistTitleKeywords = <String>[
+    'olm.vn',
+    'vio.edu.vn',
+    'hocmai',
+    'wikipedia',
+    'khan academy',
+    'google docs',
+    'google classroom',
+    'microsoft teams',
+    'zoom',
+  ];
+
+  static const List<String> defaultEducationalYoutubeKeywords = <String>[
+    'toán',
+    'tiếng anh',
+    'ngữ văn',
+    'vật lý',
+    'hóa học',
+    'sinh học',
+    'lịch sử',
+    'địa lý',
+    'bài giảng',
+    'học tập',
+    'luyện thi',
+    'olm',
+    'vioedu',
+    'english',
+    'math',
+    'lesson',
+    'tutorial',
+    'lập trình',
+    'scratch',
+  ];
+
   final int maxContinuousMinutes;
   final int resetBreakMinutes;
   final String parentPinHash;
@@ -132,11 +170,15 @@ class GlobalConfig {
   final List<String> blockedDomainKeywords;
   final List<String> blockedTitleKeywords;
   final List<String> whitelistDomainKeywords;
+  final List<String> whitelistTitleKeywords;
+  final List<String> educationalYoutubeKeywords;
   final List<String> parentFcmTokens;
   final bool enforceYoutubeRestrictedMode;
   final bool blockIncognito;
   final bool blockVpn;
   final bool blockVpnAndProxy;
+  final bool blockExtraBrowsers;
+  final bool blockUntrustedDownloadsExe;
   final bool eyeCareEnabled;
   final bool dailyQuotaEnabled;
   final int weekdayDailyLimitMinutes;
@@ -156,11 +198,15 @@ class GlobalConfig {
       blockedDomainKeywords: defaultBlockedDomainKeywords,
       blockedTitleKeywords: defaultBlockedTitleKeywords,
       whitelistDomainKeywords: defaultWhitelistDomainKeywords,
+      whitelistTitleKeywords: defaultWhitelistTitleKeywords,
+      educationalYoutubeKeywords: defaultEducationalYoutubeKeywords,
       parentFcmTokens: <String>[],
       enforceYoutubeRestrictedMode: true,
       blockIncognito: true,
       blockVpn: true,
       blockVpnAndProxy: true,
+      blockExtraBrowsers: true,
+      blockUntrustedDownloadsExe: true,
       eyeCareEnabled: true,
       dailyQuotaEnabled: true,
       weekdayDailyLimitMinutes: 60,
@@ -202,6 +248,14 @@ class GlobalConfig {
         data['whitelistDomainKeywords'],
         defaultWhitelistDomainKeywords,
       ),
+      whitelistTitleKeywords: _readStringListOrDefault(
+        data['whitelistTitleKeywords'],
+        defaultWhitelistTitleKeywords,
+      ),
+      educationalYoutubeKeywords: _readStringListOrDefault(
+        data['educationalYoutubeKeywords'],
+        defaultEducationalYoutubeKeywords,
+      ),
       parentFcmTokens: _readStringList(data['parentFcmTokens']),
       enforceYoutubeRestrictedMode:
           data['enforceYoutubeRestrictedMode'] is bool
@@ -218,6 +272,12 @@ class GlobalConfig {
       blockVpnAndProxy: data['blockVpnAndProxy'] is bool
           ? data['blockVpnAndProxy'] as bool
           : (data['blockVpn'] is bool ? data['blockVpn'] as bool : true),
+      blockExtraBrowsers: data['blockExtraBrowsers'] is bool
+          ? data['blockExtraBrowsers'] as bool
+          : true,
+      blockUntrustedDownloadsExe: data['blockUntrustedDownloadsExe'] is bool
+          ? data['blockUntrustedDownloadsExe'] as bool
+          : true,
       eyeCareEnabled: data['eyeCareEnabled'] is bool
           ? data['eyeCareEnabled'] as bool
           : true,
@@ -256,14 +316,47 @@ class GlobalConfig {
       'blockedDomainKeywords': blockedDomainKeywords,
       'blockedTitleKeywords': blockedTitleKeywords,
       'whitelistDomainKeywords': whitelistDomainKeywords,
+      'whitelistTitleKeywords': whitelistTitleKeywords,
+      'educationalYoutubeKeywords': educationalYoutubeKeywords,
       'parentFcmTokens': parentFcmTokens,
       'blockIncognito': blockIncognito,
       'blockVpn': blockVpnAndProxy,
       'blockVpnAndProxy': blockVpnAndProxy,
+      'blockExtraBrowsers': blockExtraBrowsers,
+      'blockUntrustedDownloadsExe': blockUntrustedDownloadsExe,
       'eyeCareEnabled': eyeCareEnabled,
       'dailyQuotaEnabled': dailyQuotaEnabled,
       'weekdayDailyLimitMinutes': weekdayDailyQuotaMinutes,
       'weekendDailyLimitMinutes': weekendDailyQuotaMinutes,
+      'weekdayDailyQuotaMinutes': weekdayDailyQuotaMinutes,
+      'weekendDailyQuotaMinutes': weekendDailyQuotaMinutes,
+    };
+  }
+
+  /// Serializes shareable configuration settings/lists, excluding FCM tokens and PIN hash.
+  Map<String, dynamic> toBackupJson() {
+    return <String, dynamic>{
+      'maxContinuousMinutes': maxContinuousMinutes,
+      'resetBreakMinutes': resetBreakMinutes,
+      'enforceSafeSearch': enforceSafeSearch,
+      'enforceYoutubeRestrictedMode': enforceYoutubeRestrictedMode,
+      'monitoredGames': monitoredGames,
+      'monitoredWebKeywords': monitoredWebKeywords,
+      'customBlockedDomains': customBlockedDomains,
+      'blockedDomainKeywords': blockedDomainKeywords,
+      'blockedTitleKeywords': blockedTitleKeywords,
+      'whitelistDomainKeywords': whitelistDomainKeywords,
+      'whitelistTitleKeywords': whitelistTitleKeywords,
+      'educationalYoutubeKeywords': educationalYoutubeKeywords,
+      'blockIncognito': blockIncognito,
+      'blockVpn': blockVpnAndProxy,
+      'blockVpnAndProxy': blockVpnAndProxy,
+      'blockExtraBrowsers': blockExtraBrowsers,
+      'blockUntrustedDownloadsExe': blockUntrustedDownloadsExe,
+      'eyeCareEnabled': eyeCareEnabled,
+      'dailyQuotaEnabled': dailyQuotaEnabled,
+      'weekdayDailyLimitMinutes': weekdayDailyLimitMinutes,
+      'weekendDailyLimitMinutes': weekendDailyLimitMinutes,
       'weekdayDailyQuotaMinutes': weekdayDailyQuotaMinutes,
       'weekendDailyQuotaMinutes': weekendDailyQuotaMinutes,
     };

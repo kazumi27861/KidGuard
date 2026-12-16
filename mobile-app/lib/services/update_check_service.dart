@@ -21,8 +21,8 @@ class UpdateCheckService {
   UpdateCheckService._();
 
   static const String githubRepo = 'kazumi27861/KidGuard';
-  static const String currentVersion = '2.0.0';
-  static const String currentBuildVersion = '2.0.0+5';
+  static const String currentVersion = '2.1.0';
+  static const String currentBuildVersion = '2.1.0+5';
 
   static Future<UpdateCheckResult> checkForUpdate() async {
     final repo = githubRepo.trim();

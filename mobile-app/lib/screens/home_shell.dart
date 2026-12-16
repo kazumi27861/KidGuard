@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/fcm_service.dart';
 import '../theme/app_theme.dart';
 import 'blocked_logs_screen.dart';
+import 'device_detail_screen.dart';
 import 'devices_screen.dart';
 import 'rules_screen.dart';
 import 'settings_screen.dart';
@@ -73,6 +74,36 @@ class _HomeShellState extends State<HomeShell> {
       const SettingsScreen(),
     ];
     FcmService.instance.syncFcmToken();
+    FcmService.instance.requestedDeviceDetailId.addListener(
+      _handleRequestedDeviceDetail,
+    );
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _handleRequestedDeviceDetail(),
+    );
+  }
+
+  @override
+  void dispose() {
+    FcmService.instance.requestedDeviceDetailId.removeListener(
+      _handleRequestedDeviceDetail,
+    );
+    super.dispose();
+  }
+
+  void _handleRequestedDeviceDetail() {
+    if (!mounted) {
+      return;
+    }
+    final deviceId = FcmService.instance.requestedDeviceDetailId.value?.trim();
+    if (deviceId == null || deviceId.isEmpty) {
+      return;
+    }
+    FcmService.instance.requestedDeviceDetailId.value = null;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DeviceDetailScreen(deviceId: deviceId),
+      ),
+    );
   }
 
   PreferredSizeWidget _buildAppBar(BuildContext context, int safeIndex) {

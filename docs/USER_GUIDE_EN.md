@@ -1,6 +1,8 @@
-# 📗 KidGuard v2.0 Complete User Guide (English)
+# 📗 KidGuard v2.1.0 Complete User Guide (English)
 
 [🇻🇳 Hướng dẫn tiếng Việt](USER_GUIDE_VI.md) | [🏠 Home (README_EN)](../README_EN.md)
+
+> **Version:** PC Agent `v2.1.0` | Android App `v2.1.0+5`
 
 ---
 
@@ -83,25 +85,42 @@ Everyday parents only need **2 prebuilt files** from **[GitHub Releases](../../.
   - Or **long-press** any card to enter batch selection mode, tap **Select Offline** (`Chọn máy ngoại tuyến`), and press the **Trash** icon to clean up old profiles in batches.
 
 ### 2. Device Detail Center (`DeviceDetailScreen` — tap any card)
-- **Focus Mode (`Giờ học bài`):** Block YouTube, TikTok, Roblox, and tracked PC games for `30 / 45 / 60 / 90` minutes with one tap.
-- **Parent Mode (`Bố/mẹ dùng máy`):** Pause screen-time counting, curfews, VPN blocking, and YouTube Restricted Mode for `30 / 60 / 120` minutes while a parent uses the PC.
+- **Focus Mode (`Giờ học bài`) & Recurring Weekly Schedules:**
+  - Start an instant `30 / 45 / 60 / 90`-minute Focus Mode session with one tap.
+  - **Recurring Weekly Focus Schedules (New in v2.1.0):** Tap **"+ Thêm lịch"** to add automatic weekly schedules (Mon–Sun, start–end time, individual enable toggle). The PC automatically enters Focus Mode during scheduled study windows.
+- **Educational YouTube in Focus Mode (`YouTube học tập`, New in v2.1.0):**
+  - When enabled, children can watch YouTube study/lecture videos matching `educationalYoutubeKeywords` (e.g., *math, english, scratch, bài giảng...*) **without deducting daily quota**, while entertainment video tabs are automatically closed after **~2 seconds**.
+- **Automatic Weekly Digest (`Weekly Digest`, New in v2.1.0):**
+  - Every **Sunday from 20:00**, KidGuard compiles weekly screen time, top apps, and blocked attempts into a **Bento card** in Device Details plus a **`WEEKLY_DIGEST`** push notification.
+- **Parent Mode (`Bố/mẹ dùng máy`):** Pause screen-time counting, curfews, DownloadGuard, VPN blocking, and YouTube Restricted Mode for `30 / 60 / 120` minutes while a parent uses the PC.
 - **Reward Bank (`Ngân hàng phút thưởng`):** Award `+15m Homework`, `+15m Reading`, `+10m Chores`, or custom adjustments via safe Firestore Transactions.
 - **Today Donut & 7-Day Trend BarChart:** Inspect per-app breakdown for today plus the rolling **7-day screen time bar chart** and weekly average comparison.
 - **Weekday vs. Weekend Schedules:** Configure independent daily quotas and curfew hours for **Mon–Fri** (default `60m`) and **Sat–Sun** (default `120m`, weekend curfew `22:30 – 07:00`).
 
 ### 3. Tab 2 — Blocked Logs & Security Alerts (`BlockedLogsScreen`)
 - Grouped by date (*Today*, *Yesterday*, etc.) with device and category filter chips (*Adult*, *Gambling*, *Phishing*, *Security Alerts*).
-- Attempts to run uninstallers, VPN/Proxy tools, or tamper with Windows clock appear highlighted in red.
+- Attempts to run uninstallers, VPN/Proxy tools, VPN browsers (Opera / Opera GX), unknown `.exe`/`.msi`/script installers from `Downloads` or `USB` (`DownloadGuard`), or tamper with the Windows clock appear highlighted in red.
 - Tap **Allow this site** (`Cho phép trang này`) on any false-positive educational site to whitelist it immediately.
 - Pull down to refresh or open `⋮` to prune logs older than 30 days.
 
 ### 4. Tab 3 — Games & Web Rules (`RulesScreen`)
-- Manage 4 groups cleanly: **Blocked Domain Keywords** (searchable + *Restore Defaults*), **Blocked Web Title Keywords**, **Whitelist Exceptions**, and **Custom Blocked Domains / Monitored PC Games**.
+- Manage 6 rule groups cleanly:
+  1. **Blocked Domain Keywords** (searchable + *Restore Defaults*).
+  2. **Blocked Web Title Keywords** (refined **Layer-4 `Ctrl+W`** tab closing).
+  3. **Whitelist Exceptions** (`whitelistDomainKeywords`).
+  4. **Title Whitelist Keywords** (`whitelistTitleKeywords` — New in v2.1.0, prevents Layer-4 false positives on educational pages).
+  5. **Educational YouTube Keywords** (`educationalYoutubeKeywords` — New in v2.1.0, identifies study videos allowed during Focus Mode).
+  6. **Custom Blocked Domains & Monitored PC Games**.
 
 ### 5. Tab 4 — Settings (`SettingsScreen`)
 - **This Device's Parent Role:** Choose **Dad** (`Bố`), **Mom** (`Mẹ`), or a custom name so `lastActionSummary` shows who approved extra time.
 - **Light / Dark Mode** and **Biometric / PIN App Lock**.
-- **Advanced Protection Toggles:** Toggle **YouTube Restricted Mode**, **Block VPN & Proxy**, and **20-20-20 Eye Care Reminders**.
+- **Advanced Protection Toggles:**
+  - Toggle **YouTube Restricted Mode**, **Block VPN & Proxy**, **Block VPN Browsers (Opera / Opera GX)**, **Block unknown `.exe`/`.msi` from Downloads & USB (`DownloadGuard`)**, and **20-20-20 Eye Care Reminders**.
+  - On the PC side (`v2.1.0`), `KidGuardService` locks `firebase-admin.json` strictly to `SYSTEM` & `Administrators` via an authenticated **Named Pipe Proxy**, closes DoH/Incognito/Guest bypasses across **Chrome, Edge, Firefox, Brave, and Cốc Cốc**, and fixes the 45-second mute trap.
+- **JSON Config Backup & Restore (New in v2.1.0):**
+  - Export all filters, quotas, and Focus schedules to `kidguard_backup_YYYYMMDD.json` via **Share** (with automatic **Clipboard** fallback).
+  - Restore safely from a `.json` file or pasted JSON without overwriting your parent PIN or FCM tokens.
 - **Global Limits**, **Change PC Parent PIN**, and **Check for GitHub Release Updates**.
 
 ---
@@ -123,5 +142,5 @@ Right-click the **KidGuard** shield icon in the Windows notification area:
 | Android app says *"wrong file (`firebase-admin.json`)"* | You selected the PC Admin SDK JSON by mistake. On Android, pick **`google-services.json`** from **Project settings → General → Your apps (Android)**. |
 | Login fails or data never loads on Android | Verify **Authentication (Email/Password)** is enabled, **Firestore Database** is created, and [`firestore.rules`](../firestore.rules) is **Published**. |
 | Inspect Tray startup diagnostics | Open `C:\ProgramData\KidGuard\tray_startup.log`. |
-| Restore normal DNS after unexpected shutdown during maintenance | Run `tools\Restore-DNS.bat` as Administrator to reset adapters back to DHCP and clear browser policies. |
+| Restore normal DNS after unexpected shutdown during maintenance | Run `tools\Restore-DNS.bat` as Administrator to reset adapters back to DHCP and clear KidGuard browser policies (Chrome, Edge, Brave, Cốc Cốc, Firefox). |
 | Clean up old PC profiles after reinstalling Windows | Use the 3-dot delete menu or long-press multi-select delete in Tab 1. |

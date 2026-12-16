@@ -1,13 +1,13 @@
 <div align="center">
 
-# 🛡️ KidGuard v2.0 — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình (Open Source)
+# 🛡️ KidGuard v2.1.0 — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình (Open Source)
 
 **🇻🇳 Tiếng Việt** | [🇬🇧 English](README_EN.md) | [📘 Hướng dẫn sử dụng chi tiết (VI)](docs/USER_GUIDE_VI.md) | [📗 Full User Guide (EN)](docs/USER_GUIDE_EN.md)
 
 [![License: Non-Commercial](https://img.shields.io/badge/License-Non--Commercial-orange.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-2.0.0-4F46E5.svg)](../../releases)
-[![PC Agent](https://img.shields.io/badge/PC%20Agent-Freeware%20Windows%20x64-512BD4.svg)](#tải-và-cài-đặt-nhanh-open-core)
-[![Mobile App](https://img.shields.io/badge/Parent%20App-Ready%20APK%20%2B%20Flutter%20Source-02569B.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--không-cần-fork-hay-build)
+[![Version](https://img.shields.io/badge/Version-2.1.0-4F46E5.svg)](../../releases)
+[![PC Agent](https://img.shields.io/badge/PC%20Agent-v2.1.0%20Windows%20x64-512BD4.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--không-cần-fork-hay-build)
+[![Mobile App](https://img.shields.io/badge/Parent%20App-v2.1.0%2B5%20APK%20%2B%20Flutter-02569B.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--không-cần-fork-hay-build)
 [![Firebase](https://img.shields.io/badge/Backend-Firebase%20Spark%20(Free)-FFCA28.svg)](#thiết-lập-firebase-spark-miễn-phí-trong-5-phút)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](#cam-kết-bảo-mật--quyền-riêng-tư)
 
@@ -17,16 +17,20 @@
 
 ---
 
-## ✨ Tính năng nổi bật (Full Option v2.0)
+## ✨ Tính năng nổi bật (PC Agent v2.1.0 | Android App v2.1.0+5)
 
 | Nhóm tính năng | Chi tiết |
 |---|---|
 | ⏱️ **Hạn mức phiên & Tổng ngày (T2–CN)** | Giới hạn phiên chơi liên tục (30p/nghỉ 15p) **và** hạn mức tổng trong ngày tách riêng **Ngày thường (T2–T6, mặc định 60p)** & **Cuối tuần (T7–CN, mặc định 120p)**; hỗ trợ **Giờ giới nghiêm (Curfew)** riêng cuối tuần (`22:30 – 07:00`). |
+| 📅 **Lịch "Giờ học bài" lặp theo tuần (Mới v2.1.0)** | Tạo nhiều lịch học tự động theo thứ trong tuần (**T2–CN**, giờ bắt đầu – giờ kết thúc) để PC tự vào **Focus Mode** đúng giờ học mà bố mẹ không cần bấm tay mỗi ngày; vẫn hỗ trợ bật nhanh 1 chạm (`30/45/60/90p`). |
+| 🎓 **Chế độ "YouTube học tập" trong Giờ học bài (Mới v2.1.0)** | Cho phép xem video bài giảng trên YouTube khớp từ khóa học tập (`educationalYoutubeKeywords` như *toán, tiếng anh, scratch, bài giảng...*) trong lúc học mà **không trừ hạn mức**, đồng thời tự đóng tab video giải trí sau **~2 giây**. |
+| 🧱 **Chặn cài đặt phần mềm lạ (`DownloadGuard`, Mới v2.1.0)** | Tự động ngăn chạy file `.exe`, `.msi` và các script lạ (`.bat`, `.cmd`, `.ps1`, `.vbs`...) khởi chạy từ thư mục **`Downloads`** và ổ **`USB`** khi chưa bật **Chế độ Bố/mẹ dùng máy** — chống bé tự cài game lậu hoặc tool vượt rào. |
+| 📊 **Tổng kết tuần tự động (`Weekly Digest`, Mới v2.1.0)** | Tối Chủ nhật hàng tuần từ **20:00**, hệ thống tự tổng hợp thời gian dùng máy, ứng dụng dùng nhiều, số lần chặn và hiển thị **Bento card** trực quan trên Chi tiết thiết bị kèm thông báo đẩy `WEEKLY_DIGEST`. |
+| 💾 **Sao lưu & Khôi phục cấu hình (`.json`, Mới v2.1.0)** | Xuất toàn bộ bộ lọc từ khóa, hạn mức và lịch Giờ học bài ngay trong **Tab 4 (Cài đặt)** qua **Share / Clipboard**; khôi phục lại an toàn từ tệp hoặc dán JSON mà **không ghi đè mã PIN hay token FCM**. |
 | ⭐ **Ngân hàng phút thưởng (Reward Bank)** | Phụ huynh thưởng phút nhanh (`+15p Xong bài tập`, `+15p Đọc sách`, `+10p Việc nhà`) theo cơ chế Firestore Transaction chống âm/trừ đôi; bé có thể xin đổi phút thưởng khi hết giờ. |
-| 👨‍👩‍👧 **Chế độ Bố/mẹ dùng máy & Vai trò Bố/Mẹ** | Định danh thiết bị là **Bố** / **Mẹ** để tránh duyệt trùng (`lastActionSummary`); bật **Chế độ Phụ huynh** (30/60/120p) để dùng máy tạm không bị đếm giờ, tắt lọc VPN & YouTube Restricted. |
-| 📚 **Giờ học bài 1 chạm (Focus Mode)** | Bật từ điện thoại (`30/45/60/90p`) để chặn tức thì YouTube, TikTok, Roblox và khóa game cài sẵn đến khi hết giờ học. |
-| 🛡️ **Phòng thủ Web 4 lớp & YouTube Restricted** | Chặn web người lớn, cờ bạc, lừa đảo ở tầng DNS Gia đình (`1.1.1.3` + `94.140.14.15` + IPv6 `::1`), ép SafeSearch, ép **YouTube Restricted Mode** (`restrictmoderate.youtube.com`, TTL 30s), và tự đóng tab nhạy cảm bằng `Ctrl+W`. |
-| 🔒 **Chống lách luật toàn diện (Anti-Bypass)** | • Tự động tắt **Ẩn danh (Incognito/InPrivate)** & **Guest Mode** trên Chrome/Edge/Firefox.<br>• **Lá chắn VPN/Proxy (`VpnShield`)**: chặn 19 tên miền VPN và tắt tiến trình WARP, ProtonVPN, Psiphon, NordVPN... (so khớp chính xác tên tiến trình).<br>• **Chống chỉnh đồng hồ Windows (`NetworkTimeService`)** và **Chống gỡ cài đặt bằng mã PIN** (chặn cả *Your Uninstaller!* / *Revo* / *IObit* / *unins000*). |
+| 👨‍👩‍👧 **Chế độ Bố/mẹ dùng máy & Vai trò Bố/Mẹ** | Định danh thiết bị là **Bố** / **Mẹ** để tránh duyệt trùng (`lastActionSummary`); bật **Chế độ Phụ huynh** (30/60/120p) để dùng máy tạm không bị đếm giờ, tắt lọc VPN, DownloadGuard & YouTube Restricted. |
+| 🛡️ **Phòng thủ Web 4 lớp & Từ khóa tiêu đề ngoại lệ** | Chặn web người lớn, cờ bạc, lừa đảo ở tầng DNS Gia đình (`1.1.1.3` + `94.140.14.15` + IPv6 `::1`), ép SafeSearch, ép **YouTube Restricted Mode** (`restrictmoderate.youtube.com`, TTL 30s), chính xác hóa **Layer 4 `Ctrl+W`** kết hợp **Từ khóa tiêu đề ngoại lệ** (`whitelistTitleKeywords`) để tránh đóng nhầm trang học tập. |
+| 🔒 **Chống lách luật & Vá bảo mật v2.1.0** | • **Named Pipe Proxy bảo mật:** Khóa chặt `firebase-admin.json` chỉ cho `SYSTEM` & `Administrators` đọc; `KidGuard.Tray` giao tiếp an toàn qua Named Pipe.<br>• **Bịt lỗ hổng DoH / Ẩn danh / Guest & Trình duyệt VPN:** Chặn DNS-over-HTTPS, Ẩn danh và Guest Mode trên **Chrome, Edge, Firefox, Brave, Cốc Cốc**; tùy chọn chặn trình duyệt tích hợp VPN **Opera / Opera GX**.<br>• **Sửa bẫy tắt tiếng 45s**, **Lá chắn VPN/Proxy (`VpnShield`)** chặn WARP/ProtonVPN/Psiphon/NordVPN..., **Chống chỉnh đồng hồ Windows (`NetworkTimeService`)** và **Chống gỡ cài đặt bằng mã PIN**. |
 | 🚀 **Tự khởi động chuẩn UniKey & Độ bền Offline** | `KidGuard.Tray` chạy quyền `asInvoker` qua `HKLM\...\Run` (`--autostart`), hiện khay hệ thống tức thì trước khi chờ mạng (retry mỗi 5s); hàng đợi `offline_queue` tách riêng Service/Tray tự đẩy bù khi có mạng lại. |
 | 👀 **Nhắc nghỉ mắt 20-20-20 & Thống kê 7 ngày** | Nhắc bé nghỉ mắt mỗi 20 phút tương tác (dùng `GetLastInputInfo`, không dùng Hook); biểu đồ **Donut hôm nay** & **biểu đồ cột 7 ngày** trực quan trên Android. |
 | 📲 **Điều khiển từ xa & Khóa App Vân tay** | Gửi lời nhắn (tùy chọn bắt buộc dừng), khóa máy tạm thời, hẹn tắt máy đếm ngược `60s/10s` + Hủy tắt máy, thông báo đẩy FCM nổi, và khóa app bằng **Vân tay / Mã PIN**. |
@@ -46,10 +50,10 @@
 
 ```mermaid
 flowchart LR
-    subgraph PC["💻 Máy tính của con (Windows 10/11 x64)"]
-        SVC["KidGuard.Service (.NET 8 SYSTEM)<br/>• DNS Gia đình 4 lớp & YouTube Restricted<br/>• VpnShield, Incognito/Guest Policy & Anti-Uninstall<br/>• Offline Queue & RuntimeState Sync"]
-        TRAY["KidGuard.Tray (WPF asInvoker HKLM Run)<br/>• Daily Quota, Focus/Parent Mode & Curfew<br/>• NetworkTime, Eye Care 20-20-20 & PIN Unlock"]
-        SVC <-->|"runtime_state.json + Named Pipe"| TRAY
+    subgraph PC["💻 Máy tính của con (Windows 10/11 x64 — v2.1.0)"]
+        SVC["KidGuard.Service (.NET 8 SYSTEM)<br/>• DNS Gia đình 4 lớp, DoH/Browser Policies & YouTube Restricted<br/>• VpnShield, DownloadGuard (.exe/.msi/script) & Anti-Uninstall<br/>• Named Pipe Proxy (khóa firebase-admin.json cho SYSTEM/Admin)"]
+        TRAY["KidGuard.Tray (WPF asInvoker HKLM Run)<br/>• Daily Quota, Weekly Focus Schedules & Educational YouTube<br/>• NetworkTime, Eye Care 20-20-20 & PIN Unlock"]
+        SVC <-->|"Named Pipe Proxy + runtime_state.json"| TRAY
     end
 
     subgraph FB["☁️ Firebase Spark của gia đình (Miễn phí)"]
@@ -58,8 +62,8 @@ flowchart LR
         FCM["Firebase Cloud Messaging"]
     end
 
-    subgraph MOBILE["📱 Điện thoại Phụ huynh (Android Flutter)"]
-        APP["KidGuard Parent App (Material 3)<br/>• 7-Day BarChart & Donut Stats<br/>• Reward Bank, Parent Mode & Focus Mode<br/>• Remote Shutdown, Biometric Lock & OTA Check"]
+    subgraph MOBILE["📱 Điện thoại Phụ huynh (Android Flutter v2.1.0+5)"]
+        APP["KidGuard Parent App (Material 3)<br/>• 7-Day BarChart, Weekly Digest Bento & Donut Stats<br/>• Weekly Focus Schedules, Reward Bank & JSON Backup/Restore<br/>• Remote Shutdown, Biometric Lock & OTA Check"]
     end
 
     PC <-->|"firebase-admin.json (Admin SDK)"| FS

@@ -19,6 +19,8 @@ class _RulesScreenState extends State<RulesScreen> {
   final _domainKeywordFilterController = TextEditingController();
   final _titleKeywordController = TextEditingController();
   final _whitelistKeywordController = TextEditingController();
+  final _whitelistTitleController = TextEditingController();
+  final _educationalYoutubeController = TextEditingController();
   final _customDomainController = TextEditingController();
   final _gameController = TextEditingController();
   final _monitoredWebController = TextEditingController();
@@ -32,6 +34,8 @@ class _RulesScreenState extends State<RulesScreen> {
     _domainKeywordFilterController.dispose();
     _titleKeywordController.dispose();
     _whitelistKeywordController.dispose();
+    _whitelistTitleController.dispose();
+    _educationalYoutubeController.dispose();
     _customDomainController.dispose();
     _gameController.dispose();
     _monitoredWebController.dispose();
@@ -320,7 +324,112 @@ class _RulesScreenState extends State<RulesScreen> {
             ),
             const SizedBox(height: 12),
 
-            // 4. Tên miền chặn riêng & Game
+            // 4. Từ khóa tiêu đề ngoại lệ (whitelistTitleKeywords)
+            _SectionCard(
+              initiallyExpanded: false,
+              icon: Icons.fact_check_outlined,
+              title: 'Từ khóa tiêu đề ngoại lệ',
+              subtitle:
+                  '${config.whitelistTitleKeywords.length} cụm từ tiêu đề học tập bỏ qua bộ lọc web',
+              children: [
+                _AddRow(
+                  controller: _whitelistTitleController,
+                  hintText: 'VD: olm.vn, khan academy...',
+                  buttonLabel: 'Mở khóa',
+                  isBusy: _isMutating,
+                  onAdd: () => _runMutation(
+                    () => FirestoreService.instance.addWhitelistTitleKeyword(
+                      _whitelistTitleController.text,
+                    ),
+                    _whitelistTitleController,
+                    'Đã thêm từ khóa tiêu đề ngoại lệ.',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _isMutating
+                        ? null
+                        : () => _runMutation(
+                            () => FirestoreService.instance
+                                .restoreDefaultWhitelistTitleKeywords(),
+                            null,
+                            'Đã nạp bổ sung từ khóa tiêu đề ngoại lệ mặc định.',
+                          ),
+                    icon: const Icon(Icons.restore_rounded, size: 18),
+                    label: const Text('Nạp lại ngoại lệ mặc định'),
+                  ),
+                ),
+                _ChipList(
+                  items: config.whitelistTitleKeywords,
+                  emptyText: 'Chưa có từ khóa tiêu đề ngoại lệ nào.',
+                  isBusy: _isMutating,
+                  onRemove: (kw) => _runMutation(
+                    () => FirestoreService.instance.removeWhitelistTitleKeyword(
+                      kw,
+                    ),
+                    null,
+                    'Đã xóa ngoại lệ tiêu đề "$kw"',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // 5. Từ khóa YouTube học tập (educationalYoutubeKeywords)
+            _SectionCard(
+              initiallyExpanded: false,
+              icon: Icons.school_rounded,
+              title: 'Từ khóa YouTube học tập',
+              subtitle:
+                  '${config.educationalYoutubeKeywords.length} từ khóa nhận diện video học tập trong Giờ học bài',
+              children: [
+                _AddRow(
+                  controller: _educationalYoutubeController,
+                  hintText: 'VD: toán, tiếng anh, scratch...',
+                  buttonLabel: 'Thêm',
+                  isBusy: _isMutating,
+                  onAdd: () => _runMutation(
+                    () => FirestoreService.instance.addEducationalYoutubeKeyword(
+                      _educationalYoutubeController.text,
+                    ),
+                    _educationalYoutubeController,
+                    'Đã thêm từ khóa YouTube học tập.',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _isMutating
+                        ? null
+                        : () => _runMutation(
+                            () => FirestoreService.instance
+                                .restoreDefaultEducationalYoutubeKeywords(),
+                            null,
+                            'Đã nạp bổ sung từ khóa YouTube học tập mặc định.',
+                          ),
+                    icon: const Icon(Icons.restore_rounded, size: 18),
+                    label: const Text('Nạp lại từ khóa mặc định'),
+                  ),
+                ),
+                _ChipList(
+                  items: config.educationalYoutubeKeywords,
+                  emptyText: 'Chưa có từ khóa YouTube học tập nào.',
+                  isBusy: _isMutating,
+                  onRemove: (kw) => _runMutation(
+                    () => FirestoreService.instance
+                        .removeEducationalYoutubeKeyword(kw),
+                    null,
+                    'Đã xóa từ khóa "$kw"',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // 6. Tên miền chặn riêng & Game
             _SectionCard(
               initiallyExpanded: false,
               icon: Icons.videogame_asset_outlined,

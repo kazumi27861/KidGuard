@@ -634,6 +634,82 @@ class FirestoreService {
     }, SetOptions(merge: true));
   }
 
+  Future<void> addWhitelistTitleKeyword(String rawKeyword) async {
+    final normalized = normalizeKeywordInput(rawKeyword, stripPath: false);
+    if (normalized.length < 2) {
+      throw const FormatException(
+        'Từ khóa tiêu đề ngoại lệ phải có ít nhất 2 ký tự.',
+      );
+    }
+
+    await _globalConfigRef.set(<String, dynamic>{
+      'whitelistTitleKeywords': FieldValue.arrayUnion(<String>[normalized]),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> removeWhitelistTitleKeyword(String keyword) async {
+    await _globalConfigRef.set(<String, dynamic>{
+      'whitelistTitleKeywords': FieldValue.arrayRemove(<String>[keyword]),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> restoreDefaultWhitelistTitleKeywords() async {
+    await _globalConfigRef.set(<String, dynamic>{
+      'whitelistTitleKeywords': FieldValue.arrayUnion(
+        GlobalConfig.defaultWhitelistTitleKeywords,
+      ),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> addEducationalYoutubeKeyword(String rawKeyword) async {
+    final normalized = normalizeKeywordInput(rawKeyword, stripPath: false);
+    if (normalized.length < 2) {
+      throw const FormatException(
+        'Từ khóa YouTube học tập phải có ít nhất 2 ký tự.',
+      );
+    }
+
+    await _globalConfigRef.set(<String, dynamic>{
+      'educationalYoutubeKeywords': FieldValue.arrayUnion(<String>[normalized]),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> removeEducationalYoutubeKeyword(String keyword) async {
+    await _globalConfigRef.set(<String, dynamic>{
+      'educationalYoutubeKeywords': FieldValue.arrayRemove(<String>[keyword]),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> restoreDefaultEducationalYoutubeKeywords() async {
+    await _globalConfigRef.set(<String, dynamic>{
+      'educationalYoutubeKeywords': FieldValue.arrayUnion(
+        GlobalConfig.defaultEducationalYoutubeKeywords,
+      ),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> updateFocusSchedules({
+    required String deviceId,
+    required List<FocusScheduleItem> schedules,
+  }) async {
+    await _db.collection('devices').doc(deviceId).set(<String, dynamic>{
+      'focusSchedules': schedules
+          .map((s) => s.toMap())
+          .toList(growable: false),
+    }, SetOptions(merge: true));
+    await sendDeviceCommand(deviceId: deviceId, type: 'REFRESH_CONFIG');
+  }
+
+  Future<void> updateAllowEducationalYoutubeInFocus({
+    required String deviceId,
+    required bool allow,
+  }) async {
+    await _db.collection('devices').doc(deviceId).set(<String, dynamic>{
+      'allowEducationalYoutubeInFocus': allow,
+    }, SetOptions(merge: true));
+    await sendDeviceCommand(deviceId: deviceId, type: 'REFRESH_CONFIG');
+  }
+
   Future<void> updateDeviceSettings({
     required String deviceId,
     int? customMaxContinuousMinutes,
@@ -709,6 +785,8 @@ class FirestoreService {
     bool? enforceYoutubeRestrictedMode,
     bool? blockIncognito,
     bool? blockVpnAndProxy,
+    bool? blockExtraBrowsers,
+    bool? blockUntrustedDownloadsExe,
     bool? eyeCareEnabled,
   }) async {
     final payload = <String, dynamic>{};
@@ -721,6 +799,12 @@ class FirestoreService {
     if (blockVpnAndProxy != null) {
       payload['blockVpnAndProxy'] = blockVpnAndProxy;
       payload['blockVpn'] = blockVpnAndProxy;
+    }
+    if (blockExtraBrowsers != null) {
+      payload['blockExtraBrowsers'] = blockExtraBrowsers;
+    }
+    if (blockUntrustedDownloadsExe != null) {
+      payload['blockUntrustedDownloadsExe'] = blockUntrustedDownloadsExe;
     }
     if (eyeCareEnabled != null) {
       payload['eyeCareEnabled'] = eyeCareEnabled;
@@ -764,6 +848,245 @@ class FirestoreService {
     await _globalConfigRef.set(<String, dynamic>{
       'parentFcmTokens': FieldValue.arrayRemove(<String>[token.trim()]),
     }, SetOptions(merge: true));
+  }
+
+  /// Exports global config (excluding PIN & FCM tokens) and device settings to a JSON-serializable map.
+  Future<Map<String, dynamic>> exportBackupConfigJson() async {
+    final globalDoc = await _globalConfigRef.get();
+    final config = GlobalConfig.fromFirestore(globalDoc);
+    final devicesSnap = await _db.collection('devices').get();
+
+    final devicesMap = <String, dynamic>{};
+    for (final doc in devicesSnap.docs) {
+      final device = DeviceStatus.fromFirestore(doc);
+      devicesMap[doc.id] = <String, dynamic>{
+        'deviceName': device.deviceName,
+        'customMaxContinuousMinutes': device.customMaxContinuousMinutes,
+        'customResetBreakMinutes': device.customResetBreakMinutes,
+        'dailyQuotaEnabled': device.dailyQuotaEnabled,
+        'customWeekdayQuotaMinutes': device.customWeekdayQuotaMinutes,
+        'customWeekendQuotaMinutes': device.customWeekendQuotaMinutes,
+        'curfewEnabled': device.curfewEnabled,
+        'curfewStart': device.curfewStart,
+        'curfewEnd': device.curfewEnd,
+        'weekendCurfewStart': device.weekendCurfewStart,
+        'weekendCurfewEnd': device.weekendCurfewEnd,
+        'curfewAction': device.curfewAction,
+        'allowEducationalYoutubeInFocus': device.allowEducationalYoutubeInFocus,
+        'focusSchedules': device.focusSchedules
+            .map((s) => s.toMap())
+            .toList(growable: false),
+      };
+    }
+
+    return <String, dynamic>{
+      'schemaVersion': '2.1',
+      'exportedAt': DateTime.now().toIso8601String(),
+      'globalConfig': config.toBackupJson(),
+      'devices': devicesMap,
+    };
+  }
+
+  /// Validates and restores global settings and matching existing device settings from a backup payload.
+  Future<int> importBackupConfigJson(Map<String, dynamic> payload) async {
+    final schemaVersion = payload['schemaVersion'];
+    final rawGlobal = payload['globalConfig'];
+    if (schemaVersion is! String ||
+        schemaVersion.trim().isEmpty ||
+        rawGlobal is! Map) {
+      throw const FormatException(
+        'Tệp sao lưu không hợp lệ (thiếu schemaVersion hoặc globalConfig).',
+      );
+    }
+
+    final globalPayload = _sanitizeGlobalBackupPayload(rawGlobal);
+    if (globalPayload.isNotEmpty) {
+      await _globalConfigRef.set(globalPayload, SetOptions(merge: true));
+    }
+
+    var updatedDevices = 0;
+    final rawDevices = payload['devices'];
+    if (rawDevices is Map) {
+      final existingSnap = await _db.collection('devices').get();
+      final existingIds = existingSnap.docs.map((doc) => doc.id).toSet();
+
+      for (final entry in rawDevices.entries) {
+        final deviceId = entry.key;
+        final rawDevice = entry.value;
+        if (deviceId is! String ||
+            !existingIds.contains(deviceId) ||
+            rawDevice is! Map) {
+          continue;
+        }
+        final devicePayload = _sanitizeDeviceBackupPayload(rawDevice);
+        if (devicePayload.isEmpty) {
+          continue;
+        }
+        await _db
+            .collection('devices')
+            .doc(deviceId)
+            .set(devicePayload, SetOptions(merge: true));
+        updatedDevices++;
+      }
+    }
+
+    return updatedDevices;
+  }
+
+  static Map<String, dynamic> _sanitizeGlobalBackupPayload(
+    Map<dynamic, dynamic> raw,
+  ) {
+    final payload = <String, dynamic>{};
+
+    const boolKeys = <String>[
+      'enforceSafeSearch',
+      'enforceYoutubeRestrictedMode',
+      'blockIncognito',
+      'blockVpn',
+      'blockVpnAndProxy',
+      'blockExtraBrowsers',
+      'blockUntrustedDownloadsExe',
+      'eyeCareEnabled',
+      'dailyQuotaEnabled',
+    ];
+    for (final key in boolKeys) {
+      final val = raw[key];
+      if (val is bool) {
+        payload[key] = val;
+      }
+    }
+    if (payload.containsKey('blockVpnAndProxy')) {
+      payload['blockVpn'] = payload['blockVpnAndProxy'];
+    } else if (payload.containsKey('blockVpn')) {
+      payload['blockVpnAndProxy'] = payload['blockVpn'];
+    }
+
+    const intKeys = <String>[
+      'maxContinuousMinutes',
+      'resetBreakMinutes',
+      'weekdayDailyLimitMinutes',
+      'weekendDailyLimitMinutes',
+      'weekdayDailyQuotaMinutes',
+      'weekendDailyQuotaMinutes',
+    ];
+    for (final key in intKeys) {
+      final val = raw[key];
+      if (val is num && val.toInt() > 0) {
+        payload[key] = val.toInt();
+      }
+    }
+    final weekday =
+        payload['weekdayDailyQuotaMinutes'] ?? payload['weekdayDailyLimitMinutes'];
+    if (weekday is int) {
+      payload['weekdayDailyLimitMinutes'] = weekday;
+      payload['weekdayDailyQuotaMinutes'] = weekday;
+    }
+    final weekend =
+        payload['weekendDailyQuotaMinutes'] ?? payload['weekendDailyLimitMinutes'];
+    if (weekend is int) {
+      payload['weekendDailyLimitMinutes'] = weekend;
+      payload['weekendDailyQuotaMinutes'] = weekend;
+    }
+
+    const listKeys = <String>[
+      'monitoredGames',
+      'monitoredWebKeywords',
+      'customBlockedDomains',
+      'blockedDomainKeywords',
+      'blockedTitleKeywords',
+      'whitelistDomainKeywords',
+      'whitelistTitleKeywords',
+      'educationalYoutubeKeywords',
+    ];
+    for (final key in listKeys) {
+      final val = raw[key];
+      if (val is List) {
+        payload[key] = val
+            .whereType<String>()
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList(growable: false);
+      }
+    }
+
+    // Never overwrite parentFcmTokens or parentPinHash from backup imports.
+    payload.remove('parentFcmTokens');
+    payload.remove('parentPinHash');
+    return payload;
+  }
+
+  static Map<String, dynamic> _sanitizeDeviceBackupPayload(
+    Map<dynamic, dynamic> raw,
+  ) {
+    final payload = <String, dynamic>{};
+
+    final rawName = raw['deviceName'];
+    if (rawName is String && rawName.trim().isNotEmpty) {
+      payload['deviceName'] = rawName.trim();
+    }
+
+    const nullableIntKeys = <String>[
+      'customMaxContinuousMinutes',
+      'customResetBreakMinutes',
+      'customWeekdayQuotaMinutes',
+      'customWeekendQuotaMinutes',
+    ];
+    for (final key in nullableIntKeys) {
+      if (!raw.containsKey(key)) {
+        continue;
+      }
+      final val = raw[key];
+      if (val == null) {
+        payload[key] = null;
+      } else if (val is num && val.toInt() > 0) {
+        payload[key] = val.toInt();
+      }
+    }
+    if (payload.containsKey('customWeekdayQuotaMinutes')) {
+      payload['weekdayDailyLimitMinutes'] = payload['customWeekdayQuotaMinutes'];
+    }
+    if (payload.containsKey('customWeekendQuotaMinutes')) {
+      payload['weekendDailyLimitMinutes'] = payload['customWeekendQuotaMinutes'];
+    }
+
+    if (raw.containsKey('dailyQuotaEnabled')) {
+      final dq = raw['dailyQuotaEnabled'];
+      if (dq == null || dq is bool) {
+        payload['dailyQuotaEnabled'] = dq;
+      }
+    }
+    if (raw['curfewEnabled'] is bool) {
+      payload['curfewEnabled'] = raw['curfewEnabled'] as bool;
+    }
+    for (final key in const <String>['curfewStart', 'curfewEnd', 'curfewAction']) {
+      final val = raw[key];
+      if (val is String && val.trim().isNotEmpty) {
+        payload[key] = val.trim();
+      }
+    }
+    for (final key in const <String>['weekendCurfewStart', 'weekendCurfewEnd']) {
+      if (!raw.containsKey(key)) {
+        continue;
+      }
+      final val = raw[key];
+      if (val == null) {
+        payload[key] = null;
+      } else if (val is String && val.trim().isNotEmpty) {
+        payload[key] = val.trim();
+      }
+    }
+    if (raw['allowEducationalYoutubeInFocus'] is bool) {
+      payload['allowEducationalYoutubeInFocus'] =
+          raw['allowEducationalYoutubeInFocus'] as bool;
+    }
+    if (raw['focusSchedules'] is List) {
+      payload['focusSchedules'] = (raw['focusSchedules'] as List)
+          .whereType<Map<dynamic, dynamic>>()
+          .map((m) => FocusScheduleItem.fromMap(m).toMap())
+          .toList(growable: false);
+    }
+
+    return payload;
   }
 
   static String normalizeDomain(String input) {

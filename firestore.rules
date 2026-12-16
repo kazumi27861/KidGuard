@@ -25,11 +25,15 @@ rules_version = '2';
 //   - blockedDomainKeywords: list<string> (max 1000 items) - blocked domain substrings
 //   - blockedTitleKeywords: list<string> (max 1000 items) - blocked window title substrings
 //   - whitelistDomainKeywords: list<string> (max 1000 items) - domain allowlist substrings
+//   - whitelistTitleKeywords: list<string> (max 1000 items) - window title allowlist substrings
+//   - educationalYoutubeKeywords: list<string> (max 1000 items) - educational YouTube keywords
 //   - enforceSafeSearch: bool - enforce DNS SafeSearch
 //   - enforceYoutubeRestrictedMode: bool - enforce YouTube Restricted Mode
 //   - blockIncognito: bool - disable browser incognito/private modes
 //   - blockVpn: bool - legacy alias for blocking VPN/proxy bypass tools
 //   - blockVpnAndProxy: bool - block VPN/proxy bypass tools
+//   - blockExtraBrowsers: bool - block unapproved/extra browsers
+//   - blockUntrustedDownloadsExe: bool - block untrusted executables in Downloads
 //   - eyeCareEnabled: bool - enable eye-care break reminders
 //   - dailyQuotaEnabled: bool - enable global daily screen-time quota
 //   - weekdayDailyLimitMinutes: int (0..1440) - legacy Mon-Fri daily screen-time quota
@@ -55,6 +59,7 @@ rules_version = '2';
 //   - dailyAppUsage: map<string, int>
 //   - weeklyUsage: map (daily totals history)
 //   - weeklyHistory: map (per-day activeSeconds & blockedCount history)
+//   - latestWeeklyDigest: map or null - weekly summary digest
 //   - isLockedByParent: bool
 // Parent-editable fields:
 //   - deviceName: string (1..100 chars)
@@ -67,6 +72,8 @@ rules_version = '2';
 //   - weekendCurfewEnd: string ('' or HH:MM 24h)
 //   - curfewAction: string ('LOCK_SCREEN' | 'SHUTDOWN')
 //   - focusModeUntil: timestamp or null
+//   - focusSchedules: list<map> (max 30 items) - weekly recurring Focus schedules
+//   - allowEducationalYoutubeInFocus: bool - allow educational YouTube during Focus Mode
 //   - parentModeUntil: timestamp or null
 //   - rewardBankMinutes: int (0..10000)
 //   - dailyQuotaEnabled: bool
@@ -211,6 +218,90 @@ service cloud.firestore {
                data[field].matches('^([01]\\d|2[0-3]):[0-5]\\d$')));
     }
 
+    // Validate a single Focus Mode schedule map inside devices/{deviceId}.focusSchedules
+    function isValidFocusScheduleItem(item) {
+      return item is map &&
+             item.keys().hasOnly([
+               'id',
+               'name',
+               'daysOfWeek',
+               'startTime',
+               'endTime',
+               'enabled'
+             ]) &&
+             item.keys().hasAll([
+               'id',
+               'name',
+               'daysOfWeek',
+               'startTime',
+               'endTime',
+               'enabled'
+             ]) &&
+             item.id is string &&
+             item.id.size() <= 100 &&
+             item.name is string &&
+             item.name.size() <= 100 &&
+             item.daysOfWeek is list &&
+             item.daysOfWeek.size() <= 7 &&
+             item.daysOfWeek.hasOnly([1, 2, 3, 4, 5, 6, 7]) &&
+             item.startTime is string &&
+             item.startTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$') &&
+             item.endTime is string &&
+             item.endTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$') &&
+             item.enabled is bool;
+    }
+
+    // Validate optional focusSchedules list (bounded <= 30; checks boundary items within CEL limits)
+    function isValidOptionalFocusSchedules(data, field) {
+      return !(field in data) ||
+             (data[field] is list &&
+              data[field].size() <= 30 &&
+              (data[field].size() == 0 || isValidFocusScheduleItem(data[field][0])) &&
+              (data[field].size() <= 1 || isValidFocusScheduleItem(data[field][data[field].size() - 1])));
+    }
+
+    // Validate latestWeeklyDigest map structure
+    function isValidWeeklyDigest(digest) {
+      return digest is map &&
+             digest.keys().hasOnly([
+               'weekLabel',
+               'totalActiveMinutes',
+               'diffPercent',
+               'rewardBankMinutes',
+               'blockedCount',
+               'securityAlertCount',
+               'generatedAt'
+             ]) &&
+             digest.keys().hasAll([
+               'weekLabel',
+               'totalActiveMinutes',
+               'diffPercent',
+               'rewardBankMinutes',
+               'blockedCount',
+               'securityAlertCount'
+             ]) &&
+             digest.weekLabel is string &&
+             digest.weekLabel.size() <= 100 &&
+             digest.totalActiveMinutes is int &&
+             digest.totalActiveMinutes >= 0 &&
+             digest.totalActiveMinutes <= 100000 &&
+             digest.diffPercent is int &&
+             digest.diffPercent >= -1000000 &&
+             digest.diffPercent <= 1000000 &&
+             digest.rewardBankMinutes is int &&
+             digest.rewardBankMinutes >= 0 &&
+             digest.rewardBankMinutes <= 100000 &&
+             digest.blockedCount is int &&
+             digest.blockedCount >= 0 &&
+             digest.blockedCount <= 1000000 &&
+             digest.securityAlertCount is int &&
+             digest.securityAlertCount >= 0 &&
+             digest.securityAlertCount <= 1000000 &&
+             (!('generatedAt' in digest) ||
+              digest.generatedAt == null ||
+              digest.generatedAt is timestamp);
+    }
+
     // ===============================================================
     // Domain Validators
     // ===============================================================
@@ -229,11 +320,15 @@ service cloud.firestore {
                'blockedDomainKeywords',
                'blockedTitleKeywords',
                'whitelistDomainKeywords',
+               'whitelistTitleKeywords',
+               'educationalYoutubeKeywords',
                'enforceSafeSearch',
                'enforceYoutubeRestrictedMode',
                'blockIncognito',
                'blockVpn',
                'blockVpnAndProxy',
+               'blockExtraBrowsers',
+               'blockUntrustedDownloadsExe',
                'eyeCareEnabled',
                'dailyQuotaEnabled',
                'weekdayDailyLimitMinutes',
@@ -252,11 +347,15 @@ service cloud.firestore {
              isValidOptionalList(data, 'blockedDomainKeywords', 1000) &&
              isValidOptionalList(data, 'blockedTitleKeywords', 1000) &&
              isValidOptionalList(data, 'whitelistDomainKeywords', 1000) &&
+             isValidOptionalList(data, 'whitelistTitleKeywords', 1000) &&
+             isValidOptionalList(data, 'educationalYoutubeKeywords', 1000) &&
              isValidOptionalBool(data, 'enforceSafeSearch') &&
              isValidOptionalBool(data, 'enforceYoutubeRestrictedMode') &&
              isValidOptionalBool(data, 'blockIncognito') &&
              isValidOptionalBool(data, 'blockVpn') &&
              isValidOptionalBool(data, 'blockVpnAndProxy') &&
+             isValidOptionalBool(data, 'blockExtraBrowsers') &&
+             isValidOptionalBool(data, 'blockUntrustedDownloadsExe') &&
              isValidOptionalBool(data, 'eyeCareEnabled') &&
              isValidOptionalBool(data, 'dailyQuotaEnabled') &&
              isValidOptionalInt(data, 'weekdayDailyLimitMinutes', 0, 1440) &&
@@ -284,6 +383,7 @@ service cloud.firestore {
                'dailyAppUsage',
                'weeklyUsage',
                'weeklyHistory',
+               'latestWeeklyDigest',
                'isLockedByParent',
                // Parent-editable settings fields
                'deviceName',
@@ -296,6 +396,8 @@ service cloud.firestore {
                'weekendCurfewEnd',
                'curfewAction',
                'focusModeUntil',
+               'focusSchedules',
+               'allowEducationalYoutubeInFocus',
                'parentModeUntil',
                'rewardBankMinutes',
                'dailyQuotaEnabled',
@@ -322,11 +424,15 @@ service cloud.firestore {
                'dailyAppUsage',
                'weeklyUsage',
                'weeklyHistory',
+               'latestWeeklyDigest',
                'isLockedByParent'
              ]) &&
              (!('weeklyHistory' in data) ||
               data.weeklyHistory == null ||
               data.weeklyHistory is map) &&
+             (!('latestWeeklyDigest' in data) ||
+              data.latestWeeklyDigest == null ||
+              isValidWeeklyDigest(data.latestWeeklyDigest)) &&
              isValidOptionalString(data, 'deviceName', 1, 100) &&
              isValidOptionalNullableInt(data, 'customMaxContinuousMinutes', 1, 1440) &&
              isValidOptionalNullableInt(data, 'customResetBreakMinutes', 1, 1440) &&
@@ -338,6 +444,8 @@ service cloud.firestore {
              (!('curfewAction' in data) ||
               data.curfewAction in ['LOCK_SCREEN', 'SHUTDOWN']) &&
              isValidOptionalNullableTimestamp(data, 'focusModeUntil') &&
+             isValidOptionalFocusSchedules(data, 'focusSchedules') &&
+             isValidOptionalBool(data, 'allowEducationalYoutubeInFocus') &&
              isValidOptionalNullableTimestamp(data, 'parentModeUntil') &&
              isValidOptionalInt(data, 'rewardBankMinutes', 0, 10000) &&
              isValidOptionalBool(data, 'dailyQuotaEnabled') &&

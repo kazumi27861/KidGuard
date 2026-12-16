@@ -1,6 +1,8 @@
-# 📘 Hướng dẫn sử dụng chi tiết KidGuard v2.0 (Tiếng Việt)
+# 📘 Hướng dẫn sử dụng chi tiết KidGuard v2.1.0 (Tiếng Việt)
 
 [🇬🇧 English User Guide](USER_GUIDE_EN.md) | [🏠 Trang chủ (README)](../README.md)
+
+> **Phiên bản:** PC Agent `v2.1.0` | Android App `v2.1.0+5`
 
 ---
 
@@ -83,25 +85,42 @@ Người dùng phổ thông chỉ cần tải sẵn **2 tệp** từ trang **[Gi
   - Hoặc **nhấn giữ** vào thẻ bất kỳ để bật chế độ chọn nhiều máy → bấm **Chọn máy ngoại tuyến** → bấm biểu tượng **Thùng rác** để xóa sạch hàng loạt.
 
 ### 2. Màn hình Chi tiết thiết bị (`DeviceDetailScreen` — chạm vào thẻ máy)
-- **Nút "Giờ học bài" (Focus Mode):** Chọn `30 / 45 / 60 / 90 phút` để tạm chặn YouTube, TikTok, Roblox và nhắc nhở khi mở game PC trong lúc học bài.
-- **Nút "Bố/mẹ dùng máy" (Parent Mode):** Chọn `30 / 60 / 120 phút` (hoặc Tắt ngay) khi chính bố mẹ sử dụng máy để không bị đếm giờ, tắt cảnh báo và tạm mở VPN/YouTube Restricted.
+- **Nút "Giờ học bài" (Focus Mode) & Lịch lặp theo tuần:**
+  - Bật nhanh 1 chạm (`30 / 45 / 60 / 90 phút`) để tạm chặn web giải trí và nhắc nhở khi mở game PC trong lúc học bài.
+  - **Lịch "Giờ học bài" lặp theo tuần (Mới v2.1.0):** Bấm **"+ Thêm lịch"** để đặt khung giờ học tự động (chọn thứ **T2–CN**, giờ bắt đầu – giờ kết thúc, bật/tắt linh hoạt). Máy tính sẽ tự vào Focus Mode đúng lịch mà bố mẹ không cần bấm lại mỗi ngày.
+- **Chế độ "YouTube học tập trong Giờ học bài" (Mới v2.1.0):**
+  - Khi bật công tắc này, bé vẫn xem được các video bài giảng trên YouTube có tiêu đề chứa từ khóa học tập (`educationalYoutubeKeywords`, ví dụ *toán, tiếng anh, scratch, bài giảng...*) mà **không bị trừ hạn mức** sử dụng; mọi video giải trí không khớp từ khóa sẽ tự đóng tab sau **~2 giây**.
+- **Tổng kết tuần tự động (`Weekly Digest`, Mới v2.1.0):**
+  - Vào mỗi **tối Chủ nhật từ 20:00**, KidGuard tự động tổng hợp thời gian dùng máy, ứng dụng dùng nhiều nhất, số lần chặn trong tuần thành **Bento card** trên Chi tiết thiết bị kèm thông báo đẩy **`WEEKLY_DIGEST`**.
+- **Nút "Bố/mẹ dùng máy" (Parent Mode):** Chọn `30 / 60 / 120 phút` (hoặc Tắt ngay) khi chính bố mẹ sử dụng máy để không bị đếm giờ, tắt cảnh báo và tạm mở VPN, DownloadGuard & YouTube Restricted.
 - **Ngân hàng phút thưởng:** Cộng nhanh `+15p Xong bài tập`, `+15p Đọc sách`, `+10p Việc nhà` hoặc `+ / -` tùy chỉnh (an toàn giao dịch, không bao giờ âm).
 - **Thống kê hôm nay & Biểu đồ 7 ngày:** Xem Donut phân bổ thời gian theo app hôm nay và biểu đồ cột xu hướng **7 ngày gần nhất** kèm so sánh trung bình tuần.
 - **Lịch Ngày thường & Cuối tuần:** Thiết lập riêng Hạn mức tổng ngày và Giờ giới nghiêm cho **Thứ 2 – Thứ 6** (mặc định 60p) và **Thứ 7 – Chủ nhật** (mặc định 120p, giới nghiêm `22:30 – 07:00`).
 
 ### 3. Tab 2 — Lịch sử chặn & Cảnh báo bảo mật (`BlockedLogsScreen`)
 - Log được gom theo ngày (*Hôm nay*, *Hôm qua*...), hỗ trợ lọc theo tên máy và phân loại (*Người lớn*, *Cờ bạc*, *Lừa đảo*, *Cảnh báo bảo mật*).
-- Các sự cố như mở công cụ gỡ cài đặt, chạy VPN/Proxy hoặc tua giờ Windows hiện nền đỏ nổi bật.
+- Các sự cố như mở công cụ gỡ cài đặt, chạy VPN/Proxy, chạy file `.exe`/`.msi`/script lạ từ `Downloads`/USB (`DownloadGuard`), mở trình duyệt VPN Opera/Opera GX hoặc tua giờ Windows hiện nền đỏ nổi bật.
 - Với trang web học tập bị chặn nhầm, bấm **Cho phép trang này** để đưa vào danh sách ngoại lệ ngay lập tức.
 - Kéo xuống để làm mới hoặc dùng menu `⋮` để **Xóa lịch sử cũ hơn 30 ngày**.
 
 ### 4. Tab 3 — Quản lý Game & Web (`RulesScreen`)
-- Chia 4 nhóm rõ ràng: **Từ khóa chặn tên miền** (có thanh tìm kiếm và nút *Nạp lại từ khóa mặc định*), **Từ khóa tiêu đề web**, **Ngoại lệ (Cho phép)**, và **Tên miền chặn riêng & Game PC theo dõi**.
+- Quản lý 6 nhóm quy tắc trực quan:
+  1. **Từ khóa chặn tên miền** (có thanh tìm kiếm và nút *Nạp lại từ khóa mặc định*).
+  2. **Từ khóa tiêu đề web** (chính xác hóa **Layer 4 `Ctrl+W`** tự đóng tab nhạy cảm).
+  3. **Ngoại lệ (Cho phép)** (`whitelistDomainKeywords`).
+  4. **Từ khóa tiêu đề ngoại lệ** (`whitelistTitleKeywords` — Mới v2.1.0, giúp các trang học tập không bị Layer 4 đóng nhầm).
+  5. **Từ khóa YouTube học tập** (`educationalYoutubeKeywords` — Mới v2.1.0, nhận diện video bài giảng khi bật *YouTube học tập trong Giờ học bài*).
+  6. **Tên miền chặn riêng & Game PC theo dõi**.
 
 ### 5. Tab 4 — Cài đặt (`SettingsScreen`)
 - **Vai trò thiết bị này:** Chọn **Bố**, **Mẹ** hoặc tự đặt tên để phân biệt ai vừa duyệt giờ/khóa máy (`lastActionSummary`).
 - **Giao diện Sáng / Tối (Dark Mode)** và **Khóa App bằng Vân tay / PIN**.
-- **Bảo vệ nâng cao:** Bật/tắt **Ép YouTube Restricted Mode**, **Chặn VPN & Proxy**, và **Nhắc nghỉ mắt 20-20-20**.
+- **Bảo vệ nâng cao:**
+  - Bật/tắt **Ép YouTube Restricted Mode**, **Chặn VPN & Proxy**, **Chặn trình duyệt VPN (Opera / Opera GX)**, **Chặn file `.exe`/`.msi` lạ từ Downloads & USB (`DownloadGuard`)**, và **Nhắc nghỉ mắt 20-20-20**.
+  - Ở tầng hệ thống PC `v2.1.0`, `KidGuardService` tự động khóa chặt `firebase-admin.json` (chỉ `SYSTEM` & `Administrators`) qua **Named Pipe Proxy**, bịt lỗ hổng DoH / Ẩn danh / Guest trên **Chrome, Edge, Firefox, Brave, Cốc Cốc** và sửa bẫy tắt tiếng 45s.
+- **Sao lưu & Khôi phục cấu hình (`.json`, Mới v2.1.0):**
+  - Bấm **Xuất bản sao lưu** để chia sẻ tệp `kidguard_backup_YYYYMMDD.json` (hoặc tự động sao chép JSON vào Clipboard).
+  - Bấm **Khôi phục từ tệp (`.json`)** hoặc **Hoặc dán nội dung JSON để khôi phục** để áp dụng lại bộ lọc, hạn mức và lịch Giờ học bài mà **không ghi đè mã PIN hay token FCM**.
 - **Giới hạn mặc định toàn gia đình**, **Đổi mã PIN phụ huynh trên PC**, và **Kiểm tra cập nhật từ GitHub Releases**.
 
 ---
@@ -123,5 +142,5 @@ Nhấp chuột phải vào biểu tượng chiếc khiên **KidGuard** cạnh đ
 | App Android báo *"chọn nhầm tệp firebase-admin.json"* | Bạn đã chọn nhầm tệp của máy tính PC (`firebase-adminsdk`). Trên điện thoại Android hãy chọn tệp **`google-services.json`** tải ở tab **Project settings → General → Your apps (Android)**. |
 | Đăng nhập Android báo lỗi hoặc không tải được dữ liệu | Kiểm tra lại ở Firebase Console đã bật **Authentication (Email/Password)**, đã tạo **Firestore Database**, và đã **Publish** nội dung [`firestore.rules`](../firestore.rules) chưa. |
 | Kiểm tra lý do lỗi khởi động Tray trên PC | Xem nhật ký tại `C:\ProgramData\KidGuard\tray_startup.log`. |
-| Mất mạng sau khi tắt nóng máy lúc đang bảo trì | Chạy tệp `tools\Restore-DNS.bat` với quyền Administrator để khôi phục DNS DHCP ngay lập tức. |
+| Mất mạng sau khi tắt nóng máy lúc đang bảo trì | Chạy tệp `tools\Restore-DNS.bat` với quyền Administrator để khôi phục DNS DHCP và xóa các chính sách trình duyệt (Chrome, Edge, Brave, Cốc Cốc, Firefox) ngay lập tức. |
 | Muốn chuyển dữ liệu sang máy tính mới mà không bị trùng thẻ máy | Xóa thẻ máy cũ bằng nút 3 chấm hoặc nhấn giữ trên App Android (máy cũ tự ngắt kết nối). |

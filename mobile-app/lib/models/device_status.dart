@@ -20,6 +20,209 @@ class DailyHistoryEntry {
   }
 }
 
+/// Recurring weekly Focus Mode ("Giờ học bài") schedule stored under "devices/{deviceId}.focusSchedules".
+class FocusScheduleItem {
+  const FocusScheduleItem({
+    required this.id,
+    required this.name,
+    required this.daysOfWeek,
+    required this.startTime,
+    required this.endTime,
+    this.enabled = true,
+  });
+
+  final String id;
+  final String name;
+  final List<int> daysOfWeek;
+  final String startTime;
+  final String endTime;
+  final bool enabled;
+
+  factory FocusScheduleItem.fromMap(Map<dynamic, dynamic> map) {
+    final rawDays = map['daysOfWeek'];
+    final days = <int>[];
+    if (rawDays is List) {
+      for (final item in rawDays) {
+        if (item is num) {
+          final day = item.toInt();
+          if (day >= 1 && day <= 7 && !days.contains(day)) {
+            days.add(day);
+          }
+        }
+      }
+      days.sort();
+    }
+
+    final rawId = map['id'];
+    final rawName = map['name'];
+    final rawStart = map['startTime'];
+    final rawEnd = map['endTime'];
+
+    return FocusScheduleItem(
+      id: rawId is String ? rawId.trim() : '',
+      name: rawName is String && rawName.trim().isNotEmpty
+          ? rawName.trim()
+          : 'Giờ học bài',
+      daysOfWeek: List<int>.unmodifiable(days),
+      startTime: rawStart is String && rawStart.trim().isNotEmpty
+          ? rawStart.trim()
+          : '19:00',
+      endTime: rawEnd is String && rawEnd.trim().isNotEmpty
+          ? rawEnd.trim()
+          : '21:00',
+      enabled: map['enabled'] is bool ? map['enabled'] as bool : true,
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{
+      'id': id,
+      'name': name,
+      'daysOfWeek': daysOfWeek,
+      'startTime': startTime,
+      'endTime': endTime,
+      'enabled': enabled,
+    };
+  }
+
+  /// Evaluates whether this schedule is active at [localNow] (ISO weekday 1=Mon..7=Sun).
+  bool isActiveAt(DateTime localNow) {
+    if (!enabled || daysOfWeek.isEmpty) {
+      return false;
+    }
+    final startMinutes = _parseTimeMinutes(startTime);
+    final endMinutes = _parseTimeMinutes(endTime);
+    if (startMinutes == null || endMinutes == null || startMinutes == endMinutes) {
+      return false;
+    }
+
+    final nowMinutes = localNow.hour * 60 + localNow.minute;
+    final weekday = localNow.weekday;
+
+    if (startMinutes < endMinutes) {
+      return daysOfWeek.contains(weekday) &&
+          nowMinutes >= startMinutes &&
+          nowMinutes < endMinutes;
+    }
+
+    // Overnight window (e.g., 22:00 -> 06:00).
+    if (nowMinutes >= startMinutes && daysOfWeek.contains(weekday)) {
+      return true;
+    }
+    if (nowMinutes < endMinutes) {
+      final prevWeekday = weekday == DateTime.monday
+          ? DateTime.sunday
+          : weekday - 1;
+      return daysOfWeek.contains(prevWeekday);
+    }
+    return false;
+  }
+
+  /// Returns remaining seconds until this active schedule ends at [localNow], or 0 if inactive.
+  int remainingSecondsUntilEnd(DateTime localNow) {
+    if (!isActiveAt(localNow)) {
+      return 0;
+    }
+    final startMinutes = _parseTimeMinutes(startTime);
+    final endMinutes = _parseTimeMinutes(endTime);
+    if (startMinutes == null || endMinutes == null) {
+      return 0;
+    }
+
+    final nowMinutes = localNow.hour * 60 + localNow.minute;
+    final nowSecondsOfDay = nowMinutes * 60 + localNow.second;
+    if (startMinutes < endMinutes || nowMinutes < endMinutes) {
+      final remaining = (endMinutes * 60) - nowSecondsOfDay;
+      return remaining > 0 ? remaining : 0;
+    }
+
+    // Overnight evening portion: ends on the following day at endMinutes.
+    final remaining = ((24 * 60 + endMinutes) * 60) - nowSecondsOfDay;
+    return remaining > 0 ? remaining : 0;
+  }
+
+  static int? _parseTimeMinutes(String raw) {
+    final parts = raw.trim().split(':');
+    if (parts.length != 2) {
+      return null;
+    }
+    final hour = int.tryParse(parts[0].trim());
+    final minute = int.tryParse(parts[1].trim());
+    if (hour == null ||
+        minute == null ||
+        hour < 0 ||
+        hour > 23 ||
+        minute < 0 ||
+        minute > 59) {
+      return null;
+    }
+    return hour * 60 + minute;
+  }
+}
+
+/// Weekly summary digest stored under "devices/{deviceId}.latestWeeklyDigest".
+class WeeklyDigest {
+  const WeeklyDigest({
+    required this.weekLabel,
+    required this.totalActiveMinutes,
+    required this.diffPercent,
+    required this.rewardBankMinutes,
+    required this.blockedCount,
+    required this.securityAlertCount,
+    this.generatedAt,
+  });
+
+  final String weekLabel;
+  final int totalActiveMinutes;
+  final int diffPercent;
+  final int rewardBankMinutes;
+  final int blockedCount;
+  final int securityAlertCount;
+  final DateTime? generatedAt;
+
+  factory WeeklyDigest.fromMap(Map<dynamic, dynamic> map) {
+    final rawLabel = map['weekLabel'];
+    final rawTotal = map['totalActiveMinutes'];
+    final rawDiff = map['diffPercent'];
+    final rawReward = map['rewardBankMinutes'];
+    final rawBlocked = map['blockedCount'];
+    final rawSecurity = map['securityAlertCount'];
+    final rawGeneratedAt = map['generatedAt'];
+
+    DateTime? parsedGeneratedAt;
+    if (rawGeneratedAt is Timestamp) {
+      parsedGeneratedAt = rawGeneratedAt.toDate();
+    } else if (rawGeneratedAt is String && rawGeneratedAt.trim().isNotEmpty) {
+      parsedGeneratedAt = DateTime.tryParse(rawGeneratedAt.trim());
+    }
+
+    return WeeklyDigest(
+      weekLabel: rawLabel is String && rawLabel.trim().isNotEmpty
+          ? rawLabel.trim()
+          : '',
+      totalActiveMinutes: rawTotal is num ? rawTotal.toInt() : 0,
+      diffPercent: rawDiff is num ? rawDiff.round() : 0,
+      rewardBankMinutes: rawReward is num ? rawReward.toInt() : 0,
+      blockedCount: rawBlocked is num ? rawBlocked.toInt() : 0,
+      securityAlertCount: rawSecurity is num ? rawSecurity.toInt() : 0,
+      generatedAt: parsedGeneratedAt,
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{
+      'weekLabel': weekLabel,
+      'totalActiveMinutes': totalActiveMinutes,
+      'diffPercent': diffPercent,
+      'rewardBankMinutes': rewardBankMinutes,
+      'blockedCount': blockedCount,
+      'securityAlertCount': securityAlertCount,
+      if (generatedAt != null)
+        'generatedAt': Timestamp.fromDate(generatedAt!.toUtc()),
+    };
+  }
+}
+
 /// Represents a child PC device status stored at Firestore "devices/{deviceId}".
 class DeviceStatus {
   const DeviceStatus({
@@ -54,6 +257,9 @@ class DeviceStatus {
     this.curfewAction = 'LOCK_SCREEN',
     this.isLockedByParent = false,
     this.focusModeUntil,
+    this.focusSchedules = const <FocusScheduleItem>[],
+    this.allowEducationalYoutubeInFocus = false,
+    this.latestWeeklyDigest,
     this.parentModeUntil,
     this.rewardBankMinutes = 0,
     this.lastActionSummary = '',
@@ -90,6 +296,9 @@ class DeviceStatus {
   final String curfewAction;
   final bool isLockedByParent;
   final DateTime? focusModeUntil;
+  final List<FocusScheduleItem> focusSchedules;
+  final bool allowEducationalYoutubeInFocus;
+  final WeeklyDigest? latestWeeklyDigest;
   final DateTime? parentModeUntil;
   final int rewardBankMinutes;
   final String lastActionSummary;
@@ -144,22 +353,44 @@ class DeviceStatus {
       curfewAction: _readString(data['curfewAction'], fallback: 'LOCK_SCREEN'),
       isLockedByParent: data['isLockedByParent'] == true,
       focusModeUntil: _readTimestamp(data['focusModeUntil']),
+      focusSchedules: _readFocusSchedules(data['focusSchedules']),
+      allowEducationalYoutubeInFocus:
+          data['allowEducationalYoutubeInFocus'] == true,
+      latestWeeklyDigest: data['latestWeeklyDigest'] is Map
+          ? WeeklyDigest.fromMap(
+              data['latestWeeklyDigest'] as Map<dynamic, dynamic>,
+            )
+          : null,
       parentModeUntil: _readTimestamp(data['parentModeUntil']),
       rewardBankMinutes: _readInt(data['rewardBankMinutes']).clamp(0, 99999),
       lastActionSummary: _readString(data['lastActionSummary']),
     );
   }
 
+  bool isAutoFocusScheduleActive(DateTime localNow) {
+    return focusSchedules.any((item) => item.isActiveAt(localNow));
+  }
+
   bool isInFocusMode(DateTime now) {
-    return focusModeUntil != null && focusModeUntil!.isAfter(now);
+    return (focusModeUntil != null && focusModeUntil!.isAfter(now)) ||
+        isAutoFocusScheduleActive(now);
   }
 
   int remainingFocusMinutes(DateTime now) {
-    if (focusModeUntil == null || !focusModeUntil!.isAfter(now)) {
+    var maxRemainingSec = 0;
+    if (focusModeUntil != null && focusModeUntil!.isAfter(now)) {
+      maxRemainingSec = focusModeUntil!.difference(now).inSeconds;
+    }
+    for (final schedule in focusSchedules) {
+      final sec = schedule.remainingSecondsUntilEnd(now);
+      if (sec > maxRemainingSec) {
+        maxRemainingSec = sec;
+      }
+    }
+    if (maxRemainingSec <= 0) {
       return 0;
     }
-    final remainingSec = focusModeUntil!.difference(now).inSeconds;
-    return (remainingSec / 60).ceil().clamp(1, 999);
+    return (maxRemainingSec / 60).ceil().clamp(1, 999);
   }
 
   bool isInParentMode(DateTime now) {
@@ -279,6 +510,16 @@ class DeviceStatus {
       }
     });
     return Map<String, DailyHistoryEntry>.unmodifiable(result);
+  }
+
+  static List<FocusScheduleItem> _readFocusSchedules(Object? value) {
+    if (value is! List) {
+      return const <FocusScheduleItem>[];
+    }
+    return value
+        .whereType<Map<dynamic, dynamic>>()
+        .map(FocusScheduleItem.fromMap)
+        .toList(growable: false);
   }
 
   static DateTime? _readTimestamp(Object? value) {
