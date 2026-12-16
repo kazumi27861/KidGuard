@@ -1,0 +1,125 @@
+<div align="center">
+
+# 🛡️ KidGuard v2.0 — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình (Open Source)
+
+**🇻🇳 Tiếng Việt** | [🇬🇧 English](README_EN.md) | [📘 Hướng dẫn sử dụng chi tiết (VI)](docs/USER_GUIDE_VI.md) | [📗 Full User Guide (EN)](docs/USER_GUIDE_EN.md)
+
+[![License: Non-Commercial](https://img.shields.io/badge/License-Non--Commercial-orange.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/Version-2.0.0-4F46E5.svg)](../../releases)
+[![PC Agent](https://img.shields.io/badge/PC%20Agent-Freeware%20Windows%20x64-512BD4.svg)](#tải-và-cài-đặt-nhanh-open-core)
+[![Mobile App](https://img.shields.io/badge/Parent%20App-Flutter%20Android%20(Source)-02569B.svg)](#tự-động-build-app-android-bằng-github-actions)
+[![Firebase](https://img.shields.io/badge/Backend-Firebase%20Spark%20(Free)-FFCA28.svg)](#thiết-lập-firebase-spark-miễn-phí-trong-5-phút)
+[![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](#cam-kết-bảo-mật--quyền-riêng-tư)
+
+</div>
+
+**KidGuard** là giải pháp quản lý thời gian sử dụng máy tính và bảo vệ trẻ em trên Windows hoàn toàn **mã nguồn mở, miễn phí trọn đời**, tự vận hành trên tài khoản Firebase Spark miễn phí của chính gia đình bạn — đi kèm ứng dụng điều khiển từ xa trên Android chuẩn Material 3.
+
+---
+
+## ✨ Tính năng nổi bật (Full Option v2.0)
+
+| Nhóm tính năng | Chi tiết |
+|---|---|
+| ⏱️ **Hạn mức phiên & Tổng ngày (T2–CN)** | Giới hạn phiên chơi liên tục (30p/nghỉ 15p) **và** hạn mức tổng trong ngày tách riêng **Ngày thường (T2–T6, mặc định 60p)** & **Cuối tuần (T7–CN, mặc định 120p)**; hỗ trợ **Giờ giới nghiêm (Curfew)** riêng cuối tuần (`22:30 – 07:00`). |
+| ⭐ **Ngân hàng phút thưởng (Reward Bank)** | Phụ huynh thưởng phút nhanh (`+15p Xong bài tập`, `+15p Đọc sách`, `+10p Việc nhà`) theo cơ chế Firestore Transaction chống âm/trừ đôi; bé có thể xin đổi phút thưởng khi hết giờ. |
+| 👨‍👩‍👧 **Chế độ Bố/mẹ dùng máy & Vai trò Bố/Mẹ** | Định danh thiết bị là **Bố** / **Mẹ** để tránh duyệt trùng (`lastActionSummary`); bật **Chế độ Phụ huynh** (30/60/120p) để dùng máy tạm không bị đếm giờ, tắt lọc VPN & YouTube Restricted. |
+| 📚 **Giờ học bài 1 chạm (Focus Mode)** | Bật từ điện thoại (`30/45/60/90p`) để chặn tức thì YouTube, TikTok, Roblox và khóa game cài sẵn đến khi hết giờ học. |
+| 🛡️ **Phòng thủ Web 4 lớp & YouTube Restricted** | Chặn web người lớn, cờ bạc, lừa đảo ở tầng DNS Gia đình (`1.1.1.3` + `94.140.14.15` + IPv6 `::1`), ép SafeSearch, ép **YouTube Restricted Mode** (`restrictmoderate.youtube.com`, TTL 30s), và tự đóng tab nhạy cảm bằng `Ctrl+W`. |
+| 🔒 **Chống lách luật toàn diện (Anti-Bypass)** | • Tự động tắt **Ẩn danh (Incognito/InPrivate)** & **Guest Mode** trên Chrome/Edge/Firefox.<br>• **Lá chắn VPN/Proxy (`VpnShield`)**: chặn 19 tên miền VPN và tắt tiến trình WARP, ProtonVPN, Psiphon, NordVPN... (so khớp chính xác tên tiến trình).<br>• **Chống chỉnh đồng hồ Windows (`NetworkTimeService`)** và **Chống gỡ cài đặt bằng mã PIN** (chặn cả *Your Uninstaller!* / *Revo* / *IObit* / *unins000*). |
+| 🚀 **Tự khởi động chuẩn UniKey & Độ bền Offline** | `KidGuard.Tray` chạy quyền `asInvoker` qua `HKLM\...\Run` (`--autostart`), hiện khay hệ thống tức thì trước khi chờ mạng (retry mỗi 5s); hàng đợi `offline_queue` tách riêng Service/Tray tự đẩy bù khi có mạng lại. |
+| 👀 **Nhắc nghỉ mắt 20-20-20 & Thống kê 7 ngày** | Nhắc bé nghỉ mắt mỗi 20 phút tương tác (dùng `GetLastInputInfo`, không dùng Hook); biểu đồ **Donut hôm nay** & **biểu đồ cột 7 ngày** trực quan trên Android. |
+| 📲 **Điều khiển từ xa & Khóa App Vân tay** | Gửi lời nhắn (tùy chọn bắt buộc dừng), khóa máy tạm thời, hẹn tắt máy đếm ngược `60s/10s` + Hủy tắt máy, thông báo đẩy FCM nổi, và khóa app bằng **Vân tay / Mã PIN**. |
+
+---
+
+## 🔐 Cam kết Bảo mật & Quyền riêng tư
+
+- 🚫 **TUYỆT ĐỐI KHÔNG chụp ảnh màn hình (ZERO Screenshots):** KidGuard không chụp ảnh màn hình, không quay webcam, không thu âm micro và **không sử dụng Global Keyboard/Mouse Hook** (keylogger).
+- 🏠 **100% Tự chủ dữ liệu (Self-Hosted):** Toàn bộ dữ liệu nằm trên dự án Firebase miễn phí của gia đình bạn — không gửi dữ liệu ra máy chủ thứ ba.
+- 🔑 **Mô hình Open-Core bảo vệ bản quyền:** Kho mã nguồn công khai gồm toàn bộ mã nguồn **App Android (`mobile-app/`)**, **Firestore Rules (`firestore.rules`)**, công cụ khôi phục mạng (`tools/`) và tài liệu hướng dẫn. Phần **PC Agent (`KidGuard_Setup_Public.exe`)** được đóng gói sạch hoàn toàn (không nhúng khóa Firebase) và phát hành miễn phí dưới dạng tệp cài đặt ở mục **[GitHub Releases](../../releases)**.
+- 📖 **Giấy phép Cá nhân & Phi thương mại:** Xem chi tiết tại [`LICENSE`](LICENSE) — miễn phí trọn đời cho gia đình và giáo dục, nghiêm cấm thương mại hóa/bán lại.
+
+---
+
+## 🏗️ Kiến trúc hệ thống (Architecture)
+
+```mermaid
+flowchart LR
+    subgraph PC["💻 Máy tính của con (Windows 10/11 x64)"]
+        SVC["KidGuard.Service (.NET 8 SYSTEM)<br/>• DNS Gia đình 4 lớp & YouTube Restricted<br/>• VpnShield, Incognito/Guest Policy & Anti-Uninstall<br/>• Offline Queue & RuntimeState Sync"]
+        TRAY["KidGuard.Tray (WPF asInvoker HKLM Run)<br/>• Daily Quota, Focus/Parent Mode & Curfew<br/>• NetworkTime, Eye Care 20-20-20 & PIN Unlock"]
+        SVC <-->|"runtime_state.json + Named Pipe"| TRAY
+    end
+
+    subgraph FB["☁️ Firebase Spark của gia đình (Miễn phí)"]
+        FS[("Cloud Firestore<br/>config / devices / commands / blocked_logs")]
+        AUTH["Firebase Auth<br/>(Email / Password)"]
+        FCM["Firebase Cloud Messaging"]
+    end
+
+    subgraph MOBILE["📱 Điện thoại Phụ huynh (Android Flutter)"]
+        APP["KidGuard Parent App (Material 3)<br/>• 7-Day BarChart & Donut Stats<br/>• Reward Bank, Parent Mode & Focus Mode<br/>• Remote Shutdown, Biometric Lock & OTA Check"]
+    end
+
+    PC <-->|"firebase-admin.json (Admin SDK)"| FS
+    PC -->|"Alerts"| FCM
+    FCM --> APP
+    APP <-->|"google-services.json + Auth"| AUTH
+    APP <-->|"Bảo vệ bởi firestore.rules"| FS
+```
+
+---
+
+## 🚀 Thiết lập Firebase Spark miễn phí trong 5 phút
+
+1. **Tạo dự án Firebase:** Truy cập [Firebase Console](https://console.firebase.google.com/) → **Add project** → đặt tên (ví dụ `kidguard-gia-dinh`) → **Create project**.
+2. **Bật đăng nhập Phụ huynh:** Vào **Build → Authentication → Get started → Sign-in method** → bật **Email/Password** → sang tab **Users → Add user** tạo tài khoản Email & Mật khẩu cho bố/mẹ.
+3. **Tạo cơ sở dữ liệu Firestore:** Vào **Build → Firestore Database → Create database** → chọn khu vực `asia-southeast1` (Singapore) → **Start in production mode** → **Create**.
+4. **Dán Security Rules:** Vào tab **Firestore → Rules**, sao chép toàn bộ nội dung tệp [`firestore.rules`](firestore.rules) dán vào và nhấn **Publish**.
+5. **Tải 2 tệp khóa riêng của gia đình:**
+   - **Cho Android:** Trang chủ dự án → nhấn biểu tượng **Android** → nhập Package name chính xác `com.kidguard.parent` → tải **`google-services.json`**.
+   - **Cho PC:** Bánh răng **Project settings → Service accounts → Generate new private key** → tải tệp JSON về và đổi tên thành **`firebase-admin.json`**.
+
+---
+
+## 📥 Tải và Cài đặt nhanh (Open-Core)
+
+- **Trên máy tính Windows của con:** Tải sẵn **`KidGuard_Setup_Public.exe`** tại **[GitHub Releases](../../releases)** (không cần cài .NET SDK). Đặt tệp `firebase-admin.json` của gia đình bạn cạnh file cài rồi chạy là xong!
+- **Trên điện thoại Android của bố/mẹ:** Fork repo này và chạy GitHub Actions theo hướng dẫn bên dưới để tự build **`KidGuard-Parent.apk`** gắn sẵn dự án Firebase riêng của bạn.
+
+---
+
+## ⚙️ Tự động Build App Android bằng GitHub Actions (KHÔNG cần cài Flutter)
+
+1. Nhấn **Fork** ở góc trên bên phải repository này về tài khoản GitHub của bạn.
+2. Mã hóa tệp `google-services.json` sang Base64:
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("path\to\google-services.json")) | Set-Clipboard
+   ```
+   *(macOS/Linux: `base64 -w 0 path/to/google-services.json`)*
+3. Trên GitHub repo vừa Fork, vào **Settings → Secrets and variables → Actions → New repository secret** → tạo secret tên **`GOOGLE_SERVICES_JSON_B64`** và dán chuỗi vừa copy.
+4. Vào tab **Actions → Build & Release KidGuard (Android Parent App) → Run workflow** → chờ khoảng 3–5 phút để tải về **`KidGuard-Parent.apk`** và cài lên điện thoại Android của bố/mẹ.
+
+---
+
+## 📘 Tài liệu & Video hướng dẫn
+
+- 📘 **Hướng dẫn sử dụng đầy đủ (Tiếng Việt):** [docs/USER_GUIDE_VI.md](docs/USER_GUIDE_VI.md)
+- 📗 **Complete User Guide (English):** [docs/USER_GUIDE_EN.md](docs/USER_GUIDE_EN.md)
+- 📦 **Bản phát hành (PC Installer & Android APK):** [GitHub Releases](../../releases)
+
+<details>
+<summary>🛠️ Dành cho lập trình viên: Build App Android cục bộ</summary>
+
+Yêu cầu: [Flutter SDK (Stable)](https://docs.flutter.dev/get-started/install), JDK 17/21 và Android SDK.
+
+1. Đặt `google-services.json` vào `mobile-app/android/app/google-services.json`.
+2. Đổi hằng số `githubRepo` trong [`update_check_service.dart`](mobile-app/lib/services/update_check_service.dart) thành `ten-github-cua-ban/KidGuard`.
+3. Build APK:
+   ```cmd
+   cd mobile-app
+   flutter pub get
+   flutter build apk --release
+   ```
+</details>

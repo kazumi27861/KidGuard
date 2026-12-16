@@ -1,0 +1,130 @@
+name: Build & Release KidGuard (Android Parent App)
+
+on:
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Publish APK to a GitHub Release?'
+        type: boolean
+        required: false
+        default: false
+      release_tag:
+        description: 'Release tag (used when publishing a GitHub Release)'
+        type: string
+        required: false
+        default: 'v2.0.0'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Build Android Parent App (APK)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check GOOGLE_SERVICES_JSON_B64 secret
+        id: check_secret
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON_B64" ]; then
+            echo "::warning::Secret GOOGLE_SERVICES_JSON_B64 is not configured. Skipping Android APK build. Add your base64-encoded google-services.json in Repository Settings -> Secrets and variables -> Actions to enable APK builds."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Decode google-services.json
+        if: steps.check_secret.outputs.configured == 'true'
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          printf '%s' "$GOOGLE_SERVICES_JSON_B64" | tr -d '\r\n ' | base64 --decode > mobile-app/android/app/google-services.json
+          test -s mobile-app/android/app/google-services.json
+
+      - name: Configure optional release keystore signing
+        if: steps.check_secret.outputs.configured == 'true'
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_B64" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ] && [ -n "$ANDROID_STORE_PASSWORD" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > mobile-app/android/app/kidguard-release.jks
+            printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=kidguard-release.jks\n' \
+              "$ANDROID_STORE_PASSWORD" "$ANDROID_KEY_PASSWORD" "$ANDROID_KEY_ALIAS" > mobile-app/android/key.properties
+            echo "Configured custom release keystore signing."
+          else
+            echo "No custom keystore secrets set; building APK with default debug signing config."
+          fi
+
+      - name: Setup Java 17
+        if: steps.check_secret.outputs.configured == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter
+        if: steps.check_secret.outputs.configured == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Build KidGuard-Parent.apk
+        if: steps.check_secret.outputs.configured == 'true'
+        working-directory: mobile-app
+        run: |
+          flutter pub get
+          flutter build apk --release
+          mkdir -p ../releases/Android
+          cp build/app/outputs/flutter-apk/app-release.apk ../releases/Android/KidGuard-Parent.apk
+          ls -lh ../releases/Android/KidGuard-Parent.apk
+
+      - name: Upload Android APK artifact
+        if: steps.check_secret.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: KidGuard-Android-APK
+          path: releases/Android/KidGuard-Parent.apk
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-android-apk]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -lh release-assets
+
+      - name: Determine release tag
+        id: tag
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: KidGuard ${{ steps.tag.outputs.name }}
+          generate_release_notes: true
+          files: release-assets/*

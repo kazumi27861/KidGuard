@@ -1,0 +1,683 @@
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models/blocked_log.dart';
+import '../services/fcm_service.dart';
+import '../services/firestore_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/pro_ui_widgets.dart';
+
+/// Tab 2 — Realtime blocked web access history (latest 100 entries) with device & category chips.
+class BlockedLogsScreen extends StatefulWidget {
+  const BlockedLogsScreen({super.key});
+
+  @override
+  State<BlockedLogsScreen> createState() => BlockedLogsScreenState();
+}
+
+class BlockedLogsScreenState extends State<BlockedLogsScreen> {
+  BlockedCategoryFilter _selectedCategory = BlockedCategoryFilter.all;
+  String? _selectedDeviceId;
+  String? _selectedDeviceName;
+  bool _isBusy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _applyGlobalDeviceSelection();
+    _applyRequestedCategoryFilter(notifyState: false);
+    FirestoreService.instance.selectedDeviceFilter.addListener(
+      _onGlobalDeviceSelectionChanged,
+    );
+    FcmService.instance.requestedLogsCategoryFilter.addListener(
+      _onRequestedCategoryFilterChanged,
+    );
+  }
+
+  @override
+  void dispose() {
+    FirestoreService.instance.selectedDeviceFilter.removeListener(
+      _onGlobalDeviceSelectionChanged,
+    );
+    FcmService.instance.requestedLogsCategoryFilter.removeListener(
+      _onRequestedCategoryFilterChanged,
+    );
+    super.dispose();
+  }
+
+  void _onGlobalDeviceSelectionChanged() {
+    if (!mounted) {
+      return;
+    }
+    setState(_applyGlobalDeviceSelection);
+  }
+
+  void _onRequestedCategoryFilterChanged() {
+    _applyRequestedCategoryFilter(notifyState: true);
+  }
+
+  void _applyRequestedCategoryFilter({required bool notifyState}) {
+    final requested = FcmService.instance.requestedLogsCategoryFilter.value;
+    if (requested == null) {
+      return;
+    }
+    FcmService.instance.requestedLogsCategoryFilter.value = null;
+    if (notifyState) {
+      if (mounted) {
+        setState(() {
+          _selectedCategory = requested;
+        });
+      }
+    } else {
+      _selectedCategory = requested;
+    }
+  }
+
+  void _applyGlobalDeviceSelection() {
+    final selected = FirestoreService.instance.selectedDeviceFilter.value;
+    _selectedDeviceId = selected?.deviceId;
+    _selectedDeviceName = selected?.deviceName;
+  }
+
+  void _showSnackBar(String message) {
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _handleRefresh() async {
+    try {
+      await FirestoreService.instance.refreshBlockedLogs();
+      if (mounted) {
+        setState(() {});
+      }
+      _showSnackBar('Đã làm mới lịch sử chặn');
+    } catch (e) {
+      _showSnackBar('Không thể làm mới lịch sử chặn: $e');
+    }
+  }
+
+  Future<bool> _showConfirmDialog({
+    required String title,
+    required String message,
+    required String confirmLabel,
+    bool destructive = false,
+  }) async {
+    final colorScheme = Theme.of(context).colorScheme;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(title),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: destructive
+                  ? FilledButton.styleFrom(
+                      backgroundColor: colorScheme.error,
+                      foregroundColor: colorScheme.onError,
+                    )
+                  : null,
+              child: Text(confirmLabel),
+            ),
+          ],
+        );
+      },
+    );
+    return confirmed ?? false;
+  }
+
+  Future<void> _confirmAndWhitelistDomain(BlockedLog log) async {
+    if (_isBusy) {
+      return;
+    }
+    final confirmed = await _showConfirmDialog(
+      title: 'Cho phép trang này?',
+      message:
+          'Thêm "${log.domain}" vào danh sách cho phép (ngoại lệ) cho tất cả thiết bị?',
+      confirmLabel: 'Cho phép',
+    );
+    if (!confirmed || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _isBusy = true;
+    });
+    try {
+      await FirestoreService.instance.addWhitelistDomainKeyword(log.domain);
+      _showSnackBar('Đã thêm "${log.domain}" vào danh sách cho phép');
+    } on FormatException catch (e) {
+      _showSnackBar(e.message);
+    } catch (e) {
+      _showSnackBar('Không thể thêm vào danh sách cho phép: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isBusy = false;
+        });
+      }
+    }
+  }
+
+  /// Prompts the user and deletes blocked logs older than 30 days.
+  Future<void> confirmAndDeleteOlderThan30Days() async {
+    if (_isBusy) {
+      return;
+    }
+    final confirmed = await _showConfirmDialog(
+      title: 'Xóa lịch sử cũ hơn 30 ngày?',
+      message:
+          'Tất cả bản ghi lịch sử chặn và cảnh báo bảo mật cũ hơn 30 ngày sẽ bị xóa vĩnh viễn.',
+      confirmLabel: 'Xóa',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _isBusy = true;
+    });
+    try {
+      final count = await FirestoreService.instance.deleteOldBlockedLogs(
+        olderThan: const Duration(days: 30),
+      );
+      _showSnackBar(
+        count == 0
+            ? 'Không có bản ghi nào cũ hơn 30 ngày.'
+            : 'Đã xóa $count bản ghi cũ hơn 30 ngày.',
+      );
+    } catch (e) {
+      _showSnackBar('Không thể xóa lịch sử cũ: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isBusy = false;
+        });
+      }
+    }
+  }
+
+  /// Prompts the user and deletes all blocked logs matching the active filters.
+  Future<void> confirmAndDeleteFiltered() async {
+    if (_isBusy) {
+      return;
+    }
+    final machineLabel =
+        (_selectedDeviceName != null && _selectedDeviceName!.isNotEmpty)
+        ? _selectedDeviceName!
+        : ((_selectedDeviceId != null && _selectedDeviceId!.isNotEmpty)
+              ? _selectedDeviceId!
+              : 'Tất cả máy');
+    final categoryLabel = _selectedCategory.label;
+
+    final confirmed = await _showConfirmDialog(
+      title: 'Xóa lịch sử đang lọc?',
+      message:
+          'Xóa toàn bộ bản ghi phù hợp với bộ lọc hiện tại?\n\n'
+          '• Thiết bị: $machineLabel\n'
+          '• Danh mục: $categoryLabel\n\n'
+          'Hành động này không thể hoàn tác.',
+      confirmLabel: 'Xóa',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _isBusy = true;
+    });
+    try {
+      final count = await FirestoreService.instance.deleteFilteredBlockedLogs(
+        deviceId: _selectedDeviceId,
+        deviceName: _selectedDeviceName,
+        category: _selectedCategory,
+      );
+      _showSnackBar(
+        count == 0
+            ? 'Không có bản ghi nào phù hợp để xóa.'
+            : 'Đã xóa $count bản ghi lịch sử.',
+      );
+    } catch (e) {
+      _showSnackBar('Không thể xóa lịch sử đang lọc: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isBusy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = AppColors.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    final dateFormat = DateFormat('HH:mm:ss • dd/MM');
+    final now = DateTime.now();
+
+    return StreamBuilder<List<BlockedLog>>(
+      stream: FirestoreService.instance.watchBlockedLogs(limit: 100),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
+          return const LogSkeletonList();
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'Không thể tải lịch sử chặn: ${snapshot.error}',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
+        }
+
+        final allLogs = snapshot.data ?? const <BlockedLog>[];
+        final deviceNamesSet = <String>{
+          for (final log in allLogs)
+            if (log.deviceName.isNotEmpty) log.deviceName,
+          if (_selectedDeviceName != null && _selectedDeviceName!.isNotEmpty)
+            _selectedDeviceName!,
+        };
+        final deviceNames = deviceNamesSet.toList()..sort();
+
+        final activeDeviceName = _selectedDeviceName;
+        final activeDeviceId = _selectedDeviceId;
+
+        final filteredLogs = allLogs
+            .where((log) {
+              if (!log.matchesFilter(_selectedCategory)) {
+                return false;
+              }
+              if (activeDeviceId != null && activeDeviceId.isNotEmpty) {
+                if (log.deviceId.isNotEmpty) {
+                  return log.deviceId == activeDeviceId;
+                }
+                return activeDeviceName == null ||
+                    log.deviceName == activeDeviceName;
+              }
+              if (activeDeviceName != null &&
+                  log.deviceName != activeDeviceName) {
+                return false;
+              }
+              return true;
+            })
+            .toList(growable: false);
+
+        return Column(
+          children: [
+            if (_isBusy) const LinearProgressIndicator(minHeight: 2),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Row(
+                children: BlockedCategoryFilter.values
+                    .map((filter) {
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(filter.label),
+                          selected: _selectedCategory == filter,
+                          onSelected: (_) {
+                            setState(() {
+                              _selectedCategory = filter;
+                            });
+                          },
+                        ),
+                      );
+                    })
+                    .toList(growable: false),
+              ),
+            ),
+            if (deviceNames.isNotEmpty)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Row(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: const Text('Tất cả máy'),
+                        selected:
+                            activeDeviceName == null && activeDeviceId == null,
+                        onSelected: (_) {
+                          setState(() {
+                            _selectedDeviceId = null;
+                            _selectedDeviceName = null;
+                          });
+                        },
+                      ),
+                    ),
+                    ...deviceNames.map((name) {
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(name),
+                          selected: activeDeviceName == name,
+                          onSelected: (_) {
+                            setState(() {
+                              _selectedDeviceId = null;
+                              _selectedDeviceName = name;
+                            });
+                          },
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: _handleRefresh,
+                child: filteredLogs.isEmpty
+                    ? LayoutBuilder(
+                        builder: (context, constraints) {
+                          return SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.only(bottom: 108),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: constraints.maxHeight - 108 > 0
+                                    ? constraints.maxHeight - 108
+                                    : 220,
+                              ),
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(28),
+                                    decoration: appColors.cardDecoration(),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 96,
+                                          height: 96,
+                                          decoration: BoxDecoration(
+                                            color: AppColors.emerald.withValues(
+                                              alpha: 0.14,
+                                            ),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const Icon(
+                                            Icons.verified_user_rounded,
+                                            size: 58,
+                                            color: AppColors.emerald,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 16),
+                                        Text(
+                                          allLogs.isEmpty
+                                              ? 'Chưa phát hiện truy cập độc hại nào'
+                                              : 'Không có kết quả phù hợp bộ lọc',
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            fontSize: 16.5,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          allLogs.isEmpty
+                                              ? 'Lá chắn DNS 4 lớp của KidGuard vẫn đang bảo vệ liên tục.'
+                                              : 'Hãy thử đổi bộ lọc phân loại hoặc tên máy ở phía trên.',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: appColors.secondaryText,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      )
+                    : _buildGroupedLogsList(
+                        context: context,
+                        appColors: appColors,
+                        colorScheme: colorScheme,
+                        filteredLogs: filteredLogs,
+                        dateFormat: dateFormat,
+                        now: now,
+                      ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildGroupedLogsList({
+    required BuildContext context,
+    required AppColors appColors,
+    required ColorScheme colorScheme,
+    required List<BlockedLog> filteredLogs,
+    required DateFormat dateFormat,
+    required DateTime now,
+  }) {
+    final entries = <_GroupedLogEntry>[];
+    String? lastHeader;
+
+    for (final log in filteredLogs) {
+      final header = _formatDateGroupHeader(log.timestamp?.toLocal(), now);
+      if (header != lastHeader) {
+        lastHeader = header;
+        entries.add(_GroupedLogEntry.header(header));
+      }
+      entries.add(_GroupedLogEntry.item(log));
+    }
+
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 108),
+      itemCount: entries.length,
+      itemBuilder: (context, index) {
+        final entry = entries[index];
+        if (entry.header != null) {
+          return Padding(
+            padding: EdgeInsets.only(
+              top: index == 0 ? 4 : 14,
+              bottom: 8,
+              left: 4,
+            ),
+            child: Text(
+              entry.header!,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: appColors.secondaryText,
+              ),
+            ),
+          );
+        }
+
+        final log = entry.log!;
+        final isSecurity = log.isSecurityAlert;
+        final timeLabel = log.timestamp != null
+            ? dateFormat.format(log.timestamp!.toLocal())
+            : 'Vừa xong';
+
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Container(
+            decoration: appColors.cardDecoration(
+              color: isSecurity
+                  ? AppColors.coral.withValues(alpha: 0.12)
+                  : appColors.cardSurface,
+              borderColor: isSecurity
+                  ? AppColors.coral.withValues(alpha: 0.7)
+                  : appColors.cardBorder,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: isSecurity
+                              ? AppColors.coral
+                              : AppColors.coral.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(
+                          isSecurity
+                              ? Icons.gpp_maybe_rounded
+                              : Icons.block_rounded,
+                          color: isSecurity ? Colors.white : AppColors.coral,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              log.domain,
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: isSecurity
+                                    ? (appColors.isDark
+                                          ? const Color(0xFFFCA5A5)
+                                          : const Color(0xFF991B1B))
+                                    : appColors.primaryText,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${log.deviceName} • $timeLabel',
+                              style: AppTheme.tabular(
+                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: appColors.secondaryText,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isSecurity
+                                ? AppColors.coral.withValues(alpha: 0.16)
+                                : appColors.subtleSurface,
+                            borderRadius: BorderRadius.circular(999),
+                            border: isSecurity
+                                ? Border.all(
+                                    color: AppColors.coral.withValues(
+                                      alpha: 0.5,
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          child: Text(
+                            log.categoryLabelVi,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: isSecurity
+                                  ? AppColors.coral
+                                  : appColors.secondaryText,
+                            ),
+                          ),
+                        ),
+                        if (!isSecurity)
+                          OutlinedButton.icon(
+                            onPressed: _isBusy
+                                ? null
+                                : () {
+                                    HapticFeedback.lightImpact();
+                                    _confirmAndWhitelistDomain(log);
+                                  },
+                            icon: const Icon(
+                              Icons.check_circle_outline_rounded,
+                              size: 16,
+                            ),
+                            label: const Text('Cho phép trang này'),
+                            style: OutlinedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  static String _formatDateGroupHeader(DateTime? localDate, DateTime now) {
+    if (localDate == null) {
+      return 'Hôm nay';
+    }
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
+    final target = DateTime(localDate.year, localDate.month, localDate.day);
+
+    if (target == today) {
+      return 'Hôm nay';
+    }
+    if (target == yesterday) {
+      return 'Hôm qua';
+    }
+    return DateFormat('dd/MM/yyyy').format(target);
+  }
+}
+
+class _GroupedLogEntry {
+  const _GroupedLogEntry.header(this.header) : log = null;
+  const _GroupedLogEntry.item(this.log) : header = null;
+
+  final String? header;
+  final BlockedLog? log;
+}

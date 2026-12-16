@@ -1,0 +1,92 @@
+# ==============================================================================
+# KidGuard Security & Secrets — NEVER commit credentials or signing keys
+# ==============================================================================
+firebase-admin.json
+**/firebase-admin.json
+*firebase-adminsdk*.json
+**/*firebase-adminsdk*.json
+google-services.json
+**/google-services.json
+GoogleService-Info.plist
+**/GoogleService-Info.plist
+firebase_options.dart
+**/firebase_options.dart
+
+# Android & certificate signing secrets
+*.jks
+*.keystore
+key.properties
+**/key.properties
+*.p12
+*.pem
+*.key
+.env
+.env.*
+
+# Embedded Firebase key staging directory (used for private local builds)
+pc-agent/installer/embedded/
+
+# ==============================================================================
+# Compiled Release Installers & APKs (distribute via GitHub Releases instead)
+# ==============================================================================
+releases/PC/KidGuard_Setup.exe
+releases/PC/KidGuard_Setup_Public.exe
+releases/Android/*.apk
+releases/Android/*.aab
+
+# Video tutorial intermediate audio/clips & rendered MP4s (upload videos via GitHub Releases)
+docs/video-tutorial/
+docs/video-tutorial-dual/
+docs/video-tutorial-v2/
+releases/*.mp4
+releases/*.srt
+*.wav
+*.webm
+*.mp4
+
+# ==============================================================================
+# Open-Core Protection: Keep PC Agent C# source code & local helper scripts private
+# (Prebuilt keyless KidGuard_Setup_Public.exe is distributed via GitHub Releases)
+# ==============================================================================
+pc-agent/
+build-release.bat
+publish-to-github.bat
+
+# ==============================================================================
+# PC Agent (.NET 8) Build Outputs
+# ==============================================================================
+pc-agent/publish/
+pc-agent/**/bin/
+pc-agent/**/obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# ==============================================================================
+# Mobile App (Flutter / Android) Build Outputs
+# ==============================================================================
+mobile-app/build/
+mobile-app/.dart_tool/
+mobile-app/.flutter-plugins
+mobile-app/.flutter-plugins-dependencies
+mobile-app/.packages
+mobile-app/android/.gradle/
+mobile-app/android/local.properties
+mobile-app/android/app/debug/
+mobile-app/android/app/profile/
+mobile-app/android/app/release/
+mobile-app/android/captures/
+mobile-app/android/gradlew.bat.bak
+
+# ==============================================================================
+# OS, Editor & Temporary Files
+# ==============================================================================
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+__pycache__/
+*.pyc

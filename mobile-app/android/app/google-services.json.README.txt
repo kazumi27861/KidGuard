@@ -1,0 +1,4 @@
+Đặt tệp google-services.json thật tải từ Firebase Console (ứng dụng Android với package name "com.kidguard.parent") vào:
+android/app/google-services.json
+
+Plugin com.google.gms.google-services đã được cấu hình sẵn trong android/settings.gradle.kts và android/app/build.gradle.kts.

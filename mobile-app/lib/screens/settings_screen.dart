@@ -1,0 +1,1115 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models/global_config.dart';
+import '../services/app_lock_service.dart';
+import '../services/fcm_service.dart';
+import '../services/firestore_service.dart';
+import '../services/parent_role_service.dart';
+import '../services/theme_service.dart';
+import '../services/update_check_service.dart';
+import '../theme/app_theme.dart';
+
+/// Tab 4 — Time limit configuration, PC parent PIN update (SHA-256), and sign out.
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  final _limitsFormKey = GlobalKey<FormState>();
+  final _pinFormKey = GlobalKey<FormState>();
+
+  final _maxMinutesController = TextEditingController();
+  final _breakMinutesController = TextEditingController();
+  final _weekdayDailyLimitController = TextEditingController();
+  final _weekendDailyLimitController = TextEditingController();
+  final _newPinController = TextEditingController();
+  final _confirmPinController = TextEditingController();
+  final _customRoleController = TextEditingController();
+
+  bool _initializedLimits = false;
+  bool _dailyQuotaEnabled = true;
+  bool _isSavingLimits = false;
+  bool _isUpdatingAntiBypass = false;
+  bool _isCheckingUpdate = false;
+  bool _isSavingPin = false;
+  bool _isUpdatingAppLock = false;
+  bool _isSigningOut = false;
+  bool _obscurePin = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _customRoleController.text = ParentRoleService.instance.role;
+  }
+
+  @override
+  void dispose() {
+    _maxMinutesController.dispose();
+    _breakMinutesController.dispose();
+    _weekdayDailyLimitController.dispose();
+    _weekendDailyLimitController.dispose();
+    _newPinController.dispose();
+    _confirmPinController.dispose();
+    _customRoleController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveParentRole(String role) async {
+    final trimmed = role.trim();
+    if (trimmed.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng nhập tên vai trò hợp lệ.')),
+      );
+      return;
+    }
+    HapticFeedback.lightImpact();
+    await ParentRoleService.instance.setRole(trimmed);
+    _customRoleController.text = ParentRoleService.instance.role;
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Đã lưu vai trò thiết bị: "${ParentRoleService.instance.role}".',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveLimits() async {
+    if (!_limitsFormKey.currentState!.validate()) {
+      return;
+    }
+
+    final maxMinutes = int.parse(_maxMinutesController.text.trim());
+    final breakMinutes = int.parse(_breakMinutesController.text.trim());
+    final weekdayDailyMinutes =
+        int.tryParse(_weekdayDailyLimitController.text.trim()) ?? 60;
+    final weekendDailyMinutes =
+        int.tryParse(_weekendDailyLimitController.text.trim()) ?? 120;
+
+    setState(() {
+      _isSavingLimits = true;
+    });
+
+    try {
+      await FirestoreService.instance.updateTimeLimits(
+        maxContinuousMinutes: maxMinutes,
+        resetBreakMinutes: breakMinutes,
+        dailyQuotaEnabled: _dailyQuotaEnabled,
+        weekdayDailyLimitMinutes: weekdayDailyMinutes,
+        weekendDailyLimitMinutes: weekendDailyMinutes,
+        weekdayDailyQuotaMinutes: weekdayDailyMinutes,
+        weekendDailyQuotaMinutes: weekendDailyMinutes,
+      );
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã lưu cài đặt thời gian.')),
+      );
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Lưu thất bại: $e')));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSavingLimits = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _toggleProtectionSetting({
+    bool? enforceYoutubeRestrictedMode,
+    bool? blockIncognito,
+    bool? blockVpnAndProxy,
+    bool? eyeCareEnabled,
+  }) async {
+    if (_isUpdatingAntiBypass) {
+      return;
+    }
+
+    setState(() {
+      _isUpdatingAntiBypass = true;
+    });
+
+    try {
+      await FirestoreService.instance.updateGlobalProtectionSettings(
+        enforceYoutubeRestrictedMode: enforceYoutubeRestrictedMode,
+        blockIncognito: blockIncognito,
+        blockVpnAndProxy: blockVpnAndProxy,
+        eyeCareEnabled: eyeCareEnabled,
+      );
+      if (!mounted) {
+        return;
+      }
+      String label;
+      if (enforceYoutubeRestrictedMode != null) {
+        label = enforceYoutubeRestrictedMode
+            ? 'Đã bật ép YouTube Restricted Mode (Ẩn video 18+) trên PC.'
+            : 'Đã tắt ép YouTube Restricted Mode trên PC.';
+      } else if (blockIncognito != null) {
+        label = blockIncognito
+            ? 'Đã bật chặn chế độ Ẩn danh (Incognito/InPrivate) trên PC.'
+            : 'Đã tắt chặn chế độ Ẩn danh trên PC.';
+      } else if (blockVpnAndProxy != null) {
+        label = blockVpnAndProxy
+            ? 'Đã bật chặn phần mềm VPN & Proxy vượt rào trên PC.'
+            : 'Đã tắt chặn phần mềm VPN & Proxy trên PC.';
+      } else {
+        label = eyeCareEnabled == true
+            ? 'Đã bật nhắc nghỉ mắt 20-20-20 khi dùng máy.'
+            : 'Đã tắt nhắc nghỉ mắt 20-20-20.';
+      }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(label)));
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Cập nhật thất bại: $e')));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUpdatingAntiBypass = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _checkForUpdates() async {
+    if (_isCheckingUpdate) {
+      return;
+    }
+
+    setState(() {
+      _isCheckingUpdate = true;
+    });
+
+    try {
+      final result = await UpdateCheckService.checkForUpdate();
+      if (!mounted) {
+        return;
+      }
+
+      if (result.hasUpdate) {
+        await showDialog<void>(
+          context: context,
+          builder: (dialogContext) {
+            return AlertDialog(
+              icon: Icon(
+                Icons.system_update_rounded,
+                color: Theme.of(dialogContext).colorScheme.primary,
+                size: 32,
+              ),
+              title: Text('Có phiên bản mới v${result.latestVersion}'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(result.message),
+                  if (result.releaseUrl.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    SelectableText(
+                      result.releaseUrl,
+                      style: Theme.of(dialogContext).textTheme.bodySmall,
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                if (result.releaseUrl.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: result.releaseUrl));
+                      Navigator.of(dialogContext).pop();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Đã sao chép đường dẫn tải bản cập nhật.'),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    label: const Text('Sao chép link'),
+                  ),
+                FilledButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Đóng'),
+                ),
+              ],
+            );
+          },
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(result.message)),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCheckingUpdate = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _saveNewPin() async {
+    if (!_pinFormKey.currentState!.validate()) {
+      return;
+    }
+
+    setState(() {
+      _isSavingPin = true;
+    });
+
+    try {
+      final newPin = _newPinController.text;
+      await FirestoreService.instance.updateParentPin(newPin);
+      await AppLockService.instance.cacheParentPinHash(
+        AppLockService.hashPin(newPin),
+      );
+      _newPinController.clear();
+      _confirmPinController.clear();
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã cập nhật mã PIN phụ huynh trên PC.')),
+      );
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Đổi mã PIN thất bại: $e')));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSavingPin = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _signOut() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Đăng xuất'),
+        content: const Text('Bạn có chắc muốn đăng xuất khỏi KidGuard?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Đăng xuất'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) {
+      return;
+    }
+
+    setState(() {
+      _isSigningOut = true;
+    });
+
+    try {
+      await FcmService.instance.unregisterCurrentToken();
+      await FirebaseAuth.instance.signOut();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSigningOut = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _toggleAppLock(bool enabled) async {
+    if (_isUpdatingAppLock) {
+      return;
+    }
+
+    setState(() {
+      _isUpdatingAppLock = true;
+    });
+
+    try {
+      await AppLockService.instance.setEnabled(enabled);
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            enabled
+                ? 'Đã bật khóa ứng dụng bằng vân tay / mã PIN.'
+                : 'Đã tắt khóa ứng dụng.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUpdatingAppLock = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = AppColors.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final currentUser = FirebaseAuth.instance.currentUser;
+    final userEmail = currentUser?.email ?? 'Phụ huynh';
+    final displayName = currentUser?.displayName?.trim().isNotEmpty == true
+        ? currentUser!.displayName!.trim()
+        : 'Tài khoản phụ huynh';
+    final photoUrl = currentUser?.photoURL;
+    final avatarInitial = (displayName.isNotEmpty ? displayName : userEmail)
+        .characters
+        .first
+        .toUpperCase();
+
+    return StreamBuilder<GlobalConfig>(
+      stream: FirestoreService.instance.watchGlobalConfig(),
+      builder: (context, snapshot) {
+        final config = snapshot.data;
+        if (config != null) {
+          if (!_initializedLimits) {
+            _maxMinutesController.text = config.maxContinuousMinutes.toString();
+            _breakMinutesController.text = config.resetBreakMinutes.toString();
+            _dailyQuotaEnabled = config.dailyQuotaEnabled;
+            _weekdayDailyLimitController.text =
+                config.weekdayDailyQuotaMinutes.toString();
+            _weekendDailyLimitController.text =
+                config.weekendDailyQuotaMinutes.toString();
+            _initializedLimits = true;
+          }
+          if (config.parentPinHash.isNotEmpty) {
+            AppLockService.instance.cacheParentPinHash(config.parentPinHash);
+          }
+        }
+        final activeConfig = config ?? GlobalConfig.defaults();
+
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
+          children: [
+            // Khối 1: Tài khoản phụ huynh (Google Avatar + Đăng xuất)
+            Container(
+              decoration: appColors.cardDecoration(),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 26,
+                        backgroundColor: appColors.accent.withValues(alpha: 0.14),
+                        backgroundImage:
+                            (photoUrl != null && photoUrl.trim().isNotEmpty)
+                            ? NetworkImage(photoUrl)
+                            : null,
+                        child: (photoUrl == null || photoUrl.trim().isEmpty)
+                            ? Text(
+                                avatarInitial,
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                  color: appColors.accent,
+                                ),
+                              )
+                            : null,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              userEmail,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: appColors.secondaryText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  OutlinedButton.icon(
+                    onPressed: _isSigningOut
+                        ? null
+                        : () {
+                            HapticFeedback.mediumImpact();
+                            _signOut();
+                          },
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(46),
+                      foregroundColor: AppColors.coral,
+                      side: BorderSide(
+                        color: AppColors.coral.withValues(alpha: 0.6),
+                      ),
+                    ),
+                    icon: const Icon(Icons.logout_rounded),
+                    label: Text(
+                      _isSigningOut ? 'Đang đăng xuất...' : 'Đăng xuất',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Khối 1.5: Vai trò thiết bị này (Bố / Mẹ / Phụ huynh / Tùy chỉnh)
+            Container(
+              decoration: appColors.cardDecoration(),
+              padding: const EdgeInsets.all(16),
+              child: ValueListenableBuilder<String>(
+                valueListenable: ParentRoleService.instance.roleNotifier,
+                builder: (context, currentRole, _) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.badge_rounded,
+                            color: appColors.accent,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Vai trò thiết bị này',
+                            style: textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Hiển thị tên người thao tác (ví dụ: "$currentRole vừa cho thêm 15 phút") khi gửi lệnh tới PC.',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: appColors.secondaryText,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: ParentRoleService.presetRoles
+                            .map((preset) {
+                              return ChoiceChip(
+                                label: Text(preset),
+                                selected: currentRole == preset,
+                                onSelected: (_) => _saveParentRole(preset),
+                              );
+                            })
+                            .toList(growable: false),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _customRoleController,
+                              decoration: const InputDecoration(
+                                labelText: 'Tên vai trò tùy chỉnh',
+                                hintText: 'Ví dụ: Ông nội, Bà ngoại, Anh hai...',
+                              ),
+                              onSubmitted: _saveParentRole,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          FilledButton(
+                            onPressed: () =>
+                                _saveParentRole(_customRoleController.text),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(76, 50),
+                            ),
+                            child: const Text('Lưu'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Khối 2: Giao diện Sáng / Tối / Hệ thống
+            Container(
+              decoration: appColors.cardDecoration(),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.palette_rounded,
+                        color: appColors.accent,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Giao diện hiển thị',
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ValueListenableBuilder<ThemeMode>(
+                    valueListenable: ThemeService.instance.themeModeNotifier,
+                    builder: (context, currentMode, _) {
+                      return SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<ThemeMode>(
+                          segments: const <ButtonSegment<ThemeMode>>[
+                            ButtonSegment<ThemeMode>(
+                              value: ThemeMode.light,
+                              icon: Icon(Icons.light_mode_rounded, size: 18),
+                              label: Text('Sáng'),
+                            ),
+                            ButtonSegment<ThemeMode>(
+                              value: ThemeMode.dark,
+                              icon: Icon(Icons.dark_mode_rounded, size: 18),
+                              label: Text('Tối'),
+                            ),
+                            ButtonSegment<ThemeMode>(
+                              value: ThemeMode.system,
+                              icon: Icon(Icons.brightness_auto_rounded, size: 18),
+                              label: Text('Hệ thống'),
+                            ),
+                          ],
+                          selected: <ThemeMode>{currentMode},
+                          onSelectionChanged: (selection) {
+                            if (selection.isEmpty) {
+                              return;
+                            }
+                            HapticFeedback.lightImpact();
+                            ThemeService.instance.setThemeMode(selection.first);
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Khối 3: Bảo mật Vân tay / PIN & Đổi PIN PC
+            Container(
+              decoration: appColors.cardDecoration(),
+              padding: const EdgeInsets.all(16),
+              child: Form(
+                key: _pinFormKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.security_rounded,
+                          color: appColors.accent,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Bảo mật',
+                          style: textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ValueListenableBuilder<bool>(
+                      valueListenable: AppLockService.instance.isEnabledNotifier,
+                      builder: (context, isAppLockEnabled, _) {
+                        return SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          secondary: Icon(
+                            Icons.fingerprint_rounded,
+                            color: colorScheme.primary,
+                          ),
+                          title: const Text(
+                            'Khóa ứng dụng bằng Vân tay / Mã PIN',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: const Text(
+                            'Yêu cầu xác thực khi mở ứng dụng hoặc quay lại sau hơn 60 giây.',
+                          ),
+                          value: isAppLockEnabled,
+                          onChanged: _isUpdatingAppLock
+                              ? null
+                              : (val) {
+                                  HapticFeedback.lightImpact();
+                                  _toggleAppLock(val);
+                                },
+                        );
+                      },
+                    ),
+                    const Divider(height: 24),
+                    Text(
+                      'Đổi mã PIN phụ huynh trên PC',
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Dùng để thoát ứng dụng KidGuard trên máy tính của con.',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: appColors.secondaryText,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _newPinController,
+                      obscureText: _obscurePin,
+                      keyboardType: TextInputType.number,
+                      style: AppTheme.tabular(null),
+                      decoration: InputDecoration(
+                        labelText: 'Mã PIN mới',
+                        suffixIcon: IconButton(
+                          onPressed: () {
+                            setState(() {
+                              _obscurePin = !_obscurePin;
+                            });
+                          },
+                          icon: Icon(
+                            _obscurePin
+                                ? Icons.visibility_rounded
+                                : Icons.visibility_off_rounded,
+                          ),
+                        ),
+                      ),
+                      validator: (value) {
+                        final text = value ?? '';
+                        if (text.length < 4) {
+                          return 'Mã PIN phải có ít nhất 4 ký tự';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _confirmPinController,
+                      obscureText: _obscurePin,
+                      keyboardType: TextInputType.number,
+                      style: AppTheme.tabular(null),
+                      decoration: const InputDecoration(
+                        labelText: 'Nhập lại mã PIN mới',
+                      ),
+                      validator: (value) {
+                        if (value != _newPinController.text) {
+                          return 'Mã PIN xác nhận không khớp';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.tonalIcon(
+                      onPressed: _isSavingPin
+                          ? null
+                          : () {
+                              HapticFeedback.lightImpact();
+                              _saveNewPin();
+                            },
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      icon: const Icon(Icons.pin_rounded),
+                      label: Text(
+                        _isSavingPin ? 'Đang cập nhật...' : 'Cập nhật mã PIN',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Khối 4: Chống lách luật & Bảo vệ nâng cao PC
+            Container(
+              decoration: appColors.cardDecoration(),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.shield_rounded,
+                        color: appColors.accent,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Bảo vệ nâng cao trên PC',
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: Icon(
+                      Icons.ondemand_video_rounded,
+                      color: colorScheme.primary,
+                    ),
+                    title: const Text(
+                      'Ép bật YouTube Restricted Mode (Ẩn video 18+)',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Tự động lọc video người lớn và bình luận không phù hợp trên YouTube qua DNS.',
+                    ),
+                    value: activeConfig.enforceYoutubeRestrictedMode,
+                    onChanged: _isUpdatingAntiBypass
+                        ? null
+                        : (val) {
+                            HapticFeedback.lightImpact();
+                            _toggleProtectionSetting(
+                              enforceYoutubeRestrictedMode: val,
+                            );
+                          },
+                  ),
+                  const Divider(height: 16),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: Icon(
+                      Icons.vpn_lock_rounded,
+                      color: colorScheme.primary,
+                    ),
+                    title: const Text(
+                      'Chặn phần mềm VPN & Proxy vượt rào',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Tự động phát hiện, đóng ứng dụng VPN/Proxy và chặn trang tải VPN trên PC.',
+                    ),
+                    value: activeConfig.blockVpnAndProxy,
+                    onChanged: _isUpdatingAntiBypass
+                        ? null
+                        : (val) {
+                            HapticFeedback.lightImpact();
+                            _toggleProtectionSetting(blockVpnAndProxy: val);
+                          },
+                  ),
+                  const Divider(height: 16),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: Icon(
+                      Icons.remove_red_eye_rounded,
+                      color: colorScheme.primary,
+                    ),
+                    title: const Text(
+                      'Nhắc nghỉ mắt 20-20-20 khi dùng máy',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Mỗi 20 phút nhắc con nhìn xa 6m trong 20 giây để bảo vệ thị lực.',
+                    ),
+                    value: activeConfig.eyeCareEnabled,
+                    onChanged: _isUpdatingAntiBypass
+                        ? null
+                        : (val) {
+                            HapticFeedback.lightImpact();
+                            _toggleProtectionSetting(eyeCareEnabled: val);
+                          },
+                  ),
+                  const Divider(height: 16),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: Icon(
+                      Icons.visibility_off_rounded,
+                      color: colorScheme.primary,
+                    ),
+                    title: const Text(
+                      'Chặn chế độ Ẩn danh (Incognito/InPrivate)',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Vô hiệu hóa tab ẩn danh trên Chrome, Edge, Cốc Cốc và Firefox.',
+                    ),
+                    value: activeConfig.blockIncognito,
+                    onChanged: _isUpdatingAntiBypass
+                        ? null
+                        : (val) {
+                            HapticFeedback.lightImpact();
+                            _toggleProtectionSetting(blockIncognito: val);
+                          },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Khối 5: Giới hạn chung toàn hệ thống
+            Container(
+              decoration: appColors.cardDecoration(),
+              padding: const EdgeInsets.all(16),
+              child: Form(
+                key: _limitsFormKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.timer_rounded,
+                          color: appColors.accent,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Giới hạn chung',
+                          style: textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _maxMinutesController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      style: AppTheme.tabular(null),
+                      decoration: const InputDecoration(
+                        labelText: 'Số phút chơi/xem liên tục',
+                        suffixText: 'phút',
+                      ),
+                      validator: (value) {
+                        final parsed = int.tryParse(value?.trim() ?? '');
+                        if (parsed == null || parsed < 1 || parsed > 600) {
+                          return 'Nhập số phút từ 1 đến 600';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _breakMinutesController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      style: AppTheme.tabular(null),
+                      decoration: const InputDecoration(
+                        labelText: 'Số phút nghỉ để đặt lại bộ đếm',
+                        suffixText: 'phút',
+                      ),
+                      validator: (value) {
+                        final parsed = int.tryParse(value?.trim() ?? '');
+                        if (parsed == null || parsed < 1 || parsed > 240) {
+                          return 'Nhập số phút từ 1 đến 240';
+                        }
+                        return null;
+                      },
+                    ),
+                    const Divider(height: 24),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Hạn mức tổng ngày mặc định',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: const Text(
+                        'Áp dụng cho các máy chưa thiết lập hạn mức ngày riêng.',
+                      ),
+                      value: _dailyQuotaEnabled,
+                      onChanged: (val) {
+                        HapticFeedback.lightImpact();
+                        setState(() {
+                          _dailyQuotaEnabled = val;
+                        });
+                      },
+                    ),
+                    if (_dailyQuotaEnabled) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: _weekdayDailyLimitController,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
+                              style: AppTheme.tabular(null),
+                              decoration: const InputDecoration(
+                                labelText: 'Thứ 2 – Thứ 6',
+                                suffixText: 'phút',
+                              ),
+                              validator: (value) {
+                                if (!_dailyQuotaEnabled) {
+                                  return null;
+                                }
+                                final parsed = int.tryParse(value?.trim() ?? '');
+                                if (parsed == null ||
+                                    parsed < 1 ||
+                                    parsed > 1440) {
+                                  return '1 – 1440 phút';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _weekendDailyLimitController,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
+                              style: AppTheme.tabular(null),
+                              decoration: const InputDecoration(
+                                labelText: 'Thứ 7 – Chủ nhật',
+                                suffixText: 'phút',
+                              ),
+                              validator: (value) {
+                                if (!_dailyQuotaEnabled) {
+                                  return null;
+                                }
+                                final parsed = int.tryParse(value?.trim() ?? '');
+                                if (parsed == null ||
+                                    parsed < 1 ||
+                                    parsed > 1440) {
+                                  return '1 – 1440 phút';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: _isSavingLimits
+                          ? null
+                          : () {
+                              HapticFeedback.lightImpact();
+                              _saveLimits();
+                            },
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      icon: const Icon(Icons.save_rounded),
+                      label: Text(
+                        _isSavingLimits ? 'Đang lưu...' : 'Lưu cài đặt',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Khối 6: Phiên bản v2.0.0 & Kiểm tra cập nhật
+            Container(
+              decoration: appColors.cardDecoration(),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: appColors.accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    Icons.system_update_rounded,
+                    color: appColors.accent,
+                    size: 22,
+                  ),
+                ),
+                title: const Text(
+                  'Phiên bản v${UpdateCheckService.currentBuildVersion} & Kiểm tra cập nhật',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  _isCheckingUpdate
+                      ? 'Đang kiểm tra phiên bản mới từ GitHub...'
+                      : 'Chạm để kiểm tra bản cập nhật mới nhất của KidGuard',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: appColors.secondaryText,
+                  ),
+                ),
+                trailing: _isCheckingUpdate
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2.2),
+                      )
+                    : Icon(
+                        Icons.chevron_right_rounded,
+                        color: appColors.secondaryText,
+                      ),
+                onTap: _isCheckingUpdate
+                    ? null
+                    : () {
+                        HapticFeedback.lightImpact();
+                        _checkForUpdates();
+                      },
+              ),
+            ),
+            const SizedBox(height: 16),
+            Center(
+              child: Text(
+                'KidGuard Phụ Huynh • v${UpdateCheckService.currentBuildVersion}',
+                style: AppTheme.tabular(
+                  textTheme.bodySmall?.copyWith(color: appColors.secondaryText),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

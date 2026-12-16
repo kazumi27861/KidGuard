@@ -1,0 +1,1441 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models/blocked_log.dart';
+import '../models/device_status.dart';
+import '../models/global_config.dart';
+import '../services/firestore_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/device_command_sheets.dart';
+import '../widgets/pro_ui_widgets.dart';
+import 'device_detail_screen.dart';
+
+/// Tab 1 — Realtime overview of child PCs with smart sorting, batch delete, time management, messaging, and remote shutdown.
+class DevicesScreen extends StatefulWidget {
+  const DevicesScreen({super.key, this.onSelectionChanged});
+
+  final ValueChanged<int>? onSelectionChanged;
+
+  @override
+  State<DevicesScreen> createState() => DevicesScreenState();
+}
+
+class DevicesScreenState extends State<DevicesScreen> {
+  final Set<String> _sendingDeviceIds = <String>{};
+  final Set<String> _selectedDeviceIds = <String>{};
+  final Map<String, DateTime> _shutdownDeadlineByDeviceId =
+      <String, DateTime>{};
+
+  List<DeviceStatus> _latestDevices = const <DeviceStatus>[];
+  Timer? _uiTickTimer;
+
+  bool get _isSelectionMode => _selectedDeviceIds.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    // Refresh every second to keep the 90s online check and any active shutdown countdown accurate.
+    _uiTickTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _handleUiTick(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _uiTickTimer?.cancel();
+    super.dispose();
+  }
+
+  void _handleUiTick() {
+    final now = DateTime.now();
+    _shutdownDeadlineByDeviceId.removeWhere((_, deadline) => !deadline.isAfter(now));
+
+    if (_shutdownDeadlineByDeviceId.isNotEmpty || now.second % 15 == 0) {
+      if (mounted) {
+        setState(() {});
+      }
+    }
+  }
+
+  void _notifySelectionCount() {
+    widget.onSelectionChanged?.call(_selectedDeviceIds.length);
+  }
+
+  void exitSelectionMode() {
+    if (_selectedDeviceIds.isEmpty) {
+      return;
+    }
+    setState(() {
+      _selectedDeviceIds.clear();
+    });
+    _notifySelectionCount();
+  }
+
+  void selectOfflineDevices() {
+    final now = DateTime.now();
+    final offlineIds = _latestDevices
+        .where((device) => !device.isEffectivelyOnline(now))
+        .map((device) => device.deviceId)
+        .toList(growable: false);
+
+    if (offlineIds.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Không có máy nào đang ngoại tuyến.')),
+        );
+      }
+      return;
+    }
+
+    FirestoreService.instance.setSelectedDeviceFilter(null);
+    setState(() {
+      _selectedDeviceIds.addAll(offlineIds);
+    });
+    _notifySelectionCount();
+  }
+
+  Future<void> deleteSelectedDevices() async {
+    if (_selectedDeviceIds.isEmpty) {
+      return;
+    }
+
+    final targets = _latestDevices
+        .where((d) => _selectedDeviceIds.contains(d.deviceId))
+        .toList(growable: false);
+    await _deleteDevices(targets);
+  }
+
+  void _toggleDeviceSelection(DeviceStatus device) {
+    setState(() {
+      if (_selectedDeviceIds.contains(device.deviceId)) {
+        _selectedDeviceIds.remove(device.deviceId);
+      } else {
+        _selectedDeviceIds.add(device.deviceId);
+      }
+    });
+    _notifySelectionCount();
+  }
+
+  void _enterSelectionModeWith(DeviceStatus device) {
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _selectedDeviceIds.add(device.deviceId);
+    });
+    _notifySelectionCount();
+  }
+
+  void _pruneDeletedSelections(List<DeviceStatus> devices) {
+    if (_selectedDeviceIds.isEmpty) {
+      return;
+    }
+    final activeIds = devices.map((d) => d.deviceId).toSet();
+    final staleIds = _selectedDeviceIds
+        .where((id) => !activeIds.contains(id))
+        .toList(growable: false);
+    if (staleIds.isEmpty) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _selectedDeviceIds.removeAll(staleIds);
+      });
+      _notifySelectionCount();
+    });
+  }
+
+  void _setDeviceSending(String deviceId, bool sending) {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      if (sending) {
+        _sendingDeviceIds.add(deviceId);
+      } else {
+        _sendingDeviceIds.remove(deviceId);
+      }
+    });
+  }
+
+  Future<void> _handleRefresh() async {
+    try {
+      await FirestoreService.instance.refreshDevices();
+      if (!mounted) {
+        return;
+      }
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã làm mới danh sách thiết bị')),
+      );
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không thể làm mới danh sách thiết bị: $e')),
+      );
+    }
+  }
+
+  Future<void> _showRenameDialog(DeviceStatus device) {
+    return DeviceCommandSheets.showRenameDialog(context, device);
+  }
+
+  Future<void> _deleteDevices(List<DeviceStatus> targets) async {
+    if (targets.isEmpty) {
+      return;
+    }
+
+    final colorScheme = Theme.of(context).colorScheme;
+    final namesSummary = targets.map((d) => '• ${d.deviceName}').join('\n');
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          icon: Icon(
+            Icons.warning_amber_rounded,
+            color: colorScheme.error,
+            size: 36,
+          ),
+          title: Text(
+            targets.length == 1
+                ? 'Xóa thiết bị "${targets.first.deviceName}"?'
+                : 'Xóa ${targets.length} thiết bị đã chọn?',
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Bạn sắp xóa ${targets.length} thiết bị:',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                Text(namesSummary),
+                const SizedBox(height: 12),
+                const Text(
+                  'Dùng khi máy hỏng, đã bán hoặc không còn sử dụng. '
+                  'Máy đang trực tuyến sẽ tự ngắt kết nối khỏi tài khoản này.',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colorScheme.error,
+                foregroundColor: colorScheme.onError,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(
+                targets.length == 1
+                    ? 'Xóa thiết bị'
+                    : 'Xóa ${targets.length} thiết bị',
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) {
+      return;
+    }
+
+    final targetIds = targets.map((d) => d.deviceId).toList(growable: false);
+    setState(() {
+      _sendingDeviceIds.addAll(targetIds);
+    });
+
+    try {
+      await FirestoreService.instance.deleteDevices(
+        targets: targets,
+        now: DateTime.now(),
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        for (final id in targetIds) {
+          _shutdownDeadlineByDeviceId.remove(id);
+          _selectedDeviceIds.remove(id);
+        }
+      });
+      _notifySelectionCount();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Đã xóa ${targets.length} thiết bị')),
+      );
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Không thể xóa thiết bị: $e')));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _sendingDeviceIds.removeAll(targetIds);
+        });
+      }
+    }
+  }
+
+  Future<void> _showGrantTimeSheet(DeviceStatus device) {
+    return DeviceCommandSheets.showGrantTimeSheet(
+      context,
+      device,
+      onSendingChanged: (sending) => _setDeviceSending(device.deviceId, sending),
+    );
+  }
+
+  Future<void> _showDenyDialog(DeviceStatus device) {
+    return DeviceCommandSheets.showDenyDialog(
+      context,
+      device,
+      onSendingChanged: (sending) => _setDeviceSending(device.deviceId, sending),
+    );
+  }
+
+  Future<void> _showSendMessageSheet(DeviceStatus device) {
+    return DeviceCommandSheets.showSendMessageSheet(
+      context,
+      device,
+      onSendingChanged: (sending) => _setDeviceSending(device.deviceId, sending),
+    );
+  }
+
+  Future<void> _handleLockToggle(DeviceStatus device) {
+    return DeviceCommandSheets.toggleLock(
+      context,
+      device,
+      onSendingChanged: (sending) => _setDeviceSending(device.deviceId, sending),
+    );
+  }
+
+  Future<void> _showShutdownDialog(DeviceStatus device) async {
+    final result = await DeviceCommandSheets.showShutdownDialog(context, device);
+    if (result == null || !mounted) {
+      return;
+    }
+
+    final deadline = await DeviceCommandSheets.sendShutdownCommand(
+      context,
+      device: device,
+      delaySeconds: result.delaySeconds,
+      message: result.message,
+      onSendingChanged: (sending) => _setDeviceSending(device.deviceId, sending),
+      onCancelPressed: () => _cancelShutdown(device),
+    );
+
+    if (deadline != null && mounted) {
+      setState(() {
+        _shutdownDeadlineByDeviceId[device.deviceId] = deadline;
+      });
+    }
+  }
+
+  Future<void> _cancelShutdown(DeviceStatus device) async {
+    setState(() {
+      _shutdownDeadlineByDeviceId.remove(device.deviceId);
+    });
+
+    await DeviceCommandSheets.cancelShutdown(
+      context,
+      device: device,
+      onSendingChanged: (sending) => _setDeviceSending(device.deviceId, sending),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<GlobalConfig>(
+      stream: FirestoreService.instance.watchGlobalConfig(),
+      builder: (context, configSnap) {
+        final config = configSnap.data ?? GlobalConfig.defaults();
+
+        return StreamBuilder<List<DeviceStatus>>(
+          stream: FirestoreService.instance.watchDevices(),
+          builder: (context, devicesSnap) {
+            if (devicesSnap.connectionState == ConnectionState.waiting &&
+                !devicesSnap.hasData) {
+              return const DeviceSkeletonList();
+            }
+
+            if (devicesSnap.hasError) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'Không thể tải danh sách thiết bị: ${devicesSnap.error}',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              );
+            }
+
+            final now = DateTime.now();
+            final sortedDevices = List<DeviceStatus>.of(
+              devicesSnap.data ?? const <DeviceStatus>[],
+            )..sort(
+                (a, b) => FirestoreService.compareDevicesByOnlineThenHeartbeat(
+                  a,
+                  b,
+                  now,
+                ),
+              );
+
+            _latestDevices = sortedDevices;
+            _pruneDeletedSelections(sortedDevices);
+
+            if (sortedDevices.isEmpty) {
+              return RefreshIndicator(
+                onRefresh: _handleRefresh,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
+                        child: const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.desktop_windows_outlined, size: 56),
+                                SizedBox(height: 12),
+                                Text(
+                                  'Chưa có máy tính nào kết nối',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                SizedBox(height: 6),
+                                Text(
+                                  'Hãy cài đặt và liên kết KidGuard trên máy tính của con.',
+                                  textAlign: TextAlign.center,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              );
+            }
+
+            return ValueListenableBuilder<DeviceStatus?>(
+              valueListenable: FirestoreService.instance.selectedDeviceFilter,
+              builder: (context, selectedFilter, _) {
+                final matchedSelected = selectedFilter == null
+                    ? null
+                    : sortedDevices.cast<DeviceStatus?>().firstWhere(
+                        (d) => d?.deviceId == selectedFilter.deviceId,
+                        orElse: () => null,
+                      );
+
+                final visibleDevices = matchedSelected == null
+                    ? sortedDevices
+                    : <DeviceStatus>[matchedSelected];
+                final onlineCount = sortedDevices
+                    .where((d) => d.isEffectivelyOnline(now))
+                    .length;
+
+                return Column(
+                  children: [
+                    // Thanh chọn thiết bị nhanh ở phía trên cùng Tab 1
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                      child: Row(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              label: const Text('Tất cả máy'),
+                              selected: matchedSelected == null,
+                              onSelected: (_) {
+                                HapticFeedback.lightImpact();
+                                FirestoreService.instance
+                                    .setSelectedDeviceFilter(null);
+                              },
+                            ),
+                          ),
+                          ...sortedDevices.map((device) {
+                            final chipOnline = device.isEffectivelyOnline(now);
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                avatar: Container(
+                                  width: 10,
+                                  height: 10,
+                                  decoration: BoxDecoration(
+                                    color: chipOnline
+                                        ? AppColors.emerald
+                                        : Colors.grey.shade500,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                label: Text(device.deviceName),
+                                selected:
+                                    matchedSelected?.deviceId ==
+                                    device.deviceId,
+                                onSelected: (_) {
+                                  HapticFeedback.lightImpact();
+                                  FirestoreService.instance
+                                      .setSelectedDeviceFilter(device);
+                                },
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: RefreshIndicator(
+                        onRefresh: _handleRefresh,
+                        child: ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 108),
+                          itemCount: visibleDevices.length + 1,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 12),
+                          itemBuilder: (context, index) {
+                            if (index == 0) {
+                              return _HeroShieldBanner(
+                                devices: sortedDevices,
+                                onlineCount: onlineCount,
+                                now: now,
+                              );
+                            }
+
+                            final device = visibleDevices[index - 1];
+                            final deadline =
+                                _shutdownDeadlineByDeviceId[device.deviceId];
+                            final remainingShutdownSeconds = deadline != null
+                                ? deadline.difference(now).inSeconds.clamp(0, 180)
+                                : 0;
+                            final isSelected = _selectedDeviceIds.contains(
+                              device.deviceId,
+                            );
+
+                            return _DeviceCard(
+                              device: device,
+                              config: config,
+                              now: now,
+                              isSendingCommand: _sendingDeviceIds.contains(
+                                device.deviceId,
+                              ),
+                              isSelectionMode: _isSelectionMode,
+                              isSelected: isSelected,
+                              onLongPress: () => _enterSelectionModeWith(device),
+                              onTap: _isSelectionMode
+                                  ? () => _toggleDeviceSelection(device)
+                                  : () {
+                                      HapticFeedback.lightImpact();
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => DeviceDetailScreen(
+                                            deviceId: device.deviceId,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                              shutdownRemainingSeconds:
+                                  deadline != null && deadline.isAfter(now)
+                                  ? remainingShutdownSeconds
+                                  : null,
+                              onRename: () => _showRenameDialog(device),
+                              onDelete: () {
+                                HapticFeedback.mediumImpact();
+                                _deleteDevices(<DeviceStatus>[device]);
+                              },
+                              onGrantTime: () => _showGrantTimeSheet(device),
+                              onDeny: () => _showDenyDialog(device),
+                              onSendMessage: () => _showSendMessageSheet(device),
+                              onToggleLock: () => _handleLockToggle(device),
+                              onShutdown: () => _showShutdownDialog(device),
+                              onCancelShutdown: () => _cancelShutdown(device),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _DeviceCard extends StatelessWidget {
+  const _DeviceCard({
+    required this.device,
+    required this.config,
+    required this.now,
+    required this.isSendingCommand,
+    required this.isSelectionMode,
+    required this.isSelected,
+    required this.onLongPress,
+    required this.onTap,
+    required this.shutdownRemainingSeconds,
+    required this.onRename,
+    required this.onDelete,
+    required this.onGrantTime,
+    required this.onDeny,
+    required this.onSendMessage,
+    required this.onToggleLock,
+    required this.onShutdown,
+    required this.onCancelShutdown,
+  });
+
+  final DeviceStatus device;
+  final GlobalConfig config;
+  final DateTime now;
+  final bool isSendingCommand;
+  final bool isSelectionMode;
+  final bool isSelected;
+  final VoidCallback onLongPress;
+  final VoidCallback? onTap;
+  final int? shutdownRemainingSeconds;
+  final VoidCallback onRename;
+  final VoidCallback onDelete;
+  final VoidCallback onGrantTime;
+  final VoidCallback onDeny;
+  final VoidCallback onSendMessage;
+  final VoidCallback onToggleLock;
+  final VoidCallback onShutdown;
+  final VoidCallback onCancelShutdown;
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = AppColors.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final online = device.isEffectivelyOnline(now);
+    final needsAttention = device.needsAttention;
+    final isRequestingExtra = online && device.extraTimeRequestedAt != null;
+    final isAlertHighlight = online && needsAttention;
+    final effectiveMaxMinutes = device.effectiveMaxContinuousMinutes(
+      config.maxContinuousMinutes,
+    );
+    final effectiveBreakMinutes = device.effectiveResetBreakMinutes(
+      config.resetBreakMinutes,
+    );
+    final limitSec = device.limitSeconds(effectiveMaxMinutes);
+    final progress = device.progress(effectiveMaxMinutes);
+
+    final heartbeatText = device.lastHeartbeat != null
+        ? DateFormat('HH:mm:ss dd/MM').format(device.lastHeartbeat!.toLocal())
+        : 'Chưa có tín hiệu';
+
+    final usedMinutes = (device.activeSeconds < 0 ? 0 : device.activeSeconds) ~/ 60;
+    final offlineTimeLabel = device.lastHeartbeat != null
+        ? DateFormat('HH:mm dd/MM').format(device.lastHeartbeat!.toLocal())
+        : 'Không rõ';
+
+    final appLabel = device.currentApp.isEmpty
+        ? 'Không có ứng dụng giải trí'
+        : (device.currentWindowTitle.isEmpty
+              ? device.currentApp
+              : '${device.currentApp} — ${device.currentWindowTitle}');
+
+    final borderColor = isSelected
+        ? appColors.accent
+        : isRequestingExtra
+        ? AppColors.amber
+        : isAlertHighlight
+        ? AppColors.coral
+        : appColors.cardBorder;
+    final borderWidth = isSelected
+        ? 2.5
+        : (isAlertHighlight ? 2.0 : 1.0);
+
+    final List<BoxShadow> shadows = isRequestingExtra && !isSelected
+        ? <BoxShadow>[
+            BoxShadow(
+              color: AppColors.amber.withValues(alpha: 0.25),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ]
+        : appColors.cardShadows;
+
+    return Container(
+      decoration: appColors.cardDecoration(
+        color: isSelected
+            ? colorScheme.primaryContainer.withValues(alpha: 0.28)
+            : appColors.cardSurface,
+        borderColor: borderColor,
+        borderWidth: borderWidth,
+        customShadows: shadows,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onLongPress: onLongPress,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (isSelectionMode) ...[
+                      Checkbox(
+                        value: isSelected,
+                        onChanged: (_) => onTap?.call(),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    PulsingStatusDot(isOnline: online, size: 10),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        device.deviceName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: online
+                            ? AppColors.emerald.withValues(alpha: 0.14)
+                            : appColors.subtleSurface,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        online ? 'Trực tuyến' : 'Ngoại tuyến',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: online
+                              ? (appColors.isDark
+                                    ? const Color(0xFF34D399)
+                                    : const Color(0xFF047857))
+                              : appColors.secondaryText,
+                        ),
+                      ),
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: 'Quản lý thiết bị',
+                      enabled: !isSendingCommand && !isSelectionMode,
+                      onSelected: (value) {
+                        if (value == 'rename') {
+                          onRename();
+                        } else if (value == 'delete') {
+                          onDelete();
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        const PopupMenuItem<String>(
+                          value: 'rename',
+                          child: Row(
+                            children: [
+                              Icon(Icons.edit_rounded, size: 20),
+                              SizedBox(width: 10),
+                              Text('Đổi tên máy'),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem<String>(
+                          value: 'delete',
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.delete_rounded,
+                                size: 20,
+                                color: AppColors.coral,
+                              ),
+                              const SizedBox(width: 10),
+                              const Text(
+                                'Xóa thiết bị này',
+                                style: TextStyle(color: AppColors.coral),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Tín hiệu cuối: $heartbeatText',
+                  style: AppTheme.tabular(
+                    textTheme.bodySmall?.copyWith(color: appColors.secondaryText),
+                  ),
+                ),
+                if (device.isInFocusMode(now) || device.isInParentMode(now)) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (device.isInFocusMode(now))
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF7C3AED).withValues(
+                              alpha: appColors.isDark ? 0.22 : 0.12,
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFF7C3AED).withValues(
+                                alpha: 0.4,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.menu_book_rounded,
+                                size: 16,
+                                color: Color(0xFF7C3AED),
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  'Đang trong giờ học bài — còn ${device.remainingFocusMinutes(now)} phút',
+                                  style: AppTheme.tabular(
+                                    const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF7C3AED),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (device.isInParentMode(now))
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF2563EB).withValues(
+                              alpha: appColors.isDark ? 0.24 : 0.12,
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFF2563EB).withValues(
+                                alpha: 0.45,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.supervisor_account_rounded,
+                                size: 16,
+                                color: Color(0xFF2563EB),
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  'Chế độ Bố/mẹ đến ${DateFormat('HH:mm').format(device.parentModeUntil!.toLocal())}',
+                                  style: AppTheme.tabular(
+                                    const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF2563EB),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                if (device.lastActionSummary.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.history_rounded,
+                        size: 14,
+                        color: appColors.secondaryText,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          device.lastActionSummary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: appColors.secondaryText,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: appColors.subtleSurface.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      AppContextBadge(
+                        appName: device.currentApp,
+                        windowTitle: device.currentWindowTitle,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          appLabel,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Đã dùng: ${DeviceCommandSheets.formatDuration(device.activeSeconds)}',
+                      style: AppTheme.tabular(
+                        textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      device.bonusSeconds > 0
+                          ? 'Giới hạn: ${DeviceCommandSheets.formatDuration(limitSec)} (+${device.bonusSeconds ~/ 60}p)'
+                          : 'Giới hạn: ${DeviceCommandSheets.formatDuration(limitSec)}',
+                      style: AppTheme.tabular(
+                        textTheme.bodySmall?.copyWith(
+                          color: appColors.secondaryText,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                GradientProgressBar(value: progress, isOnline: online),
+                const SizedBox(height: 8),
+                Text(
+                  online
+                      ? 'Thời gian đang nghỉ: ${DeviceCommandSheets.formatDuration(device.breakSeconds)} / $effectiveBreakMinutes phút để đặt lại'
+                      : 'Phiên cuối: $usedMinutes phút — Đã tắt lúc $offlineTimeLabel',
+                  style: AppTheme.tabular(
+                    textTheme.bodySmall?.copyWith(color: appColors.secondaryText),
+                  ),
+                ),
+                if (shutdownRemainingSeconds != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.coral.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: AppColors.coral.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.timer_rounded, color: AppColors.coral),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Đang đếm ngược tắt máy (${shutdownRemainingSeconds}s)',
+                            style: AppTheme.tabular(
+                              textTheme.titleSmall?.copyWith(
+                                color: AppColors.coral,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                        FilledButton(
+                          onPressed: (isSendingCommand || isSelectionMode)
+                              ? null
+                              : onCancelShutdown,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.coral,
+                            foregroundColor: Colors.white,
+                          ),
+                          child: const Text('Hủy tắt máy'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (isAlertHighlight) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: (isRequestingExtra
+                              ? AppColors.amber
+                              : AppColors.coral)
+                          .withValues(alpha: 0.13),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: (isRequestingExtra
+                                ? AppColors.amber
+                                : AppColors.coral)
+                            .withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.notifications_active_rounded,
+                              color: isRequestingExtra
+                                  ? AppColors.amber
+                                  : AppColors.coral,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                device.extraTimeRequestedAt != null
+                                    ? 'Bé đang xin thêm giờ giải trí!'
+                                    : 'Máy đang hiển thị cảnh báo hết giờ',
+                                style: textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: (isSendingCommand || isSelectionMode)
+                                    ? null
+                                    : onGrantTime,
+                                icon: const Icon(
+                                  Icons.more_time_rounded,
+                                  size: 18,
+                                ),
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(44),
+                                ),
+                                label: const Text('Cho thêm giờ'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: (isSendingCommand || isSelectionMode)
+                                    ? null
+                                    : onDeny,
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(44),
+                                  foregroundColor: AppColors.coral,
+                                  side: const BorderSide(
+                                    color: AppColors.coral,
+                                  ),
+                                ),
+                                child: const Text('Từ chối'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _QuickActionButton(
+                        icon: Icons.more_time_rounded,
+                        label: 'Thêm giờ',
+                        accentColor: appColors.accent,
+                        enabled: !isSendingCommand && !isSelectionMode,
+                        onPressed: onGrantTime,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _QuickActionButton(
+                        icon: Icons.chat_bubble_rounded,
+                        label: 'Nhắn/Cảnh báo',
+                        accentColor: const Color(0xFF2563EB),
+                        enabled: !isSendingCommand && !isSelectionMode,
+                        onPressed: onSendMessage,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _QuickActionButton(
+                        icon: device.isLockedByParent
+                            ? Icons.lock_open_rounded
+                            : Icons.lock_rounded,
+                        label: device.isLockedByParent
+                            ? 'Mở khóa'
+                            : 'Khóa máy',
+                        accentColor: device.isLockedByParent
+                            ? AppColors.emerald
+                            : const Color(0xFF7C3AED),
+                        emphasized: device.isLockedByParent,
+                        enabled: !isSendingCommand && !isSelectionMode,
+                        onPressed: onToggleLock,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _QuickActionButton(
+                        icon: Icons.power_settings_new_rounded,
+                        label: 'Tắt máy',
+                        accentColor: AppColors.coral,
+                        enabled:
+                            online && !isSendingCommand && !isSelectionMode,
+                        onPressed: onShutdown,
+                      ),
+                    ),
+                  ],
+                ),
+                if (!online) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Tắt máy từ xa chỉ khả dụng khi máy đang Trực tuyến.',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: appColors.secondaryText,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickActionButton extends StatelessWidget {
+  const _QuickActionButton({
+    required this.icon,
+    required this.label,
+    required this.accentColor,
+    required this.enabled,
+    required this.onPressed,
+    this.emphasized = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color accentColor;
+  final bool enabled;
+  final VoidCallback onPressed;
+  final bool emphasized;
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = AppColors.of(context);
+    final backgroundColor = !enabled
+        ? appColors.subtleSurface.withValues(alpha: 0.65)
+        : emphasized
+        ? accentColor.withValues(alpha: appColors.isDark ? 0.28 : 0.16)
+        : accentColor.withValues(alpha: appColors.isDark ? 0.16 : 0.09);
+    final borderColor = !enabled
+        ? appColors.cardBorder
+        : emphasized
+        ? accentColor.withValues(alpha: 0.7)
+        : accentColor.withValues(alpha: appColors.isDark ? 0.42 : 0.28);
+    final foregroundColor = !enabled
+        ? appColors.secondaryText.withValues(alpha: 0.7)
+        : accentColor;
+
+    return Material(
+      color: backgroundColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: borderColor, width: emphasized ? 1.5 : 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: enabled ? onPressed : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18, color: foregroundColor),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: foregroundColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroShieldBanner extends StatelessWidget {
+  const _HeroShieldBanner({
+    required this.devices,
+    required this.onlineCount,
+    required this.now,
+  });
+
+  final List<DeviceStatus> devices;
+  final int onlineCount;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final todayPrefix = DateFormat('yyyy-MM-dd').format(now);
+    var totalDailySec = 0;
+    for (final d in devices) {
+      if (d.dailyDate.isEmpty || d.dailyDate == todayPrefix) {
+        totalDailySec += d.dailyTotalActiveSeconds < 0
+            ? 0
+            : d.dailyTotalActiveSeconds;
+      }
+    }
+    final hours = totalDailySec ~/ 3600;
+    final mins = (totalDailySec % 3600) ~/ 60;
+    final totalScreenTimeLabel = hours > 0 ? '${hours}g ${mins}p' : '${mins}p';
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: <Color>[Color(0xFF4F46E5), Color(0xFF2563EB)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: const Color(0xFF4F46E5).withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(
+                  Icons.verified_user_rounded,
+                  color: Colors.white,
+                  size: 26,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Gia đình đang được bảo vệ',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      onlineCount > 0
+                          ? '$onlineCount thiết bị đang kết nối trực tiếp'
+                          : 'Các máy tính hiện đang ngoại tuyến',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.86),
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          StreamBuilder<List<BlockedLog>>(
+            stream: FirestoreService.instance.watchBlockedLogs(limit: 100),
+            builder: (context, logSnap) {
+              final logs = logSnap.data ?? const <BlockedLog>[];
+              final blockedToday = logs.where((log) {
+                if (log.timestamp == null) {
+                  return false;
+                }
+                final local = log.timestamp!.toLocal();
+                return local.year == now.year &&
+                    local.month == now.month &&
+                    local.day == now.day &&
+                    !log.isSecurityAlert;
+              }).length;
+
+              return Row(
+                children: [
+                  Expanded(
+                    child: _BannerBentoStat(
+                      icon: Icons.devices_rounded,
+                      label: 'Trực tuyến',
+                      value: '$onlineCount/${devices.length} máy',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _BannerBentoStat(
+                      icon: Icons.shield_rounded,
+                      label: 'Chặn hôm nay',
+                      value: '$blockedToday trang',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _BannerBentoStat(
+                      icon: Icons.schedule_rounded,
+                      label: 'Tổng giải trí',
+                      value: totalScreenTimeLabel,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BannerBentoStat extends StatelessWidget {
+  const _BannerBentoStat({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: Colors.white, size: 17),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTheme.tabular(
+              const TextStyle(
+                color: Colors.white,
+                fontSize: 13.5,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.8),
+              fontSize: 11,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -1,0 +1,441 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — KidGuard (Self-Hosted Single-Family App)
+// ===============================================================
+//
+// Architecture:
+//   - Single-family Firebase project.
+//   - Parents authenticate in the mobile app via Firebase Auth (Email/Password).
+//   - Windows PC Agents use the Firebase Admin SDK (service account), which
+//     bypasses Firestore Security Rules.
+//   - No public or unauthenticated access is permitted anywhere.
+//
+// Collection: config
+// Document ID: global (singleton: /config/global)
+// Fields (all optional on create/update to support merge writes, strictly typed):
+//   - maxContinuousMinutes: int (1..1440) - max continuous screen time before break
+//   - resetBreakMinutes: int (1..1440) - required break duration to reset timer
+//   - parentPinHash: string (empty or 64-char SHA-256 hex) - hashed parent PIN
+//   - monitoredGames: list<string> (max 500 items) - tracked game process names
+//   - monitoredWebKeywords: list<string> (max 500 items) - tracked browser title keywords
+//   - customBlockedDomains: list<string> (max 2000 items) - parent-blocked domains
+//   - parentFcmTokens: list<string> (max 50 items) - parent FCM device tokens
+//   - blocklistSources: list<map> (max 50 items) - external blocklist feed configs
+//   - blockedDomainKeywords: list<string> (max 1000 items) - blocked domain substrings
+//   - blockedTitleKeywords: list<string> (max 1000 items) - blocked window title substrings
+//   - whitelistDomainKeywords: list<string> (max 1000 items) - domain allowlist substrings
+//   - enforceSafeSearch: bool - enforce DNS SafeSearch
+//   - enforceYoutubeRestrictedMode: bool - enforce YouTube Restricted Mode
+//   - blockIncognito: bool - disable browser incognito/private modes
+//   - blockVpn: bool - legacy alias for blocking VPN/proxy bypass tools
+//   - blockVpnAndProxy: bool - block VPN/proxy bypass tools
+//   - eyeCareEnabled: bool - enable eye-care break reminders
+//   - dailyQuotaEnabled: bool - enable global daily screen-time quota
+//   - weekdayDailyLimitMinutes: int (0..1440) - legacy Mon-Fri daily screen-time quota
+//   - weekendDailyLimitMinutes: int (0..1440) - legacy Sat-Sun daily screen-time quota
+//   - weekdayDailyQuotaMinutes: int (0..1440) - Mon-Fri daily screen-time quota
+//   - weekendDailyQuotaMinutes: int (0..1440) - Sat-Sun daily screen-time quota
+//
+// Collection: devices
+// Document ID: {deviceId} (created by PC Agent via Admin SDK)
+// Telemetry fields (PC Agent managed; immutable from client updates):
+//   - deviceId: string
+//   - isOnline: bool
+//   - lastHeartbeat: timestamp (nullable)
+//   - currentApp: string
+//   - currentWindowTitle: string
+//   - activeSeconds: int
+//   - breakSeconds: int
+//   - bonusSeconds: int
+//   - isAlertShowing: bool
+//   - extraTimeRequestedAt: timestamp (nullable)
+//   - dailyDate: string
+//   - dailyTotalActiveSeconds: int
+//   - dailyAppUsage: map<string, int>
+//   - weeklyUsage: map (daily totals history)
+//   - weeklyHistory: map (per-day activeSeconds & blockedCount history)
+//   - isLockedByParent: bool
+// Parent-editable fields:
+//   - deviceName: string (1..100 chars)
+//   - customMaxContinuousMinutes: int (1..1440) or null
+//   - customResetBreakMinutes: int (1..1440) or null
+//   - curfewEnabled: bool
+//   - curfewStart: string ('' or HH:MM 24h)
+//   - curfewEnd: string ('' or HH:MM 24h)
+//   - weekendCurfewStart: string ('' or HH:MM 24h)
+//   - weekendCurfewEnd: string ('' or HH:MM 24h)
+//   - curfewAction: string ('LOCK_SCREEN' | 'SHUTDOWN')
+//   - focusModeUntil: timestamp or null
+//   - parentModeUntil: timestamp or null
+//   - rewardBankMinutes: int (0..10000)
+//   - dailyQuotaEnabled: bool
+//   - weekdayDailyLimitMinutes: int (0..1440) or null
+//   - weekendDailyLimitMinutes: int (0..1440) or null
+//   - customWeekdayQuotaMinutes: int (0..1440) or null
+//   - customWeekendQuotaMinutes: int (0..1440) or null
+//   - lastActionSummary: string (0..300 chars)
+//
+// Subcollection: devices/{deviceId}/commands
+// Document ID: {commandId} (auto-ID)
+// Fields (immutable once created; PC Agent updates status via Admin SDK):
+//   - type: string (required, enum of 13 valid remote commands)
+//   - status: string (required, must be 'PENDING' on create)
+//   - createdAt: timestamp (required, must equal request.time on create)
+//   - minutes: int (optional, 0..1440; >= 1 for GRANT_TIME) - used by GRANT_TIME, SET_PARENT_MODE
+//   - message: string (optional, 0..500 chars) - used by GRANT_TIME, DENY, SEND_MESSAGE, SHUTDOWN, LOCK_NOW
+//   - requireClose: bool (optional) - used by SEND_MESSAGE
+//   - delaySeconds: int (optional, 0..3600) - used by SHUTDOWN
+//   - actedBy: string (optional, 0..100 chars) - parent role label ('Bố', 'Mẹ', etc.)
+//   - useRewardBank: bool (optional) - whether GRANT_TIME deducted from rewardBankMinutes
+//
+// Collection: blocked_logs
+// Document ID: {logId} (created by PC Agent via Admin SDK; immutable from client)
+// Fields:
+//   - deviceId: string
+//   - deviceName: string
+//   - domain: string
+//   - category: string
+//   - timestamp: timestamp
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the user is an authenticated parent (non-anonymous Firebase Auth user
+    // in this single-family self-hosted project)
+    function isParent() {
+      return isAuthenticated() &&
+             request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // Check if user owns the resource (standard helper)
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify UID hasn't been tampered with on create (standard helper)
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure uid field is not modified on update (standard helper)
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that protected/immutable fields were not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate a list type and maximum size bound
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    // Validate an optional list field (if present, must be a list within maxSize)
+    function isValidOptionalList(data, field, maxSize) {
+      return !(field in data) || isValidList(data[field], maxSize);
+    }
+
+    // Validate an optional boolean field
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    // Validate an optional integer field within [minVal, maxVal]
+    function isValidOptionalInt(data, field, minVal, maxVal) {
+      return !(field in data) ||
+             (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    // Validate an optional nullable integer field within [minVal, maxVal]
+    function isValidOptionalNullableInt(data, field, minVal, maxVal) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    // Validate an optional string field within [minLen, maxLen]
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+             (data[field] is string &&
+              data[field].size() >= minLen &&
+              data[field].size() <= maxLen);
+    }
+
+    // Validate an optional nullable timestamp field
+    function isValidOptionalNullableTimestamp(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] is timestamp;
+    }
+
+    // Validate optional SHA-256 hex PIN hash (or empty string if unset)
+    function isValidOptionalPinHash(data, field) {
+      return !(field in data) ||
+             (data[field] is string &&
+              (data[field].size() == 0 ||
+               (data[field].size() == 64 &&
+                data[field].matches('^[a-fA-F0-9]{64}$'))));
+    }
+
+    // Validate optional curfew time string: empty '' or 24-hour 'HH:MM'
+    function isValidOptionalCurfewTime(data, field) {
+      return !(field in data) ||
+             (data[field] is string &&
+              (data[field].size() == 0 ||
+               data[field].matches('^([01]\\d|2[0-3]):[0-5]\\d$')));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    // Validate config/global document on both create and update
+    function isValidGlobalConfig(data) {
+      return hasOnlyAllowedFields([
+               'maxContinuousMinutes',
+               'resetBreakMinutes',
+               'parentPinHash',
+               'monitoredGames',
+               'monitoredWebKeywords',
+               'customBlockedDomains',
+               'parentFcmTokens',
+               'blocklistSources',
+               'blockedDomainKeywords',
+               'blockedTitleKeywords',
+               'whitelistDomainKeywords',
+               'enforceSafeSearch',
+               'enforceYoutubeRestrictedMode',
+               'blockIncognito',
+               'blockVpn',
+               'blockVpnAndProxy',
+               'eyeCareEnabled',
+               'dailyQuotaEnabled',
+               'weekdayDailyLimitMinutes',
+               'weekendDailyLimitMinutes',
+               'weekdayDailyQuotaMinutes',
+               'weekendDailyQuotaMinutes'
+             ]) &&
+             isValidOptionalInt(data, 'maxContinuousMinutes', 1, 1440) &&
+             isValidOptionalInt(data, 'resetBreakMinutes', 1, 1440) &&
+             isValidOptionalPinHash(data, 'parentPinHash') &&
+             isValidOptionalList(data, 'monitoredGames', 500) &&
+             isValidOptionalList(data, 'monitoredWebKeywords', 500) &&
+             isValidOptionalList(data, 'customBlockedDomains', 2000) &&
+             isValidOptionalList(data, 'parentFcmTokens', 50) &&
+             isValidOptionalList(data, 'blocklistSources', 50) &&
+             isValidOptionalList(data, 'blockedDomainKeywords', 1000) &&
+             isValidOptionalList(data, 'blockedTitleKeywords', 1000) &&
+             isValidOptionalList(data, 'whitelistDomainKeywords', 1000) &&
+             isValidOptionalBool(data, 'enforceSafeSearch') &&
+             isValidOptionalBool(data, 'enforceYoutubeRestrictedMode') &&
+             isValidOptionalBool(data, 'blockIncognito') &&
+             isValidOptionalBool(data, 'blockVpn') &&
+             isValidOptionalBool(data, 'blockVpnAndProxy') &&
+             isValidOptionalBool(data, 'eyeCareEnabled') &&
+             isValidOptionalBool(data, 'dailyQuotaEnabled') &&
+             isValidOptionalInt(data, 'weekdayDailyLimitMinutes', 0, 1440) &&
+             isValidOptionalInt(data, 'weekendDailyLimitMinutes', 0, 1440) &&
+             isValidOptionalInt(data, 'weekdayDailyQuotaMinutes', 0, 1440) &&
+             isValidOptionalInt(data, 'weekendDailyQuotaMinutes', 0, 1440);
+    }
+
+    // Validate devices/{deviceId} document on parent update
+    function isValidDeviceUpdate(data) {
+      return hasOnlyAllowedFields([
+               // PC Agent telemetry fields (immutable from client)
+               'deviceId',
+               'isOnline',
+               'lastHeartbeat',
+               'currentApp',
+               'currentWindowTitle',
+               'activeSeconds',
+               'breakSeconds',
+               'bonusSeconds',
+               'isAlertShowing',
+               'extraTimeRequestedAt',
+               'dailyDate',
+               'dailyTotalActiveSeconds',
+               'dailyAppUsage',
+               'weeklyUsage',
+               'weeklyHistory',
+               'isLockedByParent',
+               // Parent-editable settings fields
+               'deviceName',
+               'customMaxContinuousMinutes',
+               'customResetBreakMinutes',
+               'curfewEnabled',
+               'curfewStart',
+               'curfewEnd',
+               'weekendCurfewStart',
+               'weekendCurfewEnd',
+               'curfewAction',
+               'focusModeUntil',
+               'parentModeUntil',
+               'rewardBankMinutes',
+               'dailyQuotaEnabled',
+               'weekdayDailyLimitMinutes',
+               'weekendDailyLimitMinutes',
+               'customWeekdayQuotaMinutes',
+               'customWeekendQuotaMinutes',
+               'lastActionSummary'
+             ]) &&
+             // Protect PC Agent telemetry fields from client tampering
+             areImmutableFieldsUnchanged([
+               'deviceId',
+               'isOnline',
+               'lastHeartbeat',
+               'currentApp',
+               'currentWindowTitle',
+               'activeSeconds',
+               'breakSeconds',
+               'bonusSeconds',
+               'isAlertShowing',
+               'extraTimeRequestedAt',
+               'dailyDate',
+               'dailyTotalActiveSeconds',
+               'dailyAppUsage',
+               'weeklyUsage',
+               'weeklyHistory',
+               'isLockedByParent'
+             ]) &&
+             (!('weeklyHistory' in data) ||
+              data.weeklyHistory == null ||
+              data.weeklyHistory is map) &&
+             isValidOptionalString(data, 'deviceName', 1, 100) &&
+             isValidOptionalNullableInt(data, 'customMaxContinuousMinutes', 1, 1440) &&
+             isValidOptionalNullableInt(data, 'customResetBreakMinutes', 1, 1440) &&
+             isValidOptionalBool(data, 'curfewEnabled') &&
+             isValidOptionalCurfewTime(data, 'curfewStart') &&
+             isValidOptionalCurfewTime(data, 'curfewEnd') &&
+             isValidOptionalCurfewTime(data, 'weekendCurfewStart') &&
+             isValidOptionalCurfewTime(data, 'weekendCurfewEnd') &&
+             (!('curfewAction' in data) ||
+              data.curfewAction in ['LOCK_SCREEN', 'SHUTDOWN']) &&
+             isValidOptionalNullableTimestamp(data, 'focusModeUntil') &&
+             isValidOptionalNullableTimestamp(data, 'parentModeUntil') &&
+             isValidOptionalInt(data, 'rewardBankMinutes', 0, 10000) &&
+             isValidOptionalBool(data, 'dailyQuotaEnabled') &&
+             isValidOptionalNullableInt(data, 'weekdayDailyLimitMinutes', 0, 1440) &&
+             isValidOptionalNullableInt(data, 'weekendDailyLimitMinutes', 0, 1440) &&
+             isValidOptionalNullableInt(data, 'customWeekdayQuotaMinutes', 0, 1440) &&
+             isValidOptionalNullableInt(data, 'customWeekendQuotaMinutes', 0, 1440) &&
+             isValidOptionalString(data, 'lastActionSummary', 0, 300);
+    }
+
+    // Validate devices/{deviceId}/commands/{commandId} on parent create
+    function isValidDeviceCommand(data) {
+      let validCommandTypes = [
+        'GRANT_15',
+        'GRANT_30',
+        'GRANT_TIME',
+        'DENY',
+        'SEND_MESSAGE',
+        'SHUTDOWN',
+        'CANCEL_SHUTDOWN',
+        'UNLINK',
+        'RESET_TIMER',
+        'LOCK_NOW',
+        'UNLOCK_NOW',
+        'REFRESH_CONFIG',
+        'SET_PARENT_MODE'
+      ];
+
+      return hasOnlyAllowedFields([
+               'type',
+               'status',
+               'createdAt',
+               'minutes',
+               'message',
+               'requireClose',
+               'delaySeconds',
+               'actedBy',
+               'useRewardBank'
+             ]) &&
+             hasRequiredFields(['type', 'status', 'createdAt']) &&
+             data.type is string &&
+             data.type in validCommandTypes &&
+             data.status is string &&
+             data.status == 'PENDING' &&
+             data.createdAt is timestamp &&
+             data.createdAt == request.time &&
+             isValidOptionalInt(data, 'minutes', 0, 1440) &&
+             (data.type != 'GRANT_TIME' || !('minutes' in data) || data.minutes >= 1) &&
+             isValidOptionalString(data, 'message', 0, 500) &&
+             isValidOptionalBool(data, 'requireClose') &&
+             isValidOptionalInt(data, 'delaySeconds', 0, 3600) &&
+             isValidOptionalString(data, 'actedBy', 0, 100) &&
+             isValidOptionalBool(data, 'useRewardBank');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Global configuration (singleton document: config/global)
+    match /config/global {
+      allow read: if isParent();
+      allow create: if isParent() && isValidGlobalConfig(request.resource.data);
+      allow update: if isParent() && isValidGlobalConfig(request.resource.data);
+      allow delete: if false;
+    }
+
+    // 2. Managed child PC devices
+    match /devices/{deviceId} {
+      allow read: if isParent();
+      // Devices are registered by the PC Agent using Firebase Admin SDK
+      allow create: if false;
+      allow update: if isParent() && isValidDeviceUpdate(request.resource.data);
+      allow delete: if isParent();
+
+      // 3. Remote parent commands subcollection
+      match /commands/{commandId} {
+        allow read: if isParent();
+        allow create: if isParent() &&
+                         exists(/databases/$(database)/documents/devices/$(deviceId)) &&
+                         isValidDeviceCommand(request.resource.data);
+        // Commands are immutable from clients; PC Agent marks status via Admin SDK
+        allow update: if false;
+        allow delete: if isParent();
+      }
+    }
+
+    // 4. Blocked web/security event logs (created by PC Agent via Admin SDK)
+    match /blocked_logs/{logId} {
+      allow read: if isParent();
+      allow create: if false;
+      allow update: if false;
+      allow delete: if isParent();
+    }
+
+    // 5. Default deny-all rule for any other path
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

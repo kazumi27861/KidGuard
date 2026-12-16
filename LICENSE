@@ -1,0 +1,58 @@
+KidGuard Personal & Non-Commercial Open-Core License
+Copyright (c) 2026 KidGuard Authors
+
+================================================================================
+TOM TAT TIENG VIET (BAN TOM TAT THAM KHAO)
+================================================================================
+1. Mien phi cho ca nhan & gia dinh: Ban duoc phep tai ve, su dung, fork ma
+   nguon Android App (mobile-app/) de tu dong goi file APK chay voi du an
+   Firebase rieng cua gia dinh minh, hoac su dung cho muc dich giao duc/nghien
+   cuu phi loi nhuan.
+2. Cam thuong mai hoa & ban lai: Nghiem cam moi hanh vi sao chep, sua ten
+   (rebrand), dong goi lai hoac cung cap dich vu co thu phi (SaaS/ban ban quyen)
+   tu ma nguon hoac bo cai dat KidGuard khi chua co van ban dong y cua tac gia.
+3. Phan PC Agent (KidGuard_Setup_Public.exe): Duoc phat hanh duoi dang phan mem
+   mien phi dong ma nguon (Proprietary Freeware) danh rieng cho ca nhan va gia
+   dinh su dung; khong duoc phep dich nguoc hoac phan phoi thuong mai.
+
+================================================================================
+TERMS AND CONDITIONS (ENGLISH BINDING LICENSE)
+================================================================================
+
+1. Grant of License for Source-Available Components (`mobile-app/`, `docs/`, `firestore.rules`, `tools/`):
+   Permission is hereby granted, free of charge, to any individual or household
+   to use, copy, modify, fork, and compile the Source-Available portions of
+   this repository strictly for **Personal, Family, Home, or Non-Profit
+   Educational use**. You may configure your own Firebase Spark project, customize
+   parental rules, and distribute builds internally within your own household.
+
+2. Commercial Use & Redistribution Restrictions:
+   You may **NOT**, without prior express written consent from the Copyright
+   Holder:
+   (a) Sell, rent, lease, sublicense, bundle, or commercially distribute the
+       Software or any derivative work;
+   (b) Use the Software, in whole or in part, to operate a paid or ad-supported
+       commercial service, managed parental-control SaaS, or commercial kiosk;
+   (c) Rebrand, remove copyright/attribution notices, or publish modified
+       versions on public app stores (such as Google Play) as a competing or
+       monetized product.
+
+3. Precompiled Windows PC Agent (`KidGuard_Setup_Public.exe`):
+   The Windows PC Agent installer provided via GitHub Releases is licensed as
+   **Proprietary Freeware** for Personal and Family use only. Decompiling,
+   reverse-engineering, modifying the binary, or redistributing it for
+   commercial purposes is strictly prohibited.
+
+4. Privacy Guarantee:
+   No third-party data collection or telemetry servers are operated by the
+   Authors. Users are solely responsible for securing their own Firebase
+   project credentials (`firebase-admin.json` and `google-services.json`).
+
+5. Disclaimer of Warranty & Limitation of Liability:
+   THE SOFTWARE AND PRECOMPILED BINARIES ARE PROVIDED "AS IS", WITHOUT WARRANTY
+   OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+   OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
+   IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+   DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR
+   OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE
+   OR OTHER DEALINGS IN THE SOFTWARE.
