@@ -9,3 +9,6 @@ name = "kidguard-fcm-relay"
 main = "src/index.js"
 compatibility_date = "2024-11-01"
 workers_dev = true
+
+[vars]
+WEB_APP_URL = "https://kidguard.pages.dev"
