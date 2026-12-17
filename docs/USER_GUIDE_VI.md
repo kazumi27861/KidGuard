@@ -1,8 +1,8 @@
-# 📘 Hướng dẫn sử dụng chi tiết KidGuard v3.0.0 (Tiếng Việt)
+# 📘 Hướng dẫn sử dụng chi tiết KidGuard v3.0.1 (Tiếng Việt)
 
 [🇬🇧 English User Guide](USER_GUIDE_EN.md) | [🏠 Trang chủ (README)](../README.md) | [☁️ Triển khai Cloud 0-JSON (Maintainer)](CLOUD_DEPLOY_GUIDE_VI.md)
 
-> **Phiên bản:** PC Agent `v3.0.0` | Android App `v3.0.0+7` | **Chất lượng:** 109 bài Unit Test tự động (67 xUnit + 31 Flutter + 11 Worker) | **Chế độ kết nối:** `cloud_shared` *(Mặc định — 0 file JSON)* / `self_hosted` *(Nâng cao — Tự chủ Firebase riêng)*
+> **Phiên bản:** PC Agent `v3.0.1` | Android App `v3.0.1+8` | **Chất lượng:** 110 bài Unit Test tự động (68 xUnit + 31 Flutter + 11 Worker) | **Chế độ kết nối:** `cloud_shared` *(Mặc định — 0 file JSON)* / `self_hosted` *(Nâng cao — Tự chủ Firebase riêng)*
 
 ---
 
@@ -18,7 +18,7 @@ Người dùng chỉ cần tải sẵn **2 tệp** từ trang **[GitHub Releases
 | 🔧 **Chế độ Nâng cao — Tự chủ Firebase riêng (`Self-hosted`)** | 1 dự án Firebase Spark miễn phí của riêng gia đình + `firebase-admin.json` (PC) + `google-services.json` hoặc Mã QR (Android) | **~5 phút** | Toàn bộ dữ liệu nằm 100% trên dự án Firebase của gia đình bạn; `firebase-admin.json` khóa quyền cho `SYSTEM`/`Administrators`. |
 
 > [!NOTE]
-> **Ghi chú quan trọng về chế độ Cloud cộng đồng:** Chế độ **"Dùng ngay — 0 file JSON"** hoạt động tức thì trên bản Release `v3.0.0` đã được maintainer điền `cloud-config.json` (xem [CLOUD_DEPLOY_GUIDE_VI.md](CLOUD_DEPLOY_GUIDE_VI.md)). Nếu bạn dùng bản tự biên dịch hoặc fork chưa điền `CloudDefaults`, cả PC lẫn Android sẽ hiển thị thông báo hướng dẫn chuyển sang **Chế độ Nâng cao — Tự chủ Firebase riêng**.
+> **Sẵn sàng dùng ngay trên Release `v3.0.1`:** Bản cài công khai trên **[GitHub Releases](../../../releases)** đã được kết nối sẵn máy chủ Cloud gia đình + Cloudflare Worker FCM miễn phí — chỉ cần tải 2 tệp và tạo tài khoản Email/Mật khẩu là dùng ngay trong 30 giây. *(Chỉ fork/tự biên dịch riêng chưa chạy `.\apply-cloud-config.ps1` mới cần xem [CLOUD_DEPLOY_GUIDE_VI.md](CLOUD_DEPLOY_GUIDE_VI.md) hoặc dùng Chế độ Tự chủ).*
 
 ---
 
@@ -36,9 +36,9 @@ Người dùng chỉ cần tải sẵn **2 tệp** từ trang **[GitHub Releases
    - Hệ thống tự khởi tạo cấu hình mặc định cho riêng gia đình bạn tại `/families/{uid}/config/global` và đồng bộ mã thông báo đẩy FCM.
 
 ### Bước 3: Liên kết Máy tính với Tài khoản vừa tạo
-1. Trên máy tính của con, tại cửa sổ **"Liên kết thiết bị KidGuard v3.0"** *(hoặc nhấp chuột phải biểu tượng KidGuard dưới khay hệ thống → chọn **"Đăng nhập / Liên kết tài khoản"**)*:
+1. Trên máy tính của con, tại cửa sổ **"Liên kết thiết bị KidGuard v3.0.1"** *(hoặc nhấp chuột phải biểu tượng KidGuard dưới khay hệ thống → chọn **"Đăng nhập / Liên kết tài khoản"**)*:
    - Chọn tab **"☁️ Dùng ngay — 0 file JSON"** → chọn **"Đăng nhập"**.
-   - Nhập đúng **Email & Mật khẩu** vừa tạo trên điện thoại → bấm **"Đăng nhập"**.
+   - Nhập đúng **Email & Mật khẩu** vừa tạo trên điện thoại → bấm **"Đăng nhập"** *(nếu quên mật khẩu, cả app Android và cửa sổ PC đều có nút **"Quên mật khẩu?"** để gửi liên kết đặt lại qua email)*.
 2. Chọn **"Đăng ký máy tính mới"** (đặt tên máy dễ nhớ như `PC Phong Hoc - Be Minh` và giữ tick *Sử dụng mã phần cứng cố định* để tránh trùng khi cài lại Windows) hoặc **"Chọn thay thế máy đã có"** → bấm **"Lưu & Kích hoạt"**.
 3. Xong! PC đồng bộ nhịp thông minh mỗi 45 giây (và đẩy tức thì ngay khi đổi ứng dụng, đổi trạng thái hoặc có cảnh báo chặn) — mọi cảnh báo tức thì được chuyển tới điện thoại qua **Cloudflare Worker FCM Relay**.
 
@@ -161,7 +161,7 @@ Vì **KidGuard** là phần mềm **mã nguồn mở miễn phí trọn đời**
   - Xem **Trạng thái thông báo đẩy (FCM)** và chạm để đồng bộ lại token FCM nếu cần.
 - **Tự động cập nhật OTA an toàn kiểm tra `SHA256`:**
   - **Trên PC (`autoUpdatePc`):** Bật công tắc **"Tự động cập nhật PC Agent"** để `KidGuard.Service` định kỳ kiểm tra GitHub Releases, xác minh mã băm **`SHA256`** đối chiếu `SHA256SUMS.txt` và tự cài đè âm thầm (giữ nguyên toàn bộ cấu hình, chế độ kết nối & phiên đăng nhập).
-  - **Trên Android:** Bấm **"Phiên bản v3.0.0+7 & Kiểm tra cập nhật"** → khi có bản mới, ứng dụng tải APK ngay trong app kèm **thanh tiến trình `%`**, tự kiểm tra `SHA256` và mở trình cài đặt Android chỉ với 1 chạm.
+  - **Trên Android:** Bấm **"Phiên bản v3.0.1+8 & Kiểm tra cập nhật"** → khi có bản mới, ứng dụng tải APK ngay trong app kèm **thanh tiến trình `%`**, tự kiểm tra `SHA256` và mở trình cài đặt Android chỉ với 1 chạm.
 - **Giới hạn mặc định toàn gia đình** & **Đổi mã PIN phụ huynh trên PC**.
 
 ---
@@ -169,7 +169,7 @@ Vì **KidGuard** là phần mềm **mã nguồn mở miễn phí trọn đời**
 ## Phần 4: Menu Khay Hệ thống PC & Cách Gỡ Cài Đặt An Toàn
 
 Nhấp chuột phải vào biểu tượng chiếc khiên **KidGuard** cạnh đồng hồ Windows (góc dưới phải màn hình):
-- **Đăng nhập / Liên kết tài khoản** *(có khóa PIN khi máy đã liên kết)*: Mở cửa sổ *Liên kết thiết bị KidGuard v3.0* để đăng nhập Cloud, đổi tài khoản gia đình, chuyển sang Tự chủ Firebase riêng, hoặc thay thế máy tính cũ.
+- **Đăng nhập / Liên kết tài khoản** *(có khóa PIN khi máy đã liên kết)*: Mở cửa sổ *Liên kết thiết bị KidGuard v3.0.1* để đăng nhập Cloud, đổi tài khoản gia đình, chuyển sang Tự chủ Firebase riêng, hoặc thay thế máy tính cũ.
 - **Trạng thái:** Xem chế độ kết nối (`Cloud gia đình (0 file JSON)` hoặc `Tự chủ Firebase riêng`), tài khoản phụ huynh đang liên kết, phiên chơi, hạn mức ngày, và thông số đồng bộ.
 - **Tạo mã QR ghép đôi:** Chọn tệp `google-services.json` để hiển thị mã QR ghép đôi 2 giây với App Android ở chế độ Tự chủ (chỉ chứa 4 trường client công khai, tuyệt đối không chứa `private_key`).
 - **Chế độ Bố/mẹ dùng máy (Cần PIN):** Bật nhanh 30/60/120 phút khi bố mẹ mượn máy tính của con.

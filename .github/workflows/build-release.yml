@@ -12,7 +12,7 @@ on:
         description: 'Release tag (used when publishing a GitHub Release)'
         type: string
         required: false
-        default: 'v2.2.0'
+        default: 'v3.0.1'
   push:
     tags:
       - 'v*'
@@ -76,6 +76,14 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Setup Node.js and run Cloudflare Worker unit tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Test Cloudflare Worker FCM Relay
+        run: node --test cloud-relay/test/worker.test.mjs
+
       - name: Analyze and run Flutter unit tests
         working-directory: mobile-app
         run: |
@@ -97,7 +105,7 @@ jobs:
         if: steps.check_secret.outputs.configured == 'true'
         working-directory: mobile-app
         run: |
-          flutter build apk --release
+          flutter build apk --release --dart-define=KIDGUARD_PREFER_NATIVE_FIREBASE=true
           mkdir -p ../releases/Android
           cp build/app/outputs/flutter-apk/app-release.apk ../releases/Android/KidGuard-Parent.apk
           ls -lh ../releases/Android/KidGuard-Parent.apk

@@ -1,8 +1,8 @@
-# 📗 KidGuard v3.0.0 Complete User Guide (English)
+# 📗 KidGuard v3.0.1 Complete User Guide (English)
 
 [🇻🇳 Hướng dẫn tiếng Việt](USER_GUIDE_VI.md) | [🏠 Home (README_EN)](../README_EN.md) | [☁️ Cloud Go-Live Guide (VI)](CLOUD_DEPLOY_GUIDE_VI.md)
 
-> **Version:** PC Agent `v3.0.0` | Android App `v3.0.0+7` | **Quality:** 109 Automated Unit Tests (67 xUnit + 31 Flutter + 11 Worker) | **Connection Modes:** `cloud_shared` *(Default — Zero-JSON)* / `self_hosted` *(Advanced — Own Firebase)*
+> **Version:** PC Agent `v3.0.1` | Android App `v3.0.1+8` | **Quality:** 110 Automated Unit Tests (68 xUnit + 31 Flutter + 11 Worker) | **Connection Modes:** `cloud_shared` *(Default — Zero-JSON)* / `self_hosted` *(Advanced — Own Firebase)*
 
 ---
 
@@ -18,7 +18,7 @@ Parents only need **2 prebuilt files** from **[GitHub Releases](../../../release
 | 🔧 **Advanced — Self-Hosted Firebase (`self_hosted`)** | 1 free Firebase Spark project owned by your family + `firebase-admin.json` (PC) + `google-services.json` or QR Code (Android) | **~5 minutes** | 100% of data stays inside your family's own Firebase project; `firebase-admin.json` is ACL-locked to `SYSTEM`/`Administrators`. |
 
 > [!NOTE]
-> **Note on Community Cloud Mode:** Zero-JSON Family Cloud works out of the box on official `v3.0.0` releases where the maintainer has populated `cloud-config.json` (see [CLOUD_DEPLOY_GUIDE_VI.md](CLOUD_DEPLOY_GUIDE_VI.md)). If you run an unconfigured self-build or fork where `CloudDefaults` is empty, both the PC Tray and Android app automatically display clear guidance to switch to **Advanced Self-Hosted Mode**.
+> **Live out of the box on Release `v3.0.1`:** Official builds on **[GitHub Releases](../../../releases)** are pre-connected to the free Family Cloud + Cloudflare Worker FCM relay — simply download both files, create an account, and start in 30 seconds. *(Only fork maintainers building their own isolated backend need [CLOUD_DEPLOY_GUIDE_VI.md](CLOUD_DEPLOY_GUIDE_VI.md)).*
 
 ---
 
@@ -36,9 +36,9 @@ Parents only need **2 prebuilt files** from **[GitHub Releases](../../../release
    - The app automatically initializes your isolated `/families/{uid}/config/global` defaults and syncs your FCM push token.
 
 ### Step 3: Link the PC to Your New Account
-1. On the child's PC, in the **"Liên kết thiết bị KidGuard v3.0"** window *(or right-click the KidGuard System Tray shield → **"Đăng nhập / Liên kết tài khoản"**)*:
+1. On the child's PC, in the **"Liên kết thiết bị KidGuard v3.0.1"** window *(or right-click the KidGuard System Tray shield → **"Đăng nhập / Liên kết tài khoản"**)*:
    - Stay on the **"☁️ Dùng ngay — 0 file JSON"** tab → select **"Đăng nhập"** (*Sign in*).
-   - Enter the exact **Email & Password** created on your phone → click **"Đăng nhập"**.
+   - Enter the exact **Email & Password** created on your phone → click **"Đăng nhập"** *(both Android & PC login screens include a **"Quên mật khẩu?"** / Forgot Password button if you ever need a password reset email)*.
 2. Choose **"Đăng ký máy tính mới"** (*Register new PC*, e.g., `Study PC - Minh`, keeping hardware-ID binding checked to prevent duplicates after Windows reinstalls) or **"Chọn thay thế máy đã có"** (*Replace existing PC*) → click **"Lưu & Kích hoạt"** (*Save & Activate*).
 3. Done! The PC syncs heartbeats on a smart 45-second cadence (with instant sync whenever the active app, lock state, or alerts change), while instant push alerts flow through the **Cloudflare Worker FCM Relay**.
 
@@ -161,7 +161,7 @@ Because **KidGuard** is a **free, non-commercial open-source project**, it does 
   - Check **FCM Push Status** (`Trạng thái thông báo đẩy (FCM)`) and tap to resync your device token anytime.
 - **SHA-256 Verified OTA Auto-Updates:**
   - **Windows PC (`autoUpdatePc`):** Toggle **"Tự động cập nhật PC Agent"** so `KidGuard.Service` automatically checks GitHub Releases, verifies **`SHA256`** against `SHA256SUMS.txt`, and performs a silent in-place upgrade while preserving all local settings, connection mode, and credentials.
-  - **Android App:** Tap **"Phiên bản v3.0.0+7 & Kiểm tra cập nhật"** → download and install the new APK directly inside the app with a live **`%` progress bar** and automatic `SHA256` verification.
+  - **Android App:** Tap **"Phiên bản v3.0.1+8 & Kiểm tra cập nhật"** → download and install the new APK directly inside the app with a live **`%` progress bar** and automatic `SHA256` verification.
 - **Global Limits** & **Change PC Parent PIN**.
 
 ---
@@ -169,7 +169,7 @@ Because **KidGuard** is a **free, non-commercial open-source project**, it does 
 ## Part 4: PC System Tray & Safe PIN-Protected Uninstallation
 
 Right-click the **KidGuard** shield icon in the Windows notification area:
-- **Sign In / Link Account (`Đăng nhập / Liên kết tài khoản`, PIN-protected when linked):** Open the *Liên kết thiết bị KidGuard v3.0* window to sign in to Cloud mode, switch family accounts, switch to Self-Hosted Firebase, or re-link an existing PC profile.
+- **Sign In / Link Account (`Đăng nhập / Liên kết tài khoản`, PIN-protected when linked):** Open the *Liên kết thiết bị KidGuard v3.0.1* window to sign in to Cloud mode, switch family accounts, switch to Self-Hosted Firebase, or re-link an existing PC profile.
 - **Status (`Trạng thái`):** Inspect connection mode (`Cloud gia đình (0 file JSON)` vs `Tự chủ Firebase riêng`), linked parent account, live session usage, daily quota, and sync state.
 - **Generate Pairing QR (`Tạo mã QR ghép đôi`):** Select `google-services.json` to display a 2-second pairing QR code for Self-Hosted Android setup (contains only 4 public client fields, never `private_key`).
 - **Parent Mode (`Chế độ Bố/mẹ dùng máy`):** Unlock full unrestricted access for `30 / 60 / 120` minutes with your parent PIN.

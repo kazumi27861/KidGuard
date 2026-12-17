@@ -98,3 +98,4 @@ desktop.ini
 *.tmp
 __pycache__/
 *.pyc
+releases/SHA256SUMS.txt
