@@ -18,12 +18,12 @@ export const CLOUD_DEFAULTS: CloudDefaultsConfig = {
   projectId: 'kidguard-cloud-31680',
   apiKey: 'AIzaSyDUU7CmNW2dYeF43jRasjyRfKMhcUoq_9Q',
   appId: '1:618904477836:android:0e81b40dbfb89981a25ba9',
-  webAppId: '',
+  webAppId: '1:618904477836:web:b2176a182b7e7e42a25ba9',
   messagingSenderId: '618904477836',
   storageBucket: 'kidguard-cloud-31680.firebasestorage.app',
   authDomain: 'kidguard-cloud-31680.firebaseapp.com',
   pushRelayUrl: 'https://kidguard-fcm-relay.kidguard-fcm-relay.workers.dev',
-  vapidKey: '',
+  vapidKey: 'BKOCA_AePUzbMyfL_Toe58i6fW3eAYNlF2UFAGeGb_Agcr1UXJK155hRSS-85Sj0mzSdVQv3OAciC-pZ1EVQkL0',
 };
 
 export function hasRequiredCloudFields(cfg: {
