@@ -40,6 +40,7 @@ releases/PC/KidGuard_Setup.exe
 releases/PC/KidGuard_Setup_Public.exe
 releases/Android/*.apk
 releases/Android/*.aab
+releases/*.pdf
 
 # Video tutorial intermediate audio/clips & rendered MP4s (upload videos via GitHub Releases)
 docs/video-tutorial/

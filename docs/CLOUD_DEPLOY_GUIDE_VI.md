@@ -1,12 +1,12 @@
-# ☁️ Checklist Go-Live 5 Phút cho Maintainer — KidGuard v3.0.0 (Cloud 0-JSON)
+# ☁️ Checklist Go-Live 5 Phút cho Maintainer — KidGuard v3.0.x (Cloud 0-JSON)
 
 [🏠 Trang chủ (README)](../README.md) | [📘 Hướng dẫn sử dụng (VI)](USER_GUIDE_VI.md) | [⚡ Chi tiết Cloudflare Worker Relay](../cloud-relay/DEPLOY_VI.md)
 
-Tài liệu này là checklist thực chiến giúp **Maintainer (chủ dự án)** triển khai hệ thống phụ trợ **Cloud Gia Đình ("Dùng ngay — 0 file JSON")** hoàn toàn **0 đồng** trên **Firebase Spark + Cloudflare Workers Free** và đóng gói bộ cài công khai **`v3.0.0`** không chứa bất kỳ khóa quản trị (`firebase-admin.json`) nào.
+Tài liệu này là checklist thực chiến giúp **Maintainer (chủ dự án)** triển khai hệ thống phụ trợ **Cloud Gia Đình ("Dùng ngay — 0 file JSON")** hoàn toàn **0 đồng** trên **Firebase Spark + Cloudflare Workers Free** và đóng gói bộ cài công khai **`v3.0.x`** không chứa bất kỳ khóa quản trị (`firebase-admin.json`) nào.
 
 ---
 
-## Kiến trúc vận hành Cloud v3.0.0 (Tóm tắt)
+## Kiến trúc vận hành Cloud v3.0.x (Tóm tắt)
 
 - **Cô lập dữ liệu theo từng gia đình:** Mọi gia đình đăng ký bằng Email/Mật khẩu được cấp `familyUid` riêng từ Firebase Auth và chỉ đọc/ghi được nhánh `/families/{familyUid}/...` theo [`firestore.rules`](../firestore.rules). Chế độ Tự chủ (`self_hosted`) cũ ở nhánh gốc (`/config/global`, `/devices/...`, `/blocked_logs/...`) vẫn hoạt động song song.
 - **Bảo mật 0 khóa trên máy người dùng:** PC Agent không dùng `firebase-admin.json` ở chế độ Cloud; phiên đăng nhập được mã hóa bằng **Windows DPAPI (`DataProtectionScope.LocalMachine`)** trong `cloud_session.dat`. Thông báo đẩy FCM đi qua **Cloudflare Worker (`kidguard-fcm-relay`)** xác thực Firebase ID Token trước khi dùng secret gửi FCM HTTP v1.
@@ -150,9 +150,9 @@ cd ..
    Get-Content .\releases\SHA256SUMS.txt
    ```
 
-4. **Phát hành GitHub Release `v3.0.0`:**
+4. **Phát hành GitHub Release (ví dụ `v3.0.3`):**
    - Kiểm tra lần cuối: `KidGuard_Setup_Public.exe` và `KidGuard-Parent-Public.apk` tuyệt đối **không** chứa `firebase-adminsdk` hay `BEGIN PRIVATE KEY`.
-   - Tạo tag & Release **`v3.0.0`** trên GitHub, chỉ đính kèm **3 tệp công khai**:
+   - Tạo tag & Release (ví dụ **`v3.0.3`**) trên GitHub, chỉ đính kèm **3 tệp công khai**:
      1. `releases\PC\KidGuard_Setup_Public.exe`
      2. `releases\Android\KidGuard-Parent-Public.apk`
      3. `releases\SHA256SUMS.txt`

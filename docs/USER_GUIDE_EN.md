@@ -1,8 +1,8 @@
-# 📗 KidGuard v3.0.1 Complete User Guide (English)
+# 📗 KidGuard v3.0.3 Complete User Guide (English)
 
 [🇻🇳 Hướng dẫn tiếng Việt](USER_GUIDE_VI.md) | [🏠 Home (README_EN)](../README_EN.md) | [☁️ Cloud Go-Live Guide (VI)](CLOUD_DEPLOY_GUIDE_VI.md)
 
-> **Version:** PC Agent `v3.0.1` | Android App `v3.0.1+8` | **Quality:** 110 Automated Unit Tests (68 xUnit + 31 Flutter + 11 Worker) | **Connection Modes:** `cloud_shared` *(Default — Zero-JSON)* / `self_hosted` *(Advanced — Own Firebase)*
+> **Version:** PC Agent `v3.0.3` | Android App `v3.0.3+10` | **Quality:** 110 Automated Unit Tests (68 xUnit + 31 Flutter + 11 Worker) | **Connection Modes:** `cloud_shared` *(Default — Zero-JSON)* / `self_hosted` *(Advanced — Own Firebase)*
 
 ---
 
@@ -18,7 +18,7 @@ Parents only need **2 prebuilt files** from **[GitHub Releases](../../../release
 | 🔧 **Advanced — Self-Hosted Firebase (`self_hosted`)** | 1 free Firebase Spark project owned by your family + `firebase-admin.json` (PC) + `google-services.json` or QR Code (Android) | **~5 minutes** | 100% of data stays inside your family's own Firebase project; `firebase-admin.json` is ACL-locked to `SYSTEM`/`Administrators`. |
 
 > [!NOTE]
-> **Live out of the box on Release `v3.0.1`:** Official builds on **[GitHub Releases](../../../releases)** are pre-connected to the free Family Cloud + Cloudflare Worker FCM relay — simply download both files, create an account, and start in 30 seconds. *(Only fork maintainers building their own isolated backend need [CLOUD_DEPLOY_GUIDE_VI.md](CLOUD_DEPLOY_GUIDE_VI.md)).*
+> **Live out of the box on Release `v3.0.3`:** Official builds on **[GitHub Releases](../../../releases)** are pre-connected to the free Family Cloud + Cloudflare Worker FCM relay — simply download both files, create an account, and start in 30 seconds. If heavy community traffic ever approaches the shared Firebase Spark daily free quota, simply tap **"Chuyển chế độ Cloud / Tự chủ"** (*Switch Cloud / Self-Hosted Mode*) in **Tab 4 (Settings)** to switch to **Option B** and keep running 100% free with your own dedicated quota. *(Only fork maintainers building their own isolated backend need [CLOUD_DEPLOY_GUIDE_VI.md](CLOUD_DEPLOY_GUIDE_VI.md)).*
 
 ---
 
@@ -36,11 +36,12 @@ Parents only need **2 prebuilt files** from **[GitHub Releases](../../../release
    - The app automatically initializes your isolated `/families/{uid}/config/global` defaults and syncs your FCM push token.
 
 ### Step 3: Link the PC to Your New Account
-1. On the child's PC, in the **"Liên kết thiết bị KidGuard v3.0.1"** window *(or right-click the KidGuard System Tray shield → **"Đăng nhập / Liên kết tài khoản"**)*:
+1. On the child's PC, in the **"Liên kết thiết bị KidGuard v3.0.3"** window *(or right-click the KidGuard System Tray shield → **"Đăng nhập / Liên kết tài khoản"**)*:
    - Stay on the **"☁️ Dùng ngay — 0 file JSON"** tab → select **"Đăng nhập"** (*Sign in*).
    - Enter the exact **Email & Password** created on your phone → click **"Đăng nhập"** *(both Android & PC login screens include a **"Quên mật khẩu?"** / Forgot Password button if you ever need a password reset email)*.
 2. Choose **"Đăng ký máy tính mới"** (*Register new PC*, e.g., `Study PC - Minh`, keeping hardware-ID binding checked to prevent duplicates after Windows reinstalls) or **"Chọn thay thế máy đã có"** (*Replace existing PC*) → click **"Lưu & Kích hoạt"** (*Save & Activate*).
 3. Done! The PC syncs heartbeats on a smart 45-second cadence (with instant sync whenever the active app, lock state, or alerts change), while instant push alerts flow through the **Cloudflare Worker FCM Relay**.
+4. **The default PC Parent PIN is `1234`** (used for *Parent Mode* and *Unlock Protection for Uninstall/Maintenance* in Part 4) — change it right away in **Tab 4 (Settings)** after linking.
 
 > **Setting up both Mom's and Dad's phones in Cloud Mode:** Install `KidGuard-Parent-Public.apk` on the second phone, tap **Dùng ngay trên Cloud miễn phí**, sign in with the **same** Email & Password, and set each device's role (**Bố** / **Mẹ**) in Tab 4.
 
@@ -70,7 +71,7 @@ If you prefer full database ownership under your own Google account (**also 100%
 > ⚠️ **Security Note:** Keep `firebase-admin.json` private for your family; never upload or share it publicly.
 
 ### Part 1: Windows PC Setup (`Self-hosted`)
-1. Place **`firebase-admin.json`** (or `*firebase-adminsdk*.json`) alongside **`KidGuard_Setup_Public.exe`** before installing, **or** open the PC **"Liên kết thiết bị KidGuard v3.0"** window → switch to **"🔧 Chế độ nâng cao: Dùng Firebase riêng"** → click **"📂 Chọn tệp..."** to load `firebase-admin.json`.
+1. Place **`firebase-admin.json`** (or `*firebase-adminsdk*.json`) alongside **`KidGuard_Setup_Public.exe`** before installing, **or** open the PC **"Liên kết thiết bị KidGuard v3.0.3"** window → switch to **"🔧 Chế độ nâng cao: Dùng Firebase riêng"** → click **"📂 Chọn tệp..."** to load `firebase-admin.json`.
 2. Optionally enter your parent email (to verify it exists in Firebase Auth) and enter your **Parent PIN** (default is **`1234`**).
 3. Choose **"Đăng ký máy tính mới"** or **"Chọn thay thế máy đã có"** → click **"Lưu & Kích hoạt"**.
 
@@ -110,16 +111,18 @@ Because **KidGuard** is a **free, non-commercial open-source project**, it does 
 ### 1. Tab 1 — Devices Overview (`DevicesScreen`)
 - **Hero Shield Banner:** Shows online PCs, today's blocked domains, and total screen time across all devices.
 - **Smart Sorting & Alerts:** Online PCs always appear at the top. When a child taps **"Xin bố/mẹ thêm giờ"** (Request Extra Time), the card highlights in amber with instant **Grant Time** / **Deny** actions.
-- **2×2 Quick-Action Grid under every device card:**
+- **4-Column Quick Action Dock under every device card:**
   1. **Thêm giờ (Grant Time):** Quick-pick `5–60` min or enter a custom duration + personal message, optionally deducting from the child's **Reward Bank**.
-  2. **Nhắn/Cảnh báo (Send Message):** Show a prominent message window on the PC; toggle **Require app close** to keep it locked until the child closes the entertainment app.
+  2. **Nhắn tin (Send Message):** Show a prominent message window on the PC; toggle **Require app close** to keep it locked until the child closes the entertainment app.
   3. **Khóa máy / Mở khóa (Lock / Unlock):** Lock or unlock the PC screen remotely.
   4. **Tắt máy (Remote Shutdown):** Trigger a `60s` or `10s` shutdown countdown (giving the child time to save work) with a live **Cancel Shutdown** button.
-- **Renaming or Deleting Redundant PCs (2 methods):**
-  - Tap the **3-dot menu (`⋮`)** on a card to rename or delete a single device (in Cloud Mode, deleting a PC cleanly signs out the old PC session).
+- **Deleting Old Disconnected PCs or Renaming Cards (3 methods):**
+  - Tap the **3-dot menu (`⋮`)** in the Tab 1 AppBar → choose **"Xóa các máy cũ không còn kết nối"** (*Delete old disconnected PCs*) with the optional **"Xóa luôn lịch sử chặn web của các máy này"** checkbox, or choose **"Chọn nhiều máy để xóa"** (*Select multiple PCs to delete*).
+  - Tap the **3-dot menu (`⋮`)** on an individual card to rename or delete a single device (in Cloud Mode, deleting a PC cleanly signs out the old PC session).
   - Or **long-press** any card to enter batch selection mode, tap **Select Offline** (`Chọn máy ngoại tuyến`), and press the **Trash** icon to clean up old profiles in batches.
 
 ### 2. Device Detail Center (`DeviceDetailScreen` — tap any card)
+Organized cleanly into **3 segmented tabs** (*Điều khiển*, *Thống kê*, *Lịch & Giới hạn*):
 - **Focus Mode (`Giờ học bài`) & Recurring Weekly Schedules:**
   - Start an instant `30 / 45 / 60 / 90`-minute Focus Mode session with one tap.
   - **Recurring Weekly Focus Schedules:** Tap **"+ Thêm lịch"** to add automatic weekly schedules (Mon–Sun, start–end time, individual enable toggle). The PC automatically enters Focus Mode during scheduled study windows.
@@ -136,7 +139,7 @@ Because **KidGuard** is a **free, non-commercial open-source project**, it does 
 - Grouped by date (*Today*, *Yesterday*, etc.) with device and category filter chips (*Adult*, *Gambling*, *Phishing*, *Security Alerts*).
 - Attempts to run uninstallers, VPN/Proxy tools, VPN browsers (Opera / Opera GX), unknown `.exe`/`.msi`/script installers from `Downloads` or `USB` (`DownloadGuard`), or tamper with the Windows clock appear highlighted in red.
 - Tap **Allow this site** (`Cho phép trang này`) on any false-positive educational site to whitelist it immediately.
-- Pull down to refresh or open `⋮` to prune logs older than 30 days.
+- Pull down to refresh or open `⋮` in the AppBar to **Delete logs from old disconnected PCs** (*Xóa lịch sử máy cũ không còn kết nối*), **Delete logs older than 30 days**, or **Delete all filtered logs**.
 
 ### 4. Tab 3 — Games & Web Rules (`RulesScreen`)
 - Manage 6 rule groups cleanly:
@@ -161,7 +164,7 @@ Because **KidGuard** is a **free, non-commercial open-source project**, it does 
   - Check **FCM Push Status** (`Trạng thái thông báo đẩy (FCM)`) and tap to resync your device token anytime.
 - **SHA-256 Verified OTA Auto-Updates:**
   - **Windows PC (`autoUpdatePc`):** Toggle **"Tự động cập nhật PC Agent"** so `KidGuard.Service` automatically checks GitHub Releases, verifies **`SHA256`** against `SHA256SUMS.txt`, and performs a silent in-place upgrade while preserving all local settings, connection mode, and credentials.
-  - **Android App:** Tap **"Phiên bản v3.0.1+8 & Kiểm tra cập nhật"** → download and install the new APK directly inside the app with a live **`%` progress bar** and automatic `SHA256` verification.
+  - **Android App:** Tap **"Phiên bản v3.0.3+10 & Kiểm tra cập nhật"** → download and install the new APK directly inside the app with a live **`%` progress bar** and automatic `SHA256` verification.
 - **Global Limits** & **Change PC Parent PIN**.
 
 ---
@@ -169,8 +172,8 @@ Because **KidGuard** is a **free, non-commercial open-source project**, it does 
 ## Part 4: PC System Tray & Safe PIN-Protected Uninstallation
 
 Right-click the **KidGuard** shield icon in the Windows notification area:
-- **Sign In / Link Account (`Đăng nhập / Liên kết tài khoản`, PIN-protected when linked):** Open the *Liên kết thiết bị KidGuard v3.0.1* window to sign in to Cloud mode, switch family accounts, switch to Self-Hosted Firebase, or re-link an existing PC profile.
-- **Status (`Trạng thái`):** Inspect connection mode (`Cloud gia đình (0 file JSON)` vs `Tự chủ Firebase riêng`), linked parent account, live session usage, daily quota, and sync state.
+- **Sign In / Link Account (`Đăng nhập / Liên kết tài khoản`, PIN-protected when linked):** Open the *Liên kết thiết bị KidGuard v3.0.3* window to sign in to Cloud mode, switch family accounts, switch to Self-Hosted Firebase, or re-link an existing PC profile.
+- **Status (`Trạng thái`):** Opens the Windows 11 Fluent status dashboard with **3 Bento KPI cards**, displaying all connection, live session, daily quota, and policy details in full without scrollbars.
 - **Generate Pairing QR (`Tạo mã QR ghép đôi`):** Select `google-services.json` to display a 2-second pairing QR code for Self-Hosted Android setup (contains only 4 public client fields, never `private_key`).
 - **Parent Mode (`Chế độ Bố/mẹ dùng máy`):** Unlock full unrestricted access for `30 / 60 / 120` minutes with your parent PIN.
 - **Unlock Protection for Uninstall/Maintenance (`Mở khóa bảo vệ để gỡ/bảo trì`):** Enter your parent PIN to unlock the self-defense shield for **15 minutes**, enabling Exit or safe **Uninstall KidGuard** (`unins000.exe`). While locked, *Your Uninstaller!*, *Revo*, *IObit*, and unauthorized uninstaller launches are terminated automatically and reported to the parent phone.

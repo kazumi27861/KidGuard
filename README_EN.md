@@ -33,7 +33,7 @@ Get started with just **2 installers** and choose between **2 completely free mo
 | 🔧 **Advanced — Self-Hosted Firebase (`self_hosted`)** | Families who want 100% private ownership on their own Google Firebase project | Create 1 free Firebase Spark project → load `firebase-admin.json` on PC & **Scan PC QR Code** (or load `google-services.json`) on Android | All telemetry stays strictly inside your own Firebase project; `firebase-admin.json` is ACL-locked to `SYSTEM`/`Administrators` behind a hardened Named Pipe Proxy. |
 
 > [!NOTE]
-> **Live out of the box on Release `v3.0.3`:** Official builds on **[GitHub Releases](../../releases)** come pre-connected to the free community Firebase Cloud + Cloudflare Worker FCM relay — parents simply **sign up and start in 30 seconds with zero JSON files**. *(For fork maintainers deploying their own separate backend, see [`docs/CLOUD_DEPLOY_GUIDE_VI.md`](docs/CLOUD_DEPLOY_GUIDE_VI.md)).*
+> **Live out of the box on Release `v3.0.3`:** Official builds on **[GitHub Releases](../../releases)** come pre-connected to the free community Firebase Cloud + Cloudflare Worker FCM relay — parents simply **sign up and start in 30 seconds with zero JSON files**. If traffic spikes ever hit the shared Firebase Spark daily free quota, simply tap **"Chuyển chế độ Cloud / Tự chủ"** in **Tab 4 (Settings)** to switch to **Option B** and keep running 100% free with your own dedicated quota. *(For fork maintainers deploying their own separate backend, see [`docs/CLOUD_DEPLOY_GUIDE_VI.md`](docs/CLOUD_DEPLOY_GUIDE_VI.md)).*
 
 ---
 
@@ -112,7 +112,7 @@ Everyday parents do **not** need .NET, Flutter, or GitHub Actions. Simply downlo
 
 1. **On the child's Windows PC:** Run **`KidGuard_Setup_Public.exe`** (1-click setup, no JSON key required). Once installed, the System Tray notifies *"KidGuard đã sẵn sàng — hãy đăng nhập tài khoản phụ huynh"*.
 2. **On the parent's Android phone:** Install and open **`KidGuard-Parent-Public.apk`** → tap **"Dùng ngay trên Cloud miễn phí (0 file JSON)"** → switch to **"Tạo tài khoản mới"** (*Create new account*), enter your Email & Password, and allow notifications.
-3. **Link the PC in 10 seconds:** On the PC, in the *"Liên kết thiết bị KidGuard v3.0.3"* window (or right-click the System Tray shield → **"Đăng nhập / Liên kết tài khoản"**), stay on **"☁️ Dùng ngay — 0 file JSON"**, sign in with the exact same Email & Password (with **"Quên mật khẩu?"** available if you ever need a reset email), enter the PC name, and click **"Lưu & Kích hoạt"**!
+3. **Link the PC in 10 seconds:** On the PC, in the *"Liên kết thiết bị KidGuard v3.0.3"* window (or right-click the System Tray shield → **"Đăng nhập / Liên kết tài khoản"**), stay on **"☁️ Dùng ngay — 0 file JSON"**, sign in with the exact same Email & Password (with **"Quên mật khẩu?"** available if you ever need a reset email), enter the PC name, and click **"Lưu & Kích hoạt"**! *(The default PC Parent PIN is **`1234`** — change it in **Tab 4** right after linking.)*
 
 > *(If you are running an unconfigured self-build/fork where `CloudDefaults` has not been populated, the PC Tray and Android app automatically direct you to Option B below.)*
 

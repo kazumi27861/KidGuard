@@ -33,7 +33,7 @@ Cài đặt cực nhanh chỉ với **2 tệp** và linh hoạt **2 chế độ 
 | 🔧 **Chế độ Nâng cao — Tự chủ Firebase riêng (`Self-hosted`)** | Gia đình muốn toàn quyền sở hữu database trên tài khoản Google riêng | Tạo 1 dự án Firebase Spark miễn phí → nạp `firebase-admin.json` lên PC & **Quét mã QR từ PC** (hoặc chọn `google-services.json`) trên Android | Dữ liệu nằm 100% trên dự án Firebase của gia đình bạn; `firebase-admin.json` khóa ACL cho `SYSTEM`/`Administrators` qua Named Pipe Proxy. |
 
 > [!NOTE]
-> **Sẵn sàng dùng ngay trên Release `v3.0.3`:** Bản phát hành chính thức trên **[GitHub Releases](../../releases)** đã được kết nối sẵn máy chủ Cloud cộng đồng + Cloudflare Worker FCM miễn phí — phụ huynh tải về là **đăng ký & dùng ngay trong 30 giây, không cần bất kỳ tệp JSON nào**. *(Nếu bạn Fork repo để tự dựng hạ tầng riêng, hãy làm theo [`docs/CLOUD_DEPLOY_GUIDE_VI.md`](docs/CLOUD_DEPLOY_GUIDE_VI.md)).*
+> **Sẵn sàng dùng ngay trên Release `v3.0.3`:** Bản phát hành chính thức trên **[GitHub Releases](../../releases)** đã được kết nối sẵn máy chủ Cloud cộng đồng + Cloudflare Worker FCM miễn phí — phụ huynh tải về là **đăng ký & dùng ngay trong 30 giây, không cần bất kỳ tệp JSON nào**. Nếu lượng người dùng tăng đột biến chạm trần hạn mức miễn phí trong ngày của gói Firebase Spark, bạn chỉ cần bấm **"Chuyển chế độ Cloud / Tự chủ"** ở **Tab 4 (Cài đặt)** sang **Phương án B** để tiếp tục dùng miễn phí không chia sẻ hạn mức. *(Nếu bạn Fork repo để tự dựng hạ tầng riêng, hãy làm theo [`docs/CLOUD_DEPLOY_GUIDE_VI.md`](docs/CLOUD_DEPLOY_GUIDE_VI.md)).*
 
 ---
 
@@ -112,7 +112,7 @@ Người dùng phổ thông **không cần cài .NET, không cần Flutter, khô
 
 1. **Trên máy tính Windows của con:** Chạy **`KidGuard_Setup_Public.exe`** (cài đặt 1 chạm, không cần chọn file JSON). Sau khi cài xong, biểu tượng khiên dưới khay hệ thống hiện thông báo *"KidGuard đã sẵn sàng — hãy đăng nhập tài khoản phụ huynh"*.
 2. **Trên điện thoại Android của bố/mẹ:** Cài và mở **`KidGuard-Parent-Public.apk`** → chọn **"Dùng ngay trên Cloud miễn phí (0 file JSON)"** → chuyển sang tab **"Tạo tài khoản mới"**, nhập Email & Mật khẩu của bố/mẹ và cấp quyền thông báo.
-3. **Liên kết máy tính trong 10 giây:** Trên máy tính PC, tại cửa sổ *"Liên kết thiết bị KidGuard v3.0.3"* (hoặc nhấp chuột phải khay hệ thống → **"Đăng nhập / Liên kết tài khoản"**), chọn tab **"☁️ Dùng ngay — 0 file JSON"**, đăng nhập đúng Email & Mật khẩu vừa tạo (hỗ trợ **"Quên mật khẩu?"** nếu cần đặt lại qua email) → đặt tên máy → bấm **"Lưu & Kích hoạt"** là xong!
+3. **Liên kết máy tính trong 10 giây:** Trên máy tính PC, tại cửa sổ *"Liên kết thiết bị KidGuard v3.0.3"* (hoặc nhấp chuột phải khay hệ thống → **"Đăng nhập / Liên kết tài khoản"**), chọn tab **"☁️ Dùng ngay — 0 file JSON"**, đăng nhập đúng Email & Mật khẩu vừa tạo (hỗ trợ **"Quên mật khẩu?"** nếu cần đặt lại qua email) → đặt tên máy → bấm **"Lưu & Kích hoạt"** là xong! *(Mã PIN phụ huynh mặc định trên PC là **`1234`** — hãy vào **Tab 4** đổi ngay sau khi liên kết.)*
 
 > *(Nếu bạn dùng bản tự biên dịch/fork chưa gắn sẵn `CloudDefaults`, app và PC sẽ hướng dẫn chuyển sang Phương án B bên dưới).*
 
