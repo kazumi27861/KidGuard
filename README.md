@@ -38,7 +38,7 @@
 | ⚡ **Cloudflare Worker FCM Relay 0đ & Bảo mật DPAPI** | • **Relay thông báo đẩy miễn phí ([`cloud-relay/`](cloud-relay/)):** Cloudflare Worker không phụ thuộc npm (100.000 lượt/ngày miễn phí) xác thực Firebase ID Token, giới hạn 60 lượt/10 phút/gia đình, dùng secret mã hóa để gửi FCM HTTP v1 và tự dọn token hết hạn.<br>• **Không nhúng `firebase-admin.json`:** Phiên đăng nhập Cloud trên PC được mã hóa cục bộ bằng **Windows DPAPI (`DataProtectionScope.LocalMachine`)** trong `cloud_session.dat` (khóa ACL chỉ cho `SYSTEM` & `Administrators`), nhịp đồng bộ thông minh 45s + đẩy tức thì khi đổi app/trạng thái/cảnh báo. |
 | 📷 **Chế độ Tự chủ & Ghép đôi Mã QR 2 giây (`Self-hosted`)** | Giữ nguyên 100% luồng tự chủ Firebase Spark: bấm **"Tạo mã QR ghép đôi"** ở khay hệ thống PC (chỉ nhúng 4 trường client công khai `apiKey`, `appId`, `messagingSenderId`, `projectId` — tuyệt đối **không** chứa `private_key`) → trên Android bấm **"Quét mã QR từ máy tính"** để kết nối trong **2 giây**, có thể chuyển qua lại Cloud / Tự chủ bất kỳ lúc nào ở Tab 4. |
 | 🔄 **Tự động cập nhật OTA an toàn kiểm tra `SHA256`** | • **Trên PC:** `KidGuard.Service` tự động kiểm tra bản mới trên GitHub Releases, tải về, xác minh toàn vẹn **`SHA256`** với `SHA256SUMS.txt` rồi cài đè âm thầm mà giữ nguyên cấu hình & chế độ kết nối (`autoUpdatePc` ở Tab 4).<br>• **Trên Android:** Tải và cài trực tiếp tệp APK ngay trong ứng dụng kèm thanh tiến trình `%` và tự kiểm tra mã `SHA256`. |
-| 🧪 **Chất lượng kiểm chứng 110 bài Unit Test tự động** | Bao phủ đồng bộ 3 nền tảng: **68 bài xUnit** (.NET 8 PC Core & Cloud REST/Password Reset/DPAPI), **31 bài Flutter Test** (Android UI, Private/Public startup routing, `Quên mật khẩu?`) và **11 bài Node.js Test** (Cloudflare Worker JWT, rate-limit, FCM & token pruning). |
+| 🧪 **Chất lượng kiểm chứng 110 bài Unit Test tự động** | Bao phủ đồng bộ 3 nền tảng: **68 bài xUnit** (.NET 8 PC Core & Cloud REST/Password Reset/DPAPI), **31 bài Flutter Test** (Android UI, luồng khởi động Cloud/Tự chủ, `Quên mật khẩu?`) và **11 bài Node.js Test** (Cloudflare Worker JWT, rate-limit, FCM & token pruning). |
 | ⏱️ **Hạn mức phiên & Tổng ngày (T2–CN)** | Giới hạn phiên chơi liên tục (30p/nghỉ 15p) **và** hạn mức tổng trong ngày tách riêng **Ngày thường (T2–T6, mặc định 60p)** & **Cuối tuần (T7–CN, mặc định 120p)**; hỗ trợ **Giờ giới nghiêm (Curfew)** riêng cuối tuần (`22:30 – 07:00`). |
 | 📅 **Lịch "Giờ học bài" lặp theo tuần & YouTube học tập** | Tạo nhiều lịch học tự động theo thứ trong tuần (**T2–CN**, giờ bắt đầu – kết thúc) để PC tự vào **Focus Mode** đúng giờ học; hỗ trợ bật nhanh 1 chạm (`30/45/60/90p`) và chế độ **YouTube học tập** cho phép video bài giảng khớp `educationalYoutubeKeywords` mà không trừ hạn mức (video giải trí tự đóng sau **~2 giây**). |
 | 🧱 **Chặn cài đặt phần mềm lạ (`DownloadGuard`)** | Tự động ngăn chạy file `.exe`, `.msi` và các script lạ (`.bat`, `.cmd`, `.ps1`, `.vbs`...) khởi chạy từ thư mục **`Downloads`** và ổ **`USB`** khi chưa bật **Chế độ Bố/mẹ dùng máy**. |
@@ -191,9 +191,6 @@ Yêu cầu: [Flutter SDK (Stable)](https://docs.flutter.dev/get-started/install)
    ```cmd
    cd mobile-app
    flutter pub get
-   REM Bản Public dùng Cloud mặc định:
    flutter build apk --release
-   REM Bản Private ưu tiên google-services.json nhúng sẵn:
-   flutter build apk --release --dart-define=KIDGUARD_PREFER_NATIVE_FIREBASE=true
    ```
 </details>

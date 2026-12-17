@@ -38,7 +38,7 @@
 | ⚡ **Zero-Cost Cloudflare Worker FCM Relay & DPAPI Security** | • **Zero-Dependency FCM Relay ([`cloud-relay/`](cloud-relay/)):** Runs on **Cloudflare Workers Free** (100,000 req/day). Verifies Firebase ID tokens, enforces a 60 req / 10 min per-family rate limit, signs OAuth2 JWTs via Web Crypto, dispatches high-priority FCM HTTP v1 alerts, and prunes dead tokens.<br>• **Zero Embedded `firebase-admin.json`:** PC Cloud sessions are encrypted locally using **Windows DPAPI (`DataProtectionScope.LocalMachine`)** in `cloud_session.dat` (ACL locked to `SYSTEM` & `Administrators`), with smart 45s heartbeat throttling and immediate sync on app/state/alert changes. |
 | 📷 **Self-Hosted Mode & 2-Second QR Pairing (`self_hosted`)** | Full v2.x self-hosted Firebase Spark support preserved: click **"Tạo mã QR ghép đôi"** (*Generate Pairing QR*) in the PC System Tray (encodes **only 4 public client fields**: `apiKey`, `appId`, `messagingSenderId`, `projectId` — **never** `private_key`) → scan in Android in **2 seconds**. Switch seamlessly between Cloud and Self-Hosted in Tab 4. |
 | 🔄 **SHA-256 Verified OTA Auto-Updates** | • **Windows PC:** `KidGuard.Service` checks GitHub Releases, downloads the new installer, verifies its **`SHA256`** hash against `SHA256SUMS.txt`, and silently upgrades in place while preserving your config & connection mode (`autoUpdatePc` toggle in Tab 4).<br>• **Android App:** Downloads and installs release APKs directly in-app with a live `%` progress bar and automatic `SHA256` verification. |
-| 🧪 **110 Automated Unit Tests Across All 3 Stacks** | Verified end-to-end across **68 xUnit tests** (.NET 8 PC Core & Cloud REST/Password Reset/DPAPI), **31 Flutter tests** (Android UI, Private/Public startup routing & `Quên mật khẩu?`), and **11 Node.js tests** (Cloudflare Worker auth, JWT, rate-limit, FCM & token pruning). |
+| 🧪 **110 Automated Unit Tests Across All 3 Stacks** | Verified end-to-end across **68 xUnit tests** (.NET 8 PC Core & Cloud REST/Password Reset/DPAPI), **31 Flutter tests** (Android UI, Cloud/Self-hosted startup routing & `Quên mật khẩu?`), and **11 Node.js tests** (Cloudflare Worker auth, JWT, rate-limit, FCM & token pruning). |
 | ⏱️ **Session Limits, Daily Quotas & Curfews** | Continuous session timer (30m play / 15m break reset) **plus** separate daily totals for **Weekdays (Mon–Fri, default 60m)** and **Weekends (Sat–Sun, default 120m)**, with dedicated weekday and weekend **Curfew** windows (`22:30 – 07:00`). |
 | 📅 **Recurring Weekly Focus Schedules & Educational YouTube** | Configure automatic weekly **Focus Mode ("Giờ học bài")** schedules (Mon–Sun, start–end time) or start one-tap `30 / 45 / 60 / 90` min Focus Mode; **Educational YouTube** lets study videos matching `educationalYoutubeKeywords` play without deducting quota while closing entertainment tabs in **~2 seconds**. |
 | 🧱 **Untrusted Installer & Script Blocking (`DownloadGuard`)** | Blocks unknown `.exe`, `.msi`, and scripts (`.bat`, `.cmd`, `.ps1`, `.vbs`, etc.) launched from **`Downloads`** and **`USB`** drives whenever **Parent Mode** is off. |
@@ -191,10 +191,7 @@ Prerequisites: [Flutter SDK (Stable)](https://docs.flutter.dev/get-started/insta
    ```cmd
    cd mobile-app
    flutter pub get
-   REM Public build using default Cloud config:
    flutter build apk --release
-   REM Private build preferring embedded google-services.json:
-   flutter build apk --release --dart-define=KIDGUARD_PREFER_NATIVE_FIREBASE=true
    ```
 </details>
 
