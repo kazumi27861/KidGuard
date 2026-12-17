@@ -169,6 +169,187 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
     }
   }
 
+  /// Prompts the user to pick and delete blocked logs from offline or already-removed devices.
+  Future<void> confirmAndDeleteDisconnectedDeviceLogs() async {
+    if (_isBusy) {
+      return;
+    }
+    setState(() {
+      _isBusy = true;
+    });
+
+    List<DisconnectedDeviceLogGroup> groups;
+    try {
+      groups = await FirestoreService.instance
+          .findDisconnectedDeviceBlockedLogs();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isBusy = false;
+        });
+        _showSnackBar('Không thể kiểm tra danh sách máy cũ: $e');
+      }
+      return;
+    }
+
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _isBusy = false;
+    });
+
+    if (groups.isEmpty) {
+      _showSnackBar('Không có lịch sử của máy cũ nào cần xóa.');
+      return;
+    }
+
+    final hasDeletedGroup = groups.any((g) => g.isDeletedFromDevices);
+    final selectedKeys = <String>{
+      for (final g in groups)
+        if (!hasDeletedGroup || g.isDeletedFromDevices) g.key,
+    };
+
+    final colorScheme = Theme.of(context).colorScheme;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final totalSelectedLogs = groups
+                .where((g) => selectedKeys.contains(g.key))
+                .fold<int>(0, (sum, g) => sum + g.logCount);
+
+            return AlertDialog(
+              icon: Icon(
+                Icons.desktop_access_disabled_rounded,
+                color: colorScheme.error,
+                size: 32,
+              ),
+              title: const Text('Xóa lịch sử máy cũ'),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 340),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Chọn các máy đã gỡ hoặc đang ngoại tuyến để dọn sạch lịch sử chặn web:',
+                          style: TextStyle(fontSize: 13.5),
+                        ),
+                        const SizedBox(height: 8),
+                        ...groups.map((group) {
+                          final checked = selectedKeys.contains(group.key);
+                          final subtitleText = group.isDeletedFromDevices
+                              ? 'Đã xóa khỏi tài khoản • ${group.logCount} bản ghi'
+                              : 'Đang ngoại tuyến • ${group.logCount} bản ghi';
+                          return CheckboxListTile(
+                            value: checked,
+                            contentPadding: EdgeInsets.zero,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            title: Text(
+                              group.displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                              ),
+                            ),
+                            subtitle: Text(
+                              subtitleText,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: group.isDeletedFromDevices
+                                    ? colorScheme.error
+                                    : null,
+                              ),
+                            ),
+                            onChanged: (value) {
+                              setDialogState(() {
+                                if (value == true) {
+                                  selectedKeys.add(group.key);
+                                } else {
+                                  selectedKeys.remove(group.key);
+                                }
+                              });
+                            },
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: const Text('Hủy'),
+                ),
+                FilledButton(
+                  onPressed: selectedKeys.isEmpty
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(true),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colorScheme.error,
+                    foregroundColor: colorScheme.onError,
+                  ),
+                  child: Text('Xóa ($totalSelectedLogs)'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (confirmed != true || selectedKeys.isEmpty || !mounted) {
+      return;
+    }
+
+    final selectedGroups = groups
+        .where((g) => selectedKeys.contains(g.key))
+        .toList(growable: false);
+    final refsToDelete = selectedGroups
+        .expand((g) => g.refs)
+        .toList(growable: false);
+
+    setState(() {
+      _isBusy = true;
+    });
+    try {
+      final deletedCount = await FirestoreService.instance.deleteBlockedLogRefs(
+        refsToDelete,
+      );
+      if (!mounted) {
+        return;
+      }
+      final deletedNames = selectedGroups
+          .map((g) => g.displayName)
+          .toSet();
+      if (_selectedDeviceName != null &&
+          deletedNames.contains(_selectedDeviceName)) {
+        _selectedDeviceId = null;
+        _selectedDeviceName = null;
+        FirestoreService.instance.setSelectedDeviceFilter(null);
+      }
+      _showSnackBar(
+        'Đã xóa $deletedCount bản ghi của ${selectedGroups.length} máy cũ.',
+      );
+    } catch (e) {
+      _showSnackBar('Không thể xóa lịch sử máy cũ: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isBusy = false;
+        });
+      }
+    }
+  }
+
   /// Prompts the user and deletes blocked logs older than 30 days.
   Future<void> confirmAndDeleteOlderThan30Days() async {
     if (_isBusy) {

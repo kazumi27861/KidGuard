@@ -11,6 +11,23 @@ import '../models/global_config.dart';
 import 'firestore_path_provider.dart';
 import 'parent_role_service.dart';
 
+/// Blocked-log bundle grouped by an offline or already-deleted device for cleanup.
+class DisconnectedDeviceLogGroup {
+  const DisconnectedDeviceLogGroup({
+    required this.key,
+    required this.displayName,
+    required this.isDeletedFromDevices,
+    required this.refs,
+  });
+
+  final String key;
+  final String displayName;
+  final bool isDeletedFromDevices;
+  final List<DocumentReference<Map<String, dynamic>>> refs;
+
+  int get logCount => refs.length;
+}
+
 /// Encapsulates realtime Firestore streams and mutations matching the KidGuard PC Agent schema.
 class FirestoreService {
   FirestoreService._();
@@ -227,6 +244,101 @@ class FirestoreService {
 
     await _deleteRefsInBatches(refsToDelete);
     return refsToDelete.length;
+  }
+
+  Future<List<DisconnectedDeviceLogGroup>> findDisconnectedDeviceBlockedLogs({
+    DateTime? now,
+  }) async {
+    final checkTime = now ?? DateTime.now();
+    final devicesSnap = await _devicesCol.get();
+    final logsSnap = await _blockedLogsCol.get();
+
+    final existingIds = <String>{};
+    final existingNames = <String>{};
+    final onlineIds = <String>{};
+    final onlineNames = <String>{};
+
+    for (final doc in devicesSnap.docs) {
+      final device = DeviceStatus.fromFirestore(doc);
+      if (device.deviceId.isNotEmpty) {
+        existingIds.add(device.deviceId);
+      }
+      if (device.deviceName.isNotEmpty) {
+        existingNames.add(device.deviceName);
+      }
+      if (device.isEffectivelyOnline(checkTime)) {
+        if (device.deviceId.isNotEmpty) {
+          onlineIds.add(device.deviceId);
+        }
+        if (device.deviceName.isNotEmpty) {
+          onlineNames.add(device.deviceName);
+        }
+      }
+    }
+
+    final grouped = <String, _MutableLogGroup>{};
+    for (final doc in logsSnap.docs) {
+      final log = BlockedLog.fromFirestore(doc);
+      final isOnline =
+          (log.deviceId.isNotEmpty && onlineIds.contains(log.deviceId)) ||
+          (log.deviceId.isEmpty && onlineNames.contains(log.deviceName));
+      if (isOnline) {
+        continue;
+      }
+
+      final isDeleted =
+          (log.deviceId.isNotEmpty && !existingIds.contains(log.deviceId)) ||
+          (log.deviceId.isEmpty && !existingNames.contains(log.deviceName));
+
+      final trimmedName = log.deviceName.trim();
+      final displayName = trimmedName.isNotEmpty
+          ? trimmedName
+          : (log.deviceId.isNotEmpty ? log.deviceId : 'Máy không xác định');
+      final groupKey = log.deviceId.isNotEmpty
+          ? 'id:${log.deviceId}'
+          : 'name:$displayName';
+
+      final bucket = grouped.putIfAbsent(
+        groupKey,
+        () => _MutableLogGroup(
+          key: groupKey,
+          displayName: displayName,
+          isDeletedFromDevices: isDeleted,
+        ),
+      );
+      if (isDeleted) {
+        bucket.isDeletedFromDevices = true;
+      }
+      bucket.refs.add(doc.reference);
+    }
+
+    final groups = grouped.values
+        .map(
+          (g) => DisconnectedDeviceLogGroup(
+            key: g.key,
+            displayName: g.displayName,
+            isDeletedFromDevices: g.isDeletedFromDevices,
+            refs: List<DocumentReference<Map<String, dynamic>>>.unmodifiable(
+              g.refs,
+            ),
+          ),
+        )
+        .toList(growable: false);
+
+    groups.sort((a, b) {
+      if (a.isDeletedFromDevices != b.isDeletedFromDevices) {
+        return a.isDeletedFromDevices ? -1 : 1;
+      }
+      return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
+    });
+    return groups;
+  }
+
+  Future<int> deleteBlockedLogRefs(
+    List<DocumentReference<Map<String, dynamic>>> refs,
+  ) async {
+    await _deleteRefsInBatches(refs);
+    return refs.length;
   }
 
   void setSelectedDeviceFilter(DeviceStatus? device) {
@@ -481,6 +593,7 @@ class FirestoreService {
   Future<void> deleteDevices({
     required List<DeviceStatus> targets,
     DateTime? now,
+    bool deleteBlockedLogs = false,
   }) async {
     if (targets.isEmpty) {
       return;
@@ -509,6 +622,12 @@ class FirestoreService {
       await Future<void>.delayed(const Duration(milliseconds: 1500));
     }
 
+    final deletedIds = targets.map((d) => d.deviceId).toSet();
+    final deletedNames = targets
+        .map((d) => d.deviceName.trim())
+        .where((name) => name.isNotEmpty)
+        .toSet();
+
     final refsToDelete = <DocumentReference<Map<String, dynamic>>>[];
     for (final device in targets) {
       final deviceRef = _devicesCol.doc(device.deviceId);
@@ -517,9 +636,22 @@ class FirestoreService {
       refsToDelete.add(deviceRef);
     }
 
+    if (deleteBlockedLogs) {
+      final logsSnap = await _blockedLogsCol.get();
+      for (final doc in logsSnap.docs) {
+        final log = BlockedLog.fromFirestore(doc);
+        final matchesId =
+            log.deviceId.isNotEmpty && deletedIds.contains(log.deviceId);
+        final matchesLegacyName =
+            log.deviceId.isEmpty && deletedNames.contains(log.deviceName.trim());
+        if (matchesId || matchesLegacyName) {
+          refsToDelete.add(doc.reference);
+        }
+      }
+    }
+
     await _deleteRefsInBatches(refsToDelete);
 
-    final deletedIds = targets.map((d) => d.deviceId).toSet();
     final selectedId = selectedDeviceFilter.value?.deviceId;
     if (selectedId != null && deletedIds.contains(selectedId)) {
       selectedDeviceFilter.value = null;
@@ -1207,4 +1339,18 @@ class FirestoreService {
     }
     return value.trim();
   }
+}
+
+class _MutableLogGroup {
+  _MutableLogGroup({
+    required this.key,
+    required this.displayName,
+    required this.isDeletedFromDevices,
+  });
+
+  final String key;
+  final String displayName;
+  bool isDeletedFromDevices;
+  final List<DocumentReference<Map<String, dynamic>>> refs =
+      <DocumentReference<Map<String, dynamic>>>[];
 }

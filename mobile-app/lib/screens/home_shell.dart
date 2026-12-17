@@ -183,6 +183,53 @@ class _HomeShellState extends State<HomeShell> {
       );
     }
 
+    if (safeIndex == 0) {
+      return AppBar(
+        title: _buildBrandedTitle(safeIndex),
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Quản lý thiết bị',
+            onSelected: (value) {
+              if (value == 'delete_offline') {
+                _devicesKey.currentState?.confirmAndDeleteOfflineDevices();
+              } else if (value == 'select_offline') {
+                _devicesKey.currentState?.selectOfflineDevices();
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem<String>(
+                value: 'delete_offline',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.cleaning_services_rounded,
+                      size: 20,
+                      color: AppColors.coral,
+                    ),
+                    SizedBox(width: 10),
+                    Text(
+                      'Xóa các máy cũ không còn kết nối',
+                      style: TextStyle(color: AppColors.coral),
+                    ),
+                  ],
+                ),
+              ),
+              const PopupMenuItem<String>(
+                value: 'select_offline',
+                child: Row(
+                  children: [
+                    Icon(Icons.checklist_rounded, size: 20),
+                    SizedBox(width: 10),
+                    Text('Chọn nhiều máy để xóa'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
     if (safeIndex == 1) {
       return AppBar(
         title: _buildBrandedTitle(safeIndex),
@@ -190,13 +237,33 @@ class _HomeShellState extends State<HomeShell> {
           PopupMenuButton<String>(
             tooltip: 'Dọn dẹp lịch sử',
             onSelected: (value) {
-              if (value == 'delete_old_30') {
+              if (value == 'delete_disconnected_devices') {
+                _logsKey.currentState
+                    ?.confirmAndDeleteDisconnectedDeviceLogs();
+              } else if (value == 'delete_old_30') {
                 _logsKey.currentState?.confirmAndDeleteOlderThan30Days();
               } else if (value == 'delete_filtered') {
                 _logsKey.currentState?.confirmAndDeleteFiltered();
               }
             },
             itemBuilder: (context) => [
+              const PopupMenuItem<String>(
+                value: 'delete_disconnected_devices',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.desktop_access_disabled_rounded,
+                      size: 20,
+                      color: AppColors.coral,
+                    ),
+                    SizedBox(width: 10),
+                    Text(
+                      'Xóa lịch sử máy cũ không còn kết nối',
+                      style: TextStyle(color: AppColors.coral),
+                    ),
+                  ],
+                ),
+              ),
               const PopupMenuItem<String>(
                 value: 'delete_old_30',
                 child: Row(

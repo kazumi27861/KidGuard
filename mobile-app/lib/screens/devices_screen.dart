@@ -99,6 +99,24 @@ class DevicesScreenState extends State<DevicesScreen> {
     _notifySelectionCount();
   }
 
+  Future<void> confirmAndDeleteOfflineDevices() async {
+    final now = DateTime.now();
+    final offlineTargets = _latestDevices
+        .where((device) => !device.isEffectivelyOnline(now))
+        .toList(growable: false);
+    if (offlineTargets.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Hiện không có máy cũ nào ngoại tuyến.'),
+          ),
+        );
+      }
+      return;
+    }
+    await _deleteDevices(offlineTargets);
+  }
+
   Future<void> deleteSelectedDevices() async {
     if (_selectedDeviceIds.isEmpty) {
       return;
@@ -200,62 +218,86 @@ class DevicesScreenState extends State<DevicesScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final namesSummary = targets.map((d) => '• ${d.deviceName}').join('\n');
 
-    final confirmed = await showDialog<bool>(
+    var alsoDeleteLogs = true;
+    final result = await showDialog<({bool confirmed, bool deleteLogs})>(
       context: context,
       builder: (dialogContext) {
-        return AlertDialog(
-          icon: Icon(
-            Icons.warning_amber_rounded,
-            color: colorScheme.error,
-            size: 36,
-          ),
-          title: Text(
-            targets.length == 1
-                ? 'Xóa thiết bị "${targets.first.deviceName}"?'
-                : 'Xóa ${targets.length} thiết bị đã chọn?',
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Bạn sắp xóa ${targets.length} thiết bị:',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              icon: Icon(
+                Icons.warning_amber_rounded,
+                color: colorScheme.error,
+                size: 36,
+              ),
+              title: Text(
+                targets.length == 1
+                    ? 'Xóa thiết bị "${targets.first.deviceName}"?'
+                    : 'Xóa ${targets.length} thiết bị đã chọn?',
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Bạn sắp xóa ${targets.length} thiết bị:',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(namesSummary),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Dùng khi máy hỏng, đã bán hoặc không còn sử dụng. '
+                      'Máy đang trực tuyến sẽ tự ngắt kết nối khỏi tài khoản này.',
+                    ),
+                    const SizedBox(height: 10),
+                    CheckboxListTile(
+                      value: alsoDeleteLogs,
+                      onChanged: (value) {
+                        setDialogState(() {
+                          alsoDeleteLogs = value ?? true;
+                        });
+                      },
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text(
+                        'Xóa luôn lịch sử chặn web của các máy này',
+                        style: TextStyle(fontSize: 13.5),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                Text(namesSummary),
-                const SizedBox(height: 12),
-                const Text(
-                  'Dùng khi máy hỏng, đã bán hoặc không còn sử dụng. '
-                  'Máy đang trực tuyến sẽ tự ngắt kết nối khỏi tài khoản này.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(
+                    dialogContext,
+                  ).pop((confirmed: false, deleteLogs: false)),
+                  child: const Text('Hủy'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colorScheme.error,
+                    foregroundColor: colorScheme.onError,
+                  ),
+                  onPressed: () => Navigator.of(
+                    dialogContext,
+                  ).pop((confirmed: true, deleteLogs: alsoDeleteLogs)),
+                  child: Text(
+                    targets.length == 1
+                        ? 'Xóa thiết bị'
+                        : 'Xóa ${targets.length} thiết bị',
+                  ),
                 ),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Hủy'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: colorScheme.error,
-                foregroundColor: colorScheme.onError,
-              ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(
-                targets.length == 1
-                    ? 'Xóa thiết bị'
-                    : 'Xóa ${targets.length} thiết bị',
-              ),
-            ),
-          ],
+            );
+          },
         );
       },
     );
 
-    if (confirmed != true || !mounted) {
+    if (result == null || !result.confirmed || !mounted) {
       return;
     }
 
@@ -268,6 +310,7 @@ class DevicesScreenState extends State<DevicesScreen> {
       await FirestoreService.instance.deleteDevices(
         targets: targets,
         now: DateTime.now(),
+        deleteBlockedLogs: result.deleteLogs,
       );
       if (!mounted) {
         return;

@@ -1,14 +1,14 @@
 <div align="center">
 
-# 🛡️ KidGuard v3.0.2 — Open-Source Family PC Parental Control & Screen-Time Suite
+# 🛡️ KidGuard v3.0.3 — Open-Source Family PC Parental Control & Screen-Time Suite
 
 [🇻🇳 Tiếng Việt](README.md) | **🇬🇧 English** | [📘 Hướng dẫn tiếng Việt](docs/USER_GUIDE_VI.md) | [📗 Full User Guide (EN)](docs/USER_GUIDE_EN.md) | [☁️ Cloud Go-Live Guide (VI)](docs/CLOUD_DEPLOY_GUIDE_VI.md)
 
 [![License: Non-Commercial](https://img.shields.io/badge/License-Non--Commercial-orange.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-3.0.2-4F46E5.svg)](../../releases)
-[![PC Agent](https://img.shields.io/badge/PC%20Agent-v3.0.2%20Windows%20x64-512BD4.svg)](#quick-install-just-2-files--zero-json-ready)
-[![Mobile App](https://img.shields.io/badge/Parent%20App-v3.0.2%2B9%20APK%20%2B%20Flutter-02569B.svg)](#quick-install-just-2-files--zero-json-ready)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-110%20Passed%20(68%20xUnit%20%2B%2031%20Flutter%20%2B%2011%20Worker)-10B981.svg)](#key-features-pc-agent-v302--android-app-v3029)
+[![Version](https://img.shields.io/badge/Version-3.0.3-4F46E5.svg)](../../releases)
+[![PC Agent](https://img.shields.io/badge/PC%20Agent-v3.0.3%20Windows%20x64-512BD4.svg)](#quick-install-just-2-files--zero-json-ready)
+[![Mobile App](https://img.shields.io/badge/Parent%20App-v3.0.3%2B10%20APK%20%2B%20Flutter-02569B.svg)](#quick-install-just-2-files--zero-json-ready)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-110%20Passed%20(68%20xUnit%20%2B%2031%20Flutter%20%2B%2011%20Worker)-10B981.svg)](#key-features-pc-agent-v303--android-app-v30310)
 [![Cloud](https://img.shields.io/badge/Backend-Firebase%20Spark%20%2B%20Cloudflare%20Workers%20(Free)-FFCA28.svg)](#2-flexible-connection-modes-zero-json-cloud--self-hosted)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](#privacy--security-pledge)
 
@@ -33,15 +33,15 @@ Get started with just **2 installers** and choose between **2 completely free mo
 | 🔧 **Advanced — Self-Hosted Firebase (`self_hosted`)** | Families who want 100% private ownership on their own Google Firebase project | Create 1 free Firebase Spark project → load `firebase-admin.json` on PC & **Scan PC QR Code** (or load `google-services.json`) on Android | All telemetry stays strictly inside your own Firebase project; `firebase-admin.json` is ACL-locked to `SYSTEM`/`Administrators` behind a hardened Named Pipe Proxy. |
 
 > [!NOTE]
-> **Live out of the box on Release `v3.0.2`:** Official builds on **[GitHub Releases](../../releases)** come pre-connected to the free community Firebase Cloud + Cloudflare Worker FCM relay — parents simply **sign up and start in 30 seconds with zero JSON files**. *(For fork maintainers deploying their own separate backend, see [`docs/CLOUD_DEPLOY_GUIDE_VI.md`](docs/CLOUD_DEPLOY_GUIDE_VI.md)).*
+> **Live out of the box on Release `v3.0.3`:** Official builds on **[GitHub Releases](../../releases)** come pre-connected to the free community Firebase Cloud + Cloudflare Worker FCM relay — parents simply **sign up and start in 30 seconds with zero JSON files**. *(For fork maintainers deploying their own separate backend, see [`docs/CLOUD_DEPLOY_GUIDE_VI.md`](docs/CLOUD_DEPLOY_GUIDE_VI.md)).*
 
 ---
 
-## ✨ Key Features (PC Agent v3.0.2 | Android App v3.0.2+9)
+## ✨ Key Features (PC Agent v3.0.3 | Android App v3.0.3+10)
 
 | Area | Capabilities |
 |---|---|
-| ☁️ **Family Cloud "Zero-JSON Ready" (`v3.0.2`)** | No Firebase Console setup and zero JSON file transfers required! Install the public PC & Android builds, create one Email/Password parent account (with built-in **"Quên mật khẩu?"** / Password Reset via email on both Android & PC), name your child's PC, and start protecting in **30 seconds**. Every family's data is strictly isolated under `/families/{familyUid}/...` in [`firestore.rules`](firestore.rules). |
+| ☁️ **Family Cloud "Zero-JSON Ready" (`v3.0.3`)** | No Firebase Console setup and zero JSON file transfers required! Install the public PC & Android builds, create one Email/Password parent account (with built-in **"Quên mật khẩu?"** / Password Reset via email on both Android & PC), name your child's PC, and start protecting in **30 seconds**. Every family's data is strictly isolated under `/families/{familyUid}/...` in [`firestore.rules`](firestore.rules). |
 | ⚡ **Zero-Cost Cloudflare Worker FCM Relay & DPAPI Security** | • **Zero-Dependency FCM Relay ([`cloud-relay/`](cloud-relay/)):** Runs on **Cloudflare Workers Free** (100,000 req/day). Verifies Firebase ID tokens, enforces a 60 req / 10 min per-family rate limit, signs OAuth2 JWTs via Web Crypto, dispatches high-priority FCM HTTP v1 alerts, and prunes dead tokens.<br>• **Zero Embedded `firebase-admin.json`:** PC Cloud sessions are encrypted locally using **Windows DPAPI (`DataProtectionScope.LocalMachine`)** in `cloud_session.dat` (ACL locked to `SYSTEM` & `Administrators`), with smart 45s heartbeat throttling and immediate sync on app/state/alert changes. |
 | 📷 **Self-Hosted Mode & 2-Second QR Pairing (`self_hosted`)** | Full v2.x self-hosted Firebase Spark support preserved: click **"Tạo mã QR ghép đôi"** (*Generate Pairing QR*) in the PC System Tray (encodes **only 4 public client fields**: `apiKey`, `appId`, `messagingSenderId`, `projectId` — **never** `private_key`) → scan in Android in **2 seconds**. Switch seamlessly between Cloud and Self-Hosted in Tab 4. |
 | 🔄 **SHA-256 Verified OTA Auto-Updates** | • **Windows PC:** `KidGuard.Service` checks GitHub Releases, downloads the new installer, verifies its **`SHA256`** hash against `SHA256SUMS.txt`, and silently upgrades in place while preserving your config & connection mode (`autoUpdatePc` toggle in Tab 4).<br>• **Android App:** Downloads and installs release APKs directly in-app with a live `%` progress bar and automatic `SHA256` verification. |
@@ -71,7 +71,7 @@ Get started with just **2 installers** and choose between **2 completely free mo
 
 ```mermaid
 flowchart LR
-    subgraph PC["💻 Child's Windows 10/11 PC (x64 — v3.0.2)"]
+    subgraph PC["💻 Child's Windows 10/11 PC (x64 — v3.0.3)"]
         SVC["KidGuard.Service (.NET 8 SYSTEM)<br/>• 4-Layer Family DNS, DoH/Browser Policies, VpnShield & DownloadGuard<br/>• Cloud REST Bridge + DPAPI cloud_session.dat (cloud_shared)<br/>• Or Admin SDK + Named Pipe Proxy (self_hosted)"]
         TRAY["KidGuard.Tray (WPF asInvoker HKLM Run)<br/>• Dual-Mode Login, Daily Quota, Focus Schedules & QR Pairing<br/>• NetworkTime, Eye Care 20-20-20 & PIN Unlock"]
         SVC <-->|"Named Pipe Proxy + runtime_state.json"| TRAY
@@ -87,7 +87,7 @@ flowchart LR
         FCM["Firebase Cloud Messaging"]
     end
 
-    subgraph MOBILE["📱 Parent's Android Phone (Flutter v3.0.2+9)"]
+    subgraph MOBILE["📱 Parent's Android Phone (Flutter v3.0.3+10)"]
         APP["KidGuard Parent App (Material 3)<br/>• Zero-JSON Cloud Mode (30s Sign-Up/Sign-In)<br/>• Self-Hosted Mode (2s QR / google-services.json)<br/>• 7-Day BarChart, Focus Schedules, Reward Bank & OTA SHA256"]
     end
 
@@ -112,7 +112,7 @@ Everyday parents do **not** need .NET, Flutter, or GitHub Actions. Simply downlo
 
 1. **On the child's Windows PC:** Run **`KidGuard_Setup_Public.exe`** (1-click setup, no JSON key required). Once installed, the System Tray notifies *"KidGuard đã sẵn sàng — hãy đăng nhập tài khoản phụ huynh"*.
 2. **On the parent's Android phone:** Install and open **`KidGuard-Parent-Public.apk`** → tap **"Dùng ngay trên Cloud miễn phí (0 file JSON)"** → switch to **"Tạo tài khoản mới"** (*Create new account*), enter your Email & Password, and allow notifications.
-3. **Link the PC in 10 seconds:** On the PC, in the *"Liên kết thiết bị KidGuard v3.0.2"* window (or right-click the System Tray shield → **"Đăng nhập / Liên kết tài khoản"**), stay on **"☁️ Dùng ngay — 0 file JSON"**, sign in with the exact same Email & Password (with **"Quên mật khẩu?"** available if you ever need a reset email), enter the PC name, and click **"Lưu & Kích hoạt"**!
+3. **Link the PC in 10 seconds:** On the PC, in the *"Liên kết thiết bị KidGuard v3.0.3"* window (or right-click the System Tray shield → **"Đăng nhập / Liên kết tài khoản"**), stay on **"☁️ Dùng ngay — 0 file JSON"**, sign in with the exact same Email & Password (with **"Quên mật khẩu?"** available if you ever need a reset email), enter the PC name, and click **"Lưu & Kích hoạt"**!
 
 > *(If you are running an unconfigured self-build/fork where `CloudDefaults` has not been populated, the PC Tray and Android app automatically direct you to Option B below.)*
 
