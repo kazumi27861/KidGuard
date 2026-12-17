@@ -2,7 +2,7 @@
 
 [🇬🇧 English User Guide](USER_GUIDE_EN.md) | [🏠 Trang chủ (README)](../README.md) | [🌐 Web App iOS/PWA](https://kidguard.pages.dev) | [🚀 Triển khai Web App](../web-app/DEPLOY_WEB_VI.md) | [☁️ Triển khai Cloud 0-JSON (Maintainer)](CLOUD_DEPLOY_GUIDE_VI.md)
 
-> **Phiên bản:** PC Agent `v3.0.3` | Android App `v3.0.3+10` | Web App PWA (`web-app/`) | **Chất lượng:** 129 bài Unit Test tự động (68 xUnit + 31 Flutter + 18 Vitest + 12 Worker) | **Chế độ kết nối:** `cloud_shared` *(Mặc định — 0 file JSON)* / `self_hosted` *(Nâng cao — Tự chủ Firebase riêng)*
+> **Phiên bản:** PC Agent `v3.0.3` | Android App `v3.0.3+10` | Web App PWA (`web-app/`) | **Chất lượng:** 131 bài Unit Test tự động (68 xUnit + 31 Flutter + 20 Vitest + 12 Worker) | **Chế độ kết nối:** `cloud_shared` *(Mặc định — 0 file JSON)* / `self_hosted` *(Nâng cao — Tự chủ Firebase riêng)*
 
 ---
 
@@ -31,6 +31,8 @@ Người dùng chỉ cần tải sẵn **2 tệp** từ trang **[GitHub Releases
 3. Khay hệ thống sẽ hiện thông báo: **"KidGuard đã sẵn sàng — hãy đăng nhập tài khoản phụ huynh"**.
 
 ### Bước 2: Cài đặt & Tạo tài khoản trên Điện thoại Phụ huynh (`KidGuard-Parent-Public.apk`)
+> 📱 **Dùng iPhone / iPad?** Không cần tải tệp `.apk` — mở **https://kidguard.pages.dev** bằng trình duyệt **Safari** để tạo tài khoản và xem hướng dẫn ghim ra Màn hình chính tại **[Phần 2.6](#phần-26-hướng-dẫn-sử-dụng-web-app-cho-iphone--ios-pwa--không-cần-app-store)**.
+
 1. Tải và cài **`KidGuard-Parent-Public.apk`** lên điện thoại Android (Android 6.0 trở lên; bật *Cho phép cài đặt từ nguồn không xác định* khi được hỏi; nếu Google Play Protect cảnh báo nhà phát hành mới, bấm *Chi tiết thêm → Vẫn cài đặt*).
 2. Mở **KidGuard Phụ Huynh** → bấm **"Dùng ngay trên Cloud miễn phí (0 file JSON)"** *(nếu màn hình đăng nhập đã mở sẵn, kiểm tra nhãn `Cloud gia đình (0 file JSON)`)*.
 3. Chuyển sang tab **"Tạo tài khoản mới"**, nhập **Email phụ huynh** và **Mật khẩu** (tối thiểu 6 ký tự) rồi bấm **"Tạo tài khoản"** và cấp quyền **Thông báo** khi Android hỏi.
@@ -135,6 +137,10 @@ Nếu bố/mẹ dùng **iPhone hoặc iPad**, bạn không cần tải tệp cà
 1. Sau khi đăng nhập (trong ứng dụng đã mở từ **Màn hình chính**), vào **Tab 4 (Cài đặt)** → kéo tới mục **Thông báo đẩy (Web Push)**.
 2. Bấm **Bật Thông báo đẩy** và chọn **Cho phép (Allow)** khi iOS hiện hộp thoại hỏi quyền.
 3. Khi trạng thái hiển thị đã kích hoạt, Web Push token của iPhone sẽ tự lưu vào danh sách `parentFcmTokens` chung — mỗi khi con vào web bị chặn, bấm **Xin thêm giờ** hay cố gỡ phần mềm trên PC, thông báo đẩy sẽ hiện trực tiếp trên màn hình khóa iPhone (bấm vào thông báo sẽ mở thẳng tab tương ứng).
+
+> **Lưu ý về `VAPID Key` giữa 2 chế độ:**
+> - **Chế độ Cloud Gia Đình (Mặc định):** Đã bật sẵn Web Push (tích hợp sẵn Web App & `VAPID Key`) — bạn chỉ cần ghim ra Màn hình chính và bấm bật là nhận chuông ngay.
+> - **Chế độ Tự chủ Firebase riêng:** Mã QR từ PC hoặc tệp `google-services.json` của Android chỉ gồm 4 trường kết nối cơ bản (đủ để theo dõi, duyệt giờ, xem lịch sử và chỉnh quy tắc) chứ **không chứa `VAPID Key`**. Nếu muốn nhận chuông đẩy trên iPhone ở chế độ Tự chủ, hãy tạo thêm **Web App** và sinh **Web Push certificate (`VAPID Key`)** trong Firebase Console của gia đình rồi dán vào ô **Web Push VAPID Key** (trên màn hình *Cấu hình Firebase riêng* hoặc *Tab 4*), đồng thời thêm tên miền Web App vào **Authentication → Settings → Authorized domains**.
 
 ### 5. Bật Khóa Web App bằng Mã PIN 4 số
 - Trong **Tab 4 (Cài đặt)**, bật công tắc **Khóa Web App bằng mã PIN** và đặt mã PIN 4 chữ số riêng trên trình duyệt này.

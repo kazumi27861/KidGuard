@@ -161,6 +161,31 @@ class FirebaseClientManager {
     firestorePathProvider.configure(this._connectionMode, uid);
   }
 
+  updateSelfHostedVapidKey(vapidKey: string): void {
+    const clean = vapidKey.trim();
+    if (this._connectionMode === 'self_hosted' && this._activeConfig) {
+      this._activeConfig = {
+        ...this._activeConfig,
+        vapidKey: clean || undefined,
+      };
+    }
+
+    const saved = this.loadSavedSelfHostedConfig();
+    if (saved) {
+      try {
+        localStorage.setItem(
+          KEY_SELF_HOSTED_CONFIG,
+          JSON.stringify({
+            ...saved,
+            vapidKey: clean || undefined,
+          }),
+        );
+      } catch {
+        // Ignore storage write error
+      }
+    }
+  }
+
   syncConfigToServiceWorker(): void {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
     if (!this._activeConfig) return;

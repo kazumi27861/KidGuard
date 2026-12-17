@@ -163,7 +163,9 @@ export function SettingsScreen({
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const selfHostedFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [vapidDraft, setVapidDraft] = useState<string>(() => getEffectiveVapidKey());
+  const [vapidDraft, setVapidDraft] = useState<string>(() =>
+    firebaseClient.connectionMode === 'self_hosted' ? getEffectiveVapidKey() : '',
+  );
   const [pushTokenPreview, setPushTokenPreview] = useState<string>(() =>
     getStoredWebFcmToken(),
   );
@@ -218,6 +220,10 @@ export function SettingsScreen({
   const savedSelfHosted = firebaseClient.loadSavedSelfHostedConfig();
   const notifStatus = getNotificationPermissionLabel();
   const needsIosInstall = isIosDevice() && !isStandalonePwa();
+
+  useEffect(() => {
+    setVapidDraft(connectionMode === 'self_hosted' ? getEffectiveVapidKey() : '');
+  }, [connectionMode, activeProjectId]);
 
   const handleSaveRole = (roleValue: string) => {
     const saved = preferencesService.setParentRole(roleValue);
@@ -362,7 +368,7 @@ export function SettingsScreen({
     setSyncingPush(true);
     setPushMessage(null);
     try {
-      if (vapidDraft.trim()) {
+      if (connectionMode === 'self_hosted' && vapidDraft.trim()) {
         setCustomVapidKey(vapidDraft);
       }
       const res = await webPushService.enableAndSyncPush();
@@ -788,27 +794,40 @@ export function SettingsScreen({
               </div>
             )}
 
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-                VAPID Key tùy chỉnh (Web Push Certificate - tùy chọn)
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={vapidDraft}
-                  onChange={(e) => setVapidDraft(e.target.value)}
-                  placeholder="Dán Public VAPID Key từ Firebase Console..."
-                  className="min-w-0 flex-1 rounded-xl border border-kg-lightBorder bg-white px-3 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-kg-accent focus:outline-none focus:ring-2 focus:ring-kg-accent/20 dark:border-kg-darkBorder dark:bg-kg-darkBg dark:text-slate-100 dark:focus:border-kg-accentDark"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveVapidKey}
-                  className="shrink-0 rounded-xl border border-kg-lightBorder bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-kg-lightSubtle dark:border-kg-darkBorder dark:bg-kg-darkBg dark:text-slate-200 dark:hover:bg-kg-darkSubtle"
-                >
-                  Lưu Key
-                </button>
+            {connectionMode === 'cloud_shared' ? (
+              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-3 text-xs text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/30 dark:text-emerald-200">
+                Chế độ <strong>Cloud gia đình</strong> đã tích hợp sẵn Web Push (VAPID Key). Bạn chỉ
+                cần ghim ra Màn hình chính (trên iPhone) rồi bấm nút bên dưới để bật chuông báo.
               </div>
-            </div>
+            ) : (
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                  VAPID Key (Web Push Certificate cho Firebase riêng)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={vapidDraft}
+                    onChange={(e) => setVapidDraft(e.target.value)}
+                    placeholder="Dán Public VAPID Key từ Firebase Console..."
+                    className="min-w-0 flex-1 rounded-xl border border-kg-lightBorder bg-white px-3 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-kg-accent focus:outline-none focus:ring-2 focus:ring-kg-accent/20 dark:border-kg-darkBorder dark:bg-kg-darkBg dark:text-slate-100 dark:focus:border-kg-accentDark"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSaveVapidKey}
+                    className="shrink-0 rounded-xl border border-kg-lightBorder bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-kg-lightSubtle dark:border-kg-darkBorder dark:bg-kg-darkBg dark:text-slate-200 dark:hover:bg-kg-darkSubtle"
+                  >
+                    Lưu Key
+                  </button>
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                  Chế độ Tự chủ cần tạo thêm <strong>Web App</strong> +{' '}
+                  <strong>Web Push certificate (VAPID Key)</strong> trong Firebase Console riêng và
+                  thêm tên miền Web App vào <strong>Authorized domains</strong> để iPhone nhận chuông
+                  đẩy.
+                </p>
+              </div>
+            )}
 
             {pushMessage && (
               <p className="rounded-xl bg-white px-3 py-2 text-xs text-slate-700 dark:bg-kg-darkBg dark:text-slate-300">

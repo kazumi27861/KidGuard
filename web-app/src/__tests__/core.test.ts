@@ -1,5 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect } from 'vitest';
+import { CLOUD_DEFAULTS } from '../config/cloudDefaults';
+import { firebaseClient } from '../services/firebaseClient';
 import { FirestorePathProvider } from '../services/firestorePathProvider';
+import {
+  getEffectiveVapidKey,
+  getSavedSelfHostedVapidKey,
+  setCustomVapidKey,
+} from '../services/webPushService';
 import { parseFirebaseConfigInput } from '../utils/firebaseConfigParser';
 import {
   buildBackupJson,
@@ -422,5 +429,118 @@ describe('effectiveDailyLimitMinutes', () => {
     expect(effectiveDailyLimitMinutes(deviceWithLegacy, globalCfg, sunday)).toBe(90);
     expect(effectiveDailyLimitMinutes(deviceWithCustom, globalCfg, monday)).toBe(30);
     expect(effectiveDailyLimitMinutes(deviceWithCustom, globalCfg, sunday)).toBe(180);
+  });
+});
+
+describe('Web Push VAPID key isolation', () => {
+  const originalLocalStorage = globalThis.localStorage;
+  const originalConnectionModeDesc = Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(firebaseClient),
+    'connectionMode',
+  );
+  const originalActiveConfigDesc = Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(firebaseClient),
+    'activeConfig',
+  );
+  let store: Map<string, string>;
+
+  beforeEach(() => {
+    store = new Map<string, string>();
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, val: string) => {
+          store.set(key, val);
+        },
+        removeItem: (key: string) => {
+          store.delete(key);
+        },
+        clear: () => {
+          store.clear();
+        },
+      },
+    });
+  });
+
+  afterEach(() => {
+    if (originalConnectionModeDesc) {
+      Object.defineProperty(
+        Object.getPrototypeOf(firebaseClient),
+        'connectionMode',
+        originalConnectionModeDesc,
+      );
+    }
+    if (originalActiveConfigDesc) {
+      Object.defineProperty(
+        Object.getPrototypeOf(firebaseClient),
+        'activeConfig',
+        originalActiveConfigDesc,
+      );
+    }
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: originalLocalStorage,
+      });
+    } else {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  });
+
+  it('never leaks CLOUD_DEFAULTS.vapidKey into self_hosted mode when no custom VAPID key exists', () => {
+    Object.defineProperty(Object.getPrototypeOf(firebaseClient), 'connectionMode', {
+      configurable: true,
+      get: () => 'self_hosted',
+    });
+    Object.defineProperty(Object.getPrototypeOf(firebaseClient), 'activeConfig', {
+      configurable: true,
+      get: () => ({
+        projectId: 'my-own-firebase',
+        apiKey: 'AIzaOwn',
+        appId: '1:999:android:abc',
+        messagingSenderId: '999',
+        connectionMode: 'self_hosted',
+      }),
+    });
+
+    expect(CLOUD_DEFAULTS.vapidKey.length).toBeGreaterThan(20);
+    expect(getEffectiveVapidKey()).toBe('');
+    expect(getSavedSelfHostedVapidKey()).toBe('');
+  });
+
+  it('uses custom self_hosted VAPID key independently from cloud_shared defaults', () => {
+    Object.defineProperty(Object.getPrototypeOf(firebaseClient), 'connectionMode', {
+      configurable: true,
+      get: () => 'self_hosted',
+    });
+    Object.defineProperty(Object.getPrototypeOf(firebaseClient), 'activeConfig', {
+      configurable: true,
+      get: () => ({
+        projectId: 'my-own-firebase',
+        apiKey: 'AIzaOwn',
+        appId: '1:999:android:abc',
+        messagingSenderId: '999',
+        connectionMode: 'self_hosted',
+      }),
+    });
+
+    setCustomVapidKey('  B_SELF_HOSTED_VAPID_KEY  ');
+    expect(getEffectiveVapidKey()).toBe('B_SELF_HOSTED_VAPID_KEY');
+    expect(getSavedSelfHostedVapidKey()).toBe('B_SELF_HOSTED_VAPID_KEY');
+
+    // Switching back to cloud_shared always reads Cloud Defaults, ignoring custom self-hosted key
+    Object.defineProperty(Object.getPrototypeOf(firebaseClient), 'connectionMode', {
+      configurable: true,
+      get: () => 'cloud_shared',
+    });
+    Object.defineProperty(Object.getPrototypeOf(firebaseClient), 'activeConfig', {
+      configurable: true,
+      get: () => null,
+    });
+    expect(getEffectiveVapidKey()).toBe(CLOUD_DEFAULTS.vapidKey);
+
+    setCustomVapidKey('');
+    expect(getSavedSelfHostedVapidKey()).toBe('');
   });
 });

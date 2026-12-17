@@ -24,7 +24,7 @@ import { QrScannerModal } from '../components/QrScannerModal';
 import { isCloudDefaultsConfigured } from '../config/cloudDefaults';
 import { firebaseClient } from '../services/firebaseClient';
 import { firestoreService } from '../services/firestoreService';
-import { getEffectiveVapidKey, setCustomVapidKey } from '../services/webPushService';
+import { getSavedSelfHostedVapidKey, setCustomVapidKey } from '../services/webPushService';
 import type { ConnectionMode } from '../types/models';
 import { parseFirebaseConfigInput } from '../utils/firebaseConfigParser';
 import { formatFirebaseError } from '../utils/firebaseErrorFormatter';
@@ -63,7 +63,7 @@ export function LoginScreen({ onAuthSuccess, onShowToast }: LoginScreenProps) {
   const [setupOpen, setSetupOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [jsonInput, setJsonInput] = useState('');
-  const [vapidInput, setVapidInput] = useState(() => getEffectiveVapidKey());
+  const [vapidInput, setVapidInput] = useState(() => getSavedSelfHostedVapidKey());
   const [setupBusy, setSetupBusy] = useState(false);
   const [setupError, setSetupError] = useState('');
 
@@ -156,14 +156,13 @@ export function LoginScreen({ onAuthSuccess, onShowToast }: LoginScreenProps) {
     try {
       const parsed = parseFirebaseConfigInput(rawText);
       const cleanVapid = vapidInput.trim();
+      const finalVapid = cleanVapid || parsed.vapidKey || '';
       const finalConfig = {
         ...parsed,
-        vapidKey: cleanVapid || parsed.vapidKey,
+        vapidKey: finalVapid || undefined,
       };
-      if (finalConfig.vapidKey) {
-        setCustomVapidKey(finalConfig.vapidKey);
-      }
       await firebaseClient.activateSelfHostedConfig(finalConfig);
+      setCustomVapidKey(finalVapid);
       refreshModeSnapshot();
       setSetupOpen(false);
       setJsonInput('');
@@ -248,6 +247,7 @@ export function LoginScreen({ onAuthSuccess, onShowToast }: LoginScreenProps) {
             type="button"
             onClick={() => {
               setSetupError('');
+              setVapidInput(getSavedSelfHostedVapidKey());
               setSetupOpen(true);
             }}
             className="mt-3.5 inline-flex items-center gap-2 rounded-full border border-indigo-200/80 bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-kg-accent shadow-sm backdrop-blur transition hover:border-indigo-300 dark:border-kg-darkBorder dark:bg-kg-darkSurface/90 dark:text-kg-accentDark"
@@ -443,7 +443,7 @@ export function LoginScreen({ onAuthSuccess, onShowToast }: LoginScreenProps) {
           type="button"
           onClick={() => {
             setSetupError('');
-            setVapidInput(getEffectiveVapidKey());
+            setVapidInput(getSavedSelfHostedVapidKey());
             setSetupOpen(true);
           }}
           className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-kg-lightBorder bg-white/80 px-4 py-3 text-xs font-semibold text-slate-600 shadow-sm transition hover:border-indigo-300 hover:text-kg-accent dark:border-kg-darkBorder dark:bg-kg-darkSurface/80 dark:text-slate-300 dark:hover:border-kg-accentDark dark:hover:text-white"
@@ -677,6 +677,9 @@ export function LoginScreen({ onAuthSuccess, onShowToast }: LoginScreenProps) {
                   placeholder="Dán Key pair từ Firebase Cloud Messaging (nếu dùng thông báo đẩy)"
                   className="w-full rounded-2xl border border-kg-lightBorder bg-kg-lightBg px-3.5 py-2.5 text-base text-slate-900 outline-none focus:border-kg-accent focus:bg-white dark:border-kg-darkBorder dark:bg-kg-darkBg dark:text-white"
                 />
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Mã QR / google-services.json của Android chưa gồm VAPID Key. Nếu muốn nhận chuông đẩy Web Push trên iPhone ở chế độ Tự chủ, hãy tạo Web App và Web Push certificate trong Firebase Console riêng rồi dán vào đây.
+                </p>
               </div>
 
               {setupError && (

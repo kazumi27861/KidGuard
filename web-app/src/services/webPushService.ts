@@ -37,12 +37,26 @@ export function getStoredWebFcmToken(): string {
 }
 
 export function getEffectiveVapidKey(): string {
-  const fromActiveConfig = firebaseClient.activeConfig?.vapidKey?.trim() || '';
-  if (fromActiveConfig) return fromActiveConfig;
-
-  if (firebaseClient.connectionMode === 'cloud_shared' && CLOUD_DEFAULTS.vapidKey.trim()) {
-    return CLOUD_DEFAULTS.vapidKey.trim();
+  if (firebaseClient.connectionMode === 'cloud_shared') {
+    return (
+      firebaseClient.activeConfig?.vapidKey?.trim() ||
+      CLOUD_DEFAULTS.vapidKey.trim() ||
+      ''
+    );
   }
+
+  let customKey = '';
+  try {
+    customKey = localStorage.getItem(KEY_CUSTOM_VAPID_KEY)?.trim() || '';
+  } catch {
+    customKey = '';
+  }
+  return customKey || firebaseClient.activeConfig?.vapidKey?.trim() || '';
+}
+
+export function getSavedSelfHostedVapidKey(): string {
+  const fromSavedConfig = firebaseClient.loadSavedSelfHostedConfig()?.vapidKey?.trim() || '';
+  if (fromSavedConfig) return fromSavedConfig;
 
   try {
     return localStorage.getItem(KEY_CUSTOM_VAPID_KEY)?.trim() || '';
@@ -52,8 +66,8 @@ export function getEffectiveVapidKey(): string {
 }
 
 export function setCustomVapidKey(vapidKey: string): void {
+  const clean = vapidKey.trim();
   try {
-    const clean = vapidKey.trim();
     if (clean) {
       localStorage.setItem(KEY_CUSTOM_VAPID_KEY, clean);
     } else {
@@ -62,6 +76,7 @@ export function setCustomVapidKey(vapidKey: string): void {
   } catch {
     // Ignore
   }
+  firebaseClient.updateSelfHostedVapidKey(clean);
 }
 
 export interface WebPushEnableResult {

@@ -2,7 +2,7 @@
 
 [🇻🇳 Hướng dẫn tiếng Việt](USER_GUIDE_VI.md) | [🏠 Home (README_EN)](../README_EN.md) | [🌐 Web App iOS/PWA](https://kidguard.pages.dev) | [🚀 Web App Deploy (VI)](../web-app/DEPLOY_WEB_VI.md) | [☁️ Cloud Go-Live Guide (VI)](CLOUD_DEPLOY_GUIDE_VI.md)
 
-> **Version:** PC Agent `v3.0.3` | Android App `v3.0.3+10` | Web App PWA (`web-app/`) | **Quality:** 129 Automated Unit Tests (68 xUnit + 31 Flutter + 18 Vitest + 12 Worker) | **Connection Modes:** `cloud_shared` *(Default — Zero-JSON)* / `self_hosted` *(Advanced — Own Firebase)*
+> **Version:** PC Agent `v3.0.3` | Android App `v3.0.3+10` | Web App PWA (`web-app/`) | **Quality:** 131 Automated Unit Tests (68 xUnit + 31 Flutter + 20 Vitest + 12 Worker) | **Connection Modes:** `cloud_shared` *(Default — Zero-JSON)* / `self_hosted` *(Advanced — Own Firebase)*
 
 ---
 
@@ -31,6 +31,8 @@ Parents only need **2 prebuilt files** from **[GitHub Releases](../../../release
 3. A tray balloon notifies you: **"KidGuard đã sẵn sàng — hãy đăng nhập tài khoản phụ huynh"** (*KidGuard is ready — please sign in with your parent account*).
 
 ### Step 2: Install & Create an Account on the Parent's Android Phone (`KidGuard-Parent-Public.apk`)
+> 📱 **Using an iPhone / iPad?** No `.apk` download needed — open **https://kidguard.pages.dev** in **Safari** to create your account and follow the Home Screen & Web Push steps in **[Part 2.6](#part-26-using-kidguard-web-app-on-iphone--ios-pwa--no-app-store-required)**.
+
 1. Download and install **`KidGuard-Parent-Public.apk`** (Android 6.0+; allow *Install unknown apps* when prompted; if Google Play Protect warns about an unrecognized publisher, tap *More details → Install anyway*).
 2. Open **KidGuard Phụ Huynh** → tap **"Dùng ngay trên Cloud miễn phí (0 file JSON)"** *(Use free Cloud now — 0 JSON files)*.
 3. Switch to the **"Tạo tài khoản mới"** (*Create new account*) segment, enter your **Parent Email & Password** (min. 6 characters), tap **"Tạo tài khoản"**, and grant notification permission.
@@ -135,6 +137,10 @@ If you use an **iPhone or iPad**, you do not need to sideload or install anythin
 1. Once signed in inside the **Home Screen** PWA, open **Tab 4 (Settings)** → scroll to **Web Push Notifications** (`Thông báo đẩy`).
 2. Tap **Enable Web Push** and tap **Allow** when iOS asks for notification permission.
 3. This registers your iPhone's push token into `parentFcmTokens` alongside any Android devices — blocked-site alerts, extra-time requests, and tamper warnings appear right on your iPhone lock screen and route straight to the matching tab when tapped.
+
+> **Note on `VAPID Key` between modes:**
+> - **Family Cloud Mode (Default):** Web Push (`webAppId` & `VAPID Key`) is already pre-configured — just add the site to your Home Screen and tap enable.
+> - **Self-Hosted Firebase Mode:** Scanning the PC QR code or loading Android's `google-services.json` supplies the 4 core client fields (enough for monitoring, time grants, logs, and rules) but does **not** include a `VAPID Key`. To receive Web Push notifications on iPhone in Self-Hosted mode, add a **Web App** and generate a **Web Push certificate (`VAPID Key`)** in your own Firebase Console, paste it into the **Web Push VAPID Key** field (on the Self-Hosted setup modal or Tab 4), and add your Web App domain under **Authentication → Settings → Authorized domains**.
 
 ### 5. Enable 4-Digit PIN Web App Lock
 - In **Tab 4 (Settings)**, toggle **Web App PIN Lock** (`Khóa Web App bằng mã PIN`) and set a 4-digit PIN.
