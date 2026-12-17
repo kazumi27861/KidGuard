@@ -122,6 +122,13 @@ class FirebaseConfigService {
   static const String modeSelfHosted = 'self_hosted';
   static const String modeCloudShared = 'cloud_shared';
 
+  /// Compile-time flag enabled ONLY on Private APK builds (`--dart-define=KIDGUARD_PREFER_NATIVE_FIREBASE=true`)
+  /// so bundled native `google-services.json` takes precedence over [CloudDefaults].
+  static const bool preferNativeFirebase = bool.fromEnvironment(
+    'KIDGUARD_PREFER_NATIVE_FIREBASE',
+    defaultValue: false,
+  );
+
   final ValueNotifier<bool> isReadyNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<String> connectionModeNotifier = ValueNotifier<String>(
     modeSelfHosted,
@@ -168,21 +175,34 @@ class FirebaseConfigService {
     return null;
   }
 
-  /// Resolves the startup Firebase source following v3.0.0 zero-JSON precedence:
+  /// Resolves the startup Firebase source following v3.0.1 precedence:
   /// 1. Previously saved `self_hosted` custom config (preserves v2.x users).
-  /// 2. Centralized [CloudDefaults] when configured.
-  /// 3. Saved `cloud_shared` runtime config (e.g. from QR pairing).
-  /// 4. Bundled native `google-services.json` (Private builds).
+  /// 2. When [preferNativeFirebase] is true (Private APK build): preserves an explicitly switched
+  ///    `cloud_shared` session if present, otherwise uses bundled `google-services.json` (`nativeDefault`).
+  /// 3. Public APK (`preferNativeFirebase == false`): centralized [CloudDefaults] -> saved `cloud_shared` -> native default.
   static StartupFirebaseSource resolveStartupSource({
     required SavedFirebaseConfig? savedConfig,
     required String? storedConnectionMode,
     required bool cloudDefaultsConfigured,
+    bool preferNativeFirebase = FirebaseConfigService.preferNativeFirebase,
   }) {
     if (savedConfig != null &&
         savedConfig.isComplete &&
         normalizeConnectionMode(savedConfig.connectionMode) == modeSelfHosted &&
         normalizeConnectionMode(storedConnectionMode) == modeSelfHosted) {
       return StartupFirebaseSource.savedSelfHosted;
+    }
+    if (preferNativeFirebase) {
+      if (savedConfig != null &&
+          savedConfig.isComplete &&
+          normalizeConnectionMode(savedConfig.connectionMode) ==
+              modeCloudShared &&
+          normalizeConnectionMode(storedConnectionMode) == modeCloudShared) {
+        return cloudDefaultsConfigured
+            ? StartupFirebaseSource.cloudDefaults
+            : StartupFirebaseSource.savedCloudShared;
+      }
+      return StartupFirebaseSource.nativeDefault;
     }
     if (cloudDefaultsConfigured) {
       return StartupFirebaseSource.cloudDefaults;
@@ -518,9 +538,7 @@ class FirebaseConfigService {
       }
     }
 
-    if (source == StartupFirebaseSource.cloudDefaults ||
-        (source != StartupFirebaseSource.savedSelfHosted &&
-            CloudDefaults.isConfigured)) {
+    if (source == StartupFirebaseSource.cloudDefaults) {
       try {
         final cloudConfig = buildCloudDefaultsConfig(
           cloudFamilyUid: _cloudFamilyUid,
@@ -618,7 +636,7 @@ class FirebaseConfigService {
       // Fall through to CloudDefaults or native default FirebaseApp initialization.
     }
 
-    if (CloudDefaults.isConfigured) {
+    if (!preferNativeFirebase && CloudDefaults.isConfigured) {
       try {
         await Firebase.initializeApp(options: CloudDefaults.toFirebaseOptions());
         return Firebase.apps.isNotEmpty;

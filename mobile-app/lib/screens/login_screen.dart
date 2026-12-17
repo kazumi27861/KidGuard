@@ -123,6 +123,114 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _showForgotPasswordDialog() async {
+    final resetEmailController = TextEditingController(
+      text: _emailController.text.trim(),
+    );
+    final dialogFormKey = GlobalKey<FormState>();
+
+    final submittedEmail = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Quên mật khẩu?'),
+          content: Form(
+            key: dialogFormKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Nhập email tài khoản phụ huynh để nhận liên kết đặt lại mật khẩu mới.',
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: resetEmailController,
+                  keyboardType: TextInputType.emailAddress,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Email phụ huynh',
+                    prefixIcon: Icon(Icons.email_rounded),
+                  ),
+                  validator: (value) {
+                    final text = value?.trim() ?? '';
+                    if (text.isEmpty || !text.contains('@')) {
+                      return 'Vui lòng nhập email hợp lệ';
+                    }
+                    return null;
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (dialogFormKey.currentState?.validate() == true) {
+                  Navigator.of(
+                    dialogContext,
+                  ).pop(resetEmailController.text.trim());
+                }
+              },
+              child: const Text('Gửi email'),
+            ),
+          ],
+        );
+      },
+    );
+
+    resetEmailController.dispose();
+    if (submittedEmail == null || submittedEmail.isEmpty || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: submittedEmail);
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Đã gửi email đặt lại mật khẩu tới $submittedEmail. Hãy kiểm tra cả Hộp thư rác (Spam).',
+          ),
+        ),
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _errorMessage = FirebaseErrorFormatter.format(e);
+      });
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _errorMessage = FirebaseErrorFormatter.format(
+          e,
+          fallback: 'Không thể gửi email đặt lại mật khẩu. Vui lòng thử lại.',
+        );
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final appColors = AppColors.of(context);
@@ -383,7 +491,22 @@ class _LoginScreenState extends State<LoginScreen> {
                                     },
                                   ),
                                 )
-                              : const SizedBox.shrink(),
+                              : Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton(
+                                    onPressed: _isLoading
+                                        ? null
+                                        : _showForgotPasswordDialog,
+                                    style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 4,
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    child: const Text('Quên mật khẩu?'),
+                                  ),
+                                ),
                         ),
                         if (_errorMessage != null) ...[
                           const SizedBox(height: 14),

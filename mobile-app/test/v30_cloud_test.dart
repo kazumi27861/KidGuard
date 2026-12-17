@@ -16,9 +16,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Version & CloudDefaults', () {
-    test('exposes v3.0.0+7 version constants', () {
-      expect(UpdateCheckService.currentVersion, '3.0.0');
-      expect(UpdateCheckService.currentBuildVersion, '3.0.0+7');
+    test('exposes v3.0.1+8 version constants', () {
+      expect(UpdateCheckService.currentVersion, '3.0.1');
+      expect(UpdateCheckService.currentBuildVersion, '3.0.1+8');
     });
 
     test('CloudDefaults.isConfigured matches compiled configuration constants', () {
@@ -163,6 +163,28 @@ void main() {
         ),
         StartupFirebaseSource.nativeDefault,
       );
+
+      // Private APK build (`KIDGUARD_PREFER_NATIVE_FIREBASE=true`) prefers bundled native
+      // google-services.json over CloudDefaults unless parent explicitly switched to cloud_shared.
+      expect(
+        FirebaseConfigService.resolveStartupSource(
+          savedConfig: null,
+          storedConnectionMode: null,
+          cloudDefaultsConfigured: true,
+          preferNativeFirebase: true,
+        ),
+        StartupFirebaseSource.nativeDefault,
+      );
+
+      expect(
+        FirebaseConfigService.resolveStartupSource(
+          savedConfig: cloudSaved,
+          storedConnectionMode: FirebaseConfigService.modeCloudShared,
+          cloudDefaultsConfigured: true,
+          preferNativeFirebase: true,
+        ),
+        StartupFirebaseSource.cloudDefaults,
+      );
     });
 
     test('syncCloudFamilyUid updates notifier and FirestorePathProvider.instance paths', () async {
@@ -299,6 +321,7 @@ void main() {
         );
         expect(find.text('Đăng nhập'), findsOneWidget);
         expect(find.text('Tạo tài khoản mới'), findsOneWidget);
+        expect(find.text('Quên mật khẩu?'), findsOneWidget);
         expect(find.text('Xác nhận mật khẩu'), findsNothing);
 
         // Switch to "Tạo tài khoản mới"
@@ -306,6 +329,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Xác nhận mật khẩu'), findsOneWidget);
+        expect(find.text('Quên mật khẩu?'), findsNothing);
         expect(find.text('Tạo tài khoản'), findsOneWidget);
 
         // Enter email + mismatched password and confirmation
