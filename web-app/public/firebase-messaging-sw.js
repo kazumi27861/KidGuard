@@ -55,14 +55,49 @@ async function loadSwConfig() {
   }
 }
 
-function buildTargetUrl(data) {
-  const type = String(data?.type || '').toUpperCase();
-  if (type === 'BLOCKED_WEB' || type === 'TAMPER_ALERT') {
-    const extra = type === 'TAMPER_ALERT' ? '&filter=security' : '';
-    return `/?tab=logs${extra}`;
+function extractNotificationData(raw) {
+  if (!raw || typeof raw !== 'object') return {};
+  const nested =
+    raw.FCM_MSG && typeof raw.FCM_MSG === 'object' && raw.FCM_MSG.data && typeof raw.FCM_MSG.data === 'object'
+      ? raw.FCM_MSG.data
+      : raw.data && typeof raw.data === 'object'
+        ? raw.data
+        : raw;
+
+  const clean = {};
+  for (const [k, v] of Object.entries(nested)) {
+    if (k === 'FCM_MSG') continue;
+    if (typeof v === 'string') {
+      clean[k] = v;
+    } else if (typeof v === 'number' || typeof v === 'boolean') {
+      clean[k] = String(v);
+    }
   }
-  if (type === 'TIME_LIMIT' || type === 'EXTRA_TIME_REQUEST') {
-    return '/?tab=devices';
+  return clean;
+}
+
+function buildTargetUrl(rawData) {
+  const data = extractNotificationData(rawData);
+  const type = String(data.type || '').toUpperCase();
+  const deviceName = String(data.deviceName || '').trim();
+  const deviceId = String(data.deviceId || '').trim();
+
+  if (type === 'BLOCKED_WEB' || type === 'TAMPER_ALERT') {
+    const params = new URLSearchParams({ tab: 'logs' });
+    if (type === 'TAMPER_ALERT') {
+      params.set('filter', 'security');
+    }
+    if (deviceName) {
+      params.set('device', deviceName);
+    }
+    return `/?${params.toString()}`;
+  }
+  if (type === 'TIME_LIMIT' || type === 'EXTRA_TIME_REQUEST' || type === 'WEEKLY_DIGEST') {
+    const params = new URLSearchParams({ tab: 'devices' });
+    if (deviceId) {
+      params.set('deviceId', deviceId);
+    }
+    return `/?${params.toString()}`;
   }
   return '/';
 }
@@ -140,38 +175,42 @@ self.addEventListener('message', (event) => {
   }
 });
 
-// Fallback handler if a Web Push message wakes the SW before Firebase compat finishes init
+// Always display push notification when SW wakes from cold start before Firebase compat hooks onBackgroundMessage
 self.addEventListener('push', (event) => {
   if (messagingInitialized) {
     return;
   }
   event.waitUntil(
     (async () => {
-      const cfg = await loadSwConfig();
-      if (cfg && initFirebaseMessagingIfNeeded(cfg)) {
-        return;
-      }
       let payload = {};
       try {
         payload = event.data ? event.data.json() : {};
       } catch {
         payload = {};
       }
-      const title = payload?.notification?.title || payload?.data?.title || 'Cảnh báo KidGuard';
-      const body = payload?.notification?.body || payload?.data?.body || 'Có thông báo mới từ KidGuard.';
+      const data = extractNotificationData(payload);
+      const title = payload?.notification?.title || data.title || 'Cảnh báo KidGuard';
+      const body = payload?.notification?.body || data.body || 'Có thông báo mới từ KidGuard.';
       await self.registration.showNotification(title, {
         body,
         icon: '/icons/icon-192.png',
         badge: '/icons/icon-192.png',
-        data: payload?.data || {},
+        data,
+        tag: `kg-${data.type || 'alert'}-${data.deviceId || 'all'}`,
       });
+
+      const cfg = await loadSwConfig();
+      if (cfg) {
+        initFirebaseMessagingIfNeeded(cfg);
+      }
     })()
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetPath = buildTargetUrl(event.notification.data);
+  const cleanData = extractNotificationData(event.notification.data);
+  const targetPath = buildTargetUrl(cleanData);
   const fullTargetUrl = new URL(targetPath, self.location.origin).href;
 
   event.waitUntil(
@@ -181,7 +220,7 @@ self.addEventListener('notificationclick', (event) => {
           client.focus();
           client.postMessage({
             type: 'KIDGUARD_NOTIFICATION_CLICK',
-            data: event.notification.data || {},
+            data: cleanData,
           });
           return client;
         }

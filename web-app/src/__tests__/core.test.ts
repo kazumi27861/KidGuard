@@ -14,8 +14,10 @@ import {
   createDefaultGlobalConfig,
   effectiveDailyLimitMinutes,
   isFocusScheduleActiveAt,
+  normalizeDomain,
   parseAndValidateBackupJson,
 } from '../utils/defaults';
+import { parseRouteFromSearch } from '../utils/routeParser';
 import type { FocusScheduleItem } from '../types/models';
 
 describe('FirestorePathProvider', () => {
@@ -542,5 +544,48 @@ describe('Web Push VAPID key isolation', () => {
 
     setCustomVapidKey('');
     expect(getSavedSelfHostedVapidKey()).toBe('');
+  });
+});
+
+describe('normalizeDomain edge cases & backup alias sync', () => {
+  it('strips query parameters, hash fragments, paths, and ports from domains', () => {
+    expect(normalizeDomain('https://WWW.Example.com?ref=123#top')).toBe('example.com');
+    expect(normalizeDomain('sub.site.vn#home')).toBe('sub.site.vn');
+    expect(normalizeDomain('http://bad.example.com:8443/path?a=1')).toBe('bad.example.com');
+  });
+
+  it('syncs quota and VPN alias fields on backup restore when only one key is present', () => {
+    const restored = parseAndValidateBackupJson(
+      JSON.stringify({
+        weekdayDailyQuotaMinutes: 90,
+        weekendDailyLimitMinutes: 150,
+        blockVpnAndProxy: false,
+      }),
+    );
+
+    expect(restored.weekdayDailyQuotaMinutes).toBe(90);
+    expect(restored.weekdayDailyLimitMinutes).toBe(90);
+    expect(restored.weekendDailyQuotaMinutes).toBe(150);
+    expect(restored.weekendDailyLimitMinutes).toBe(150);
+    expect(restored.blockVpnAndProxy).toBe(false);
+    expect(restored.blockVpn).toBe(false);
+  });
+});
+
+describe('parseRouteFromSearch deep-linking', () => {
+  it('extracts deviceId for devices notifications and filter/device for logs notifications', () => {
+    expect(parseRouteFromSearch('?tab=devices&deviceId=pc-01')).toEqual({
+      tab: 'devices',
+      deviceId: 'pc-01',
+      category: undefined,
+      deviceName: undefined,
+    });
+
+    expect(parseRouteFromSearch('?tab=logs&filter=security&device=PC-Minh')).toEqual({
+      tab: 'logs',
+      deviceId: null,
+      category: 'securityAlert',
+      deviceName: 'PC-Minh',
+    });
   });
 });

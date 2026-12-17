@@ -503,6 +503,43 @@ function sanitizeHttpsWebAppUrl(rawUrl) {
 }
 
 /**
+ * Builds the Web Push deep-link target URL matching the PWA query routing (`?tab=...`).
+ * Preserves the exact normalized `baseHttpsUrl` when no deep-link parameters apply.
+ * @param {string} baseHttpsUrl
+ * @param {Record<string, string>} data
+ * @returns {string}
+ */
+function buildWebPushTargetLink(baseHttpsUrl, data) {
+  if (!baseHttpsUrl) return '';
+  const type = String(data?.type || '').trim().toUpperCase();
+  const deviceName = String(data?.deviceName || '').trim();
+  const deviceId = String(data?.deviceId || '').trim();
+
+  if (type === 'BLOCKED_WEB' || type === 'TAMPER_ALERT') {
+    const url = new URL('/', baseHttpsUrl);
+    url.searchParams.set('tab', 'logs');
+    if (type === 'TAMPER_ALERT') {
+      url.searchParams.set('filter', 'security');
+    }
+    if (deviceName) {
+      url.searchParams.set('device', deviceName);
+    }
+    return url.href;
+  }
+
+  if (type === 'TIME_LIMIT' || type === 'EXTRA_TIME_REQUEST' || type === 'WEEKLY_DIGEST') {
+    const url = new URL('/', baseHttpsUrl);
+    url.searchParams.set('tab', 'devices');
+    if (deviceId) {
+      url.searchParams.set('deviceId', deviceId);
+    }
+    return url.href;
+  }
+
+  return baseHttpsUrl;
+}
+
+/**
  * Builds an FCM HTTP v1 `messages:send` payload with high-priority Android and Web Push notification settings.
  * @param {object} params
  * @param {string} params.token
@@ -513,6 +550,11 @@ function sanitizeHttpsWebAppUrl(rawUrl) {
  */
 export function buildFcmMessage({ token, title, body, data = {}, webAppUrl = '' }) {
   const safeWebAppUrl = sanitizeHttpsWebAppUrl(webAppUrl);
+  const targetLink = buildWebPushTargetLink(safeWebAppUrl, data);
+  const webIconUrl = safeWebAppUrl
+    ? new URL('/icons/icon-192.png', safeWebAppUrl).href
+    : '/icons/icon-192.png';
+
   /** @type {Record<string, unknown>} */
   const message = {
     token,
@@ -532,10 +574,10 @@ export function buildFcmMessage({ token, title, body, data = {}, webAppUrl = '' 
       notification: {
         title,
         body,
-        icon: '/icons/icon-192.png',
-        badge: '/icons/icon-192.png',
+        icon: webIconUrl,
+        badge: webIconUrl,
       },
-      ...(safeWebAppUrl ? { fcm_options: { link: safeWebAppUrl } } : {}),
+      ...(targetLink ? { fcm_options: { link: targetLink } } : {}),
     },
   };
 

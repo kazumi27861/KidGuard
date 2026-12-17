@@ -2,7 +2,7 @@
 
 [🇻🇳 Hướng dẫn tiếng Việt](USER_GUIDE_VI.md) | [🏠 Home (README_EN)](../README_EN.md) | [🌐 Web App iOS/PWA](https://kidguard.pages.dev) | [🚀 Web App Deploy (VI)](../web-app/DEPLOY_WEB_VI.md) | [☁️ Cloud Go-Live Guide (VI)](CLOUD_DEPLOY_GUIDE_VI.md)
 
-> **Version:** PC Agent `v3.0.3` | Android App `v3.0.3+10` | Web App PWA (`web-app/`) | **Quality:** 131 Automated Unit Tests (68 xUnit + 31 Flutter + 20 Vitest + 12 Worker) | **Connection Modes:** `cloud_shared` *(Default — Zero-JSON)* / `self_hosted` *(Advanced — Own Firebase)*
+> **Version:** PC Agent `v3.0.3` | Android App `v3.0.3+10` | Web App PWA (`web-app/`) | **Quality:** 140 Automated Unit Tests (68 xUnit + 31 Flutter + 28 Vitest + 13 Worker) | **Connection Modes:** `cloud_shared` *(Default — Zero-JSON)* / `self_hosted` *(Advanced — Own Firebase)*
 
 ---
 

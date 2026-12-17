@@ -23,6 +23,7 @@ import type {
 } from './types/models';
 import { createDefaultGlobalConfig } from './utils/defaults';
 import { formatFirebaseError } from './utils/firebaseErrorFormatter';
+import { parseRouteFromSearch } from './utils/routeParser';
 
 interface ForegroundPushBanner {
   id: number;
@@ -33,40 +34,19 @@ interface ForegroundPushBanner {
 
 const PIN_LOCK_IDLE_MS = 60_000;
 
-function parseInitialRouteFromUrl(): {
-  tab: MainTab;
-  category?: BlockedCategoryFilter;
-  deviceName?: string | null;
-} {
+function parseInitialRouteFromUrl() {
   if (typeof window === 'undefined') {
-    return { tab: 'devices' };
+    return parseRouteFromSearch('');
   }
-  const params = new URLSearchParams(window.location.search);
-  const rawTab = (params.get('tab') || '').trim().toLowerCase();
-  const rawFilter = (params.get('filter') || '').trim().toLowerCase();
-  const rawDevice = params.get('device');
-
-  let tab: MainTab = 'devices';
-  if (rawTab === 'logs' || rawTab === 'rules' || rawTab === 'settings' || rawTab === 'devices') {
-    tab = rawTab;
-  }
-
-  let category: BlockedCategoryFilter | undefined;
-  if (rawFilter === 'security' || rawFilter === 'securityalert') {
-    category = 'securityAlert';
-  } else if (rawFilter === 'adult' || rawFilter === 'gambling' || rawFilter === 'phishing' || rawFilter === 'all') {
-    category = rawFilter;
-  }
-
-  return {
-    tab,
-    category,
-    deviceName: rawDevice ? rawDevice.trim() : undefined,
-  };
+  return parseRouteFromSearch(window.location.search);
 }
 
 export function App() {
-  const initialRoute = parseInitialRouteFromUrl();
+  const initialRouteRef = useRef<ReturnType<typeof parseInitialRouteFromUrl> | null>(null);
+  if (!initialRouteRef.current) {
+    initialRouteRef.current = parseInitialRouteFromUrl();
+  }
+  const initialRoute = initialRouteRef.current;
 
   const [initReady, setInitReady] = useState(false);
   const [authReady, setAuthReady] = useState(false);
@@ -79,7 +59,7 @@ export function App() {
   const hiddenAtRef = useRef<number | null>(null);
 
   const [activeTab, setActiveTab] = useState<MainTab>(initialRoute.tab);
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(initialRoute.deviceId);
   const [logsInitialCategory, setLogsInitialCategory] = useState<
     BlockedCategoryFilter | undefined
   >(initialRoute.category);

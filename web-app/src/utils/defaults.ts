@@ -288,10 +288,8 @@ export function normalizeKeywordInput(
     value = value.slice(4);
   }
   if (options.stripPath) {
-    const slashIdx = value.indexOf('/');
-    if (slashIdx >= 0) value = value.slice(0, slashIdx);
-    const colonIdx = value.indexOf(':');
-    if (colonIdx >= 0) value = value.slice(0, colonIdx);
+    const cutIdx = value.search(/[/?#:]/);
+    if (cutIdx >= 0) value = value.slice(0, cutIdx);
   }
   while (value.endsWith('/')) value = value.slice(0, -1);
   while (value.endsWith('.')) value = value.slice(0, -1);
@@ -667,6 +665,15 @@ export function parseAndValidateBackupJson(rawText: string): Record<string, unkn
   if (Object.keys(sanitized).length === 0) {
     throw new Error('Không tìm thấy trường cấu hình KidGuard hợp lệ nào trong tệp JSON.');
   }
+
+  // Sync paired alias fields when restoring backups from older or alternate app schemas
+  const syncAliasPair = (a: string, b: string) => {
+    if (a in sanitized && !(b in sanitized)) sanitized[b] = sanitized[a];
+    else if (b in sanitized && !(a in sanitized)) sanitized[a] = sanitized[b];
+  };
+  syncAliasPair('weekdayDailyQuotaMinutes', 'weekdayDailyLimitMinutes');
+  syncAliasPair('weekendDailyQuotaMinutes', 'weekendDailyLimitMinutes');
+  syncAliasPair('blockVpnAndProxy', 'blockVpn');
 
   // Strictly guarantee PIN hash and FCM tokens are NEVER overwritten on restore
   delete sanitized.parentPinHash;

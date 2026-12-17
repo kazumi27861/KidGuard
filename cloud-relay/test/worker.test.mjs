@@ -813,3 +813,37 @@ test('buildFcmMessage includes Android HIGH priority + Web Push notification and
   assert.equal(capturedFcmPayload?.message?.webpush?.fcm_options?.link, 'https://kidguard-web.pages.dev');
 });
 
+test('buildFcmMessage appends notification deep-link query params and resolves absolute webpush icons', () => {
+  const tamper = buildFcmMessage({
+    token: 'tok-tamper',
+    title: 'Alert',
+    body: 'Tamper detected',
+    data: { type: 'TAMPER_ALERT', deviceName: 'PC-Minh' },
+    webAppUrl: 'https://kidguard.pages.dev',
+  });
+  assert.equal(
+    tamper.message.webpush.fcm_options.link,
+    'https://kidguard.pages.dev/?tab=logs&filter=security&device=PC-Minh',
+  );
+  assert.equal(
+    tamper.message.webpush.notification.icon,
+    'https://kidguard.pages.dev/icons/icon-192.png',
+  );
+  assert.equal(
+    tamper.message.webpush.notification.badge,
+    'https://kidguard.pages.dev/icons/icon-192.png',
+  );
+
+  const extraTime = buildFcmMessage({
+    token: 'tok-extra',
+    title: 'Extra Time',
+    body: 'Please grant 15m',
+    data: { type: 'EXTRA_TIME_REQUEST', deviceId: 'pc-01' },
+    webAppUrl: 'https://kidguard.pages.dev',
+  });
+  assert.equal(
+    extraTime.message.webpush.fcm_options.link,
+    'https://kidguard.pages.dev/?tab=devices&deviceId=pc-01',
+  );
+});
+

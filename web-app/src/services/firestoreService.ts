@@ -446,7 +446,18 @@ class FirestoreService {
     const clock = formatClockHHmm();
     const cleanMinutes = Math.max(1, Math.min(180, Math.round(params.minutes)));
 
+    const commandPayload: Record<string, unknown> = {
+      type: 'GRANT_TIME',
+      status: 'PENDING',
+      createdAt: serverTimestamp(),
+      minutes: cleanMinutes,
+      actedBy,
+      useRewardBank: Boolean(params.useRewardBank),
+      ...(params.message?.trim() ? { message: params.message.trim() } : {}),
+    };
+
     if (params.useRewardBank) {
+      const cmdRef = doc(this.commandsCol(params.deviceId));
       await runTransaction(this.db, async (tx) => {
         const ref = this.deviceRef(params.deviceId);
         const snap = await tx.get(ref);
@@ -466,27 +477,19 @@ class FirestoreService {
           rewardBankMinutes: currentBalance - cleanMinutes,
           lastActionSummary: `${actedBy} vừa đổi ${cleanMinutes} phút thưởng lúc ${clock}`,
         });
+        tx.set(cmdRef, commandPayload);
       });
+      return;
     }
 
-    await addDoc(this.commandsCol(params.deviceId), {
-      type: 'GRANT_TIME',
-      status: 'PENDING',
-      createdAt: serverTimestamp(),
-      minutes: cleanMinutes,
-      actedBy,
-      useRewardBank: Boolean(params.useRewardBank),
-      ...(params.message?.trim() ? { message: params.message.trim() } : {}),
-    });
+    await addDoc(this.commandsCol(params.deviceId), commandPayload);
 
-    if (!params.useRewardBank) {
-      try {
-        await updateDoc(this.deviceRef(params.deviceId), {
-          lastActionSummary: `${actedBy} vừa cho thêm ${cleanMinutes} phút lúc ${clock}`,
-        });
-      } catch {
-        // Ignore
-      }
+    try {
+      await updateDoc(this.deviceRef(params.deviceId), {
+        lastActionSummary: `${actedBy} vừa cho thêm ${cleanMinutes} phút lúc ${clock}`,
+      });
+    } catch {
+      // Ignore
     }
   }
 

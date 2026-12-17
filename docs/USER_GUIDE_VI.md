@@ -2,7 +2,7 @@
 
 [🇬🇧 English User Guide](USER_GUIDE_EN.md) | [🏠 Trang chủ (README)](../README.md) | [🌐 Web App iOS/PWA](https://kidguard.pages.dev) | [🚀 Triển khai Web App](../web-app/DEPLOY_WEB_VI.md) | [☁️ Triển khai Cloud 0-JSON (Maintainer)](CLOUD_DEPLOY_GUIDE_VI.md)
 
-> **Phiên bản:** PC Agent `v3.0.3` | Android App `v3.0.3+10` | Web App PWA (`web-app/`) | **Chất lượng:** 131 bài Unit Test tự động (68 xUnit + 31 Flutter + 20 Vitest + 12 Worker) | **Chế độ kết nối:** `cloud_shared` *(Mặc định — 0 file JSON)* / `self_hosted` *(Nâng cao — Tự chủ Firebase riêng)*
+> **Phiên bản:** PC Agent `v3.0.3` | Android App `v3.0.3+10` | Web App PWA (`web-app/`) | **Chất lượng:** 140 bài Unit Test tự động (68 xUnit + 31 Flutter + 28 Vitest + 13 Worker) | **Chế độ kết nối:** `cloud_shared` *(Mặc định — 0 file JSON)* / `self_hosted` *(Nâng cao — Tự chủ Firebase riêng)*
 
 ---
 
