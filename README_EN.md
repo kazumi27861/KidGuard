@@ -2,19 +2,20 @@
 
 # 🛡️ KidGuard v3.0.3 — Open-Source Family PC Parental Control & Screen-Time Suite
 
-[🇻🇳 Tiếng Việt](README.md) | **🇬🇧 English** | [📘 Hướng dẫn tiếng Việt](docs/USER_GUIDE_VI.md) | [📗 Full User Guide (EN)](docs/USER_GUIDE_EN.md) | [☁️ Cloud Go-Live Guide (VI)](docs/CLOUD_DEPLOY_GUIDE_VI.md)
+[🇻🇳 Tiếng Việt](README.md) | **🇬🇧 English** | [🌐 Web App iOS/PWA](https://kidguard.pages.dev) | [📘 Hướng dẫn tiếng Việt](docs/USER_GUIDE_VI.md) | [📗 Full User Guide (EN)](docs/USER_GUIDE_EN.md) | [🚀 Web App Deploy (VI)](web-app/DEPLOY_WEB_VI.md) | [☁️ Cloud Go-Live Guide (VI)](docs/CLOUD_DEPLOY_GUIDE_VI.md)
 
 [![License: Non-Commercial](https://img.shields.io/badge/License-Non--Commercial-orange.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/Version-3.0.3-4F46E5.svg)](../../releases)
 [![PC Agent](https://img.shields.io/badge/PC%20Agent-v3.0.3%20Windows%20x64-512BD4.svg)](#quick-install-just-2-files--zero-json-ready)
 [![Mobile App](https://img.shields.io/badge/Parent%20App-v3.0.3%2B10%20APK%20%2B%20Flutter-02569B.svg)](#quick-install-just-2-files--zero-json-ready)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-110%20Passed%20(68%20xUnit%20%2B%2031%20Flutter%20%2B%2011%20Worker)-10B981.svg)](#key-features-pc-agent-v303--android-app-v30310)
+[![Web App](https://img.shields.io/badge/Web_App-iOS%20%2F%20PWA%20(Live)-10B981.svg)](https://kidguard.pages.dev)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-129%20Passed%20(68%20xUnit%20%2B%2031%20Flutter%20%2B%2018%20Web%20%2B%2012%20Worker)-10B981.svg)](#key-features-pc-agent-v303--android-app-v30310)
 [![Cloud](https://img.shields.io/badge/Backend-Firebase%20Spark%20%2B%20Cloudflare%20Workers%20(Free)-FFCA28.svg)](#2-flexible-connection-modes-zero-json-cloud--self-hosted)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](#privacy--security-pledge)
 
 </div>
 
-**KidGuard** is a **free, open-source family PC parental control and child safety suite** for **Windows 10/11**, paired with a remote control app for **Android**. It helps parents build healthy screen habits while respecting privacy (**zero screenshots, zero keylogging**):
+**KidGuard** is a **free, open-source family PC parental control and child safety suite** for **Windows 10/11**, paired with a remote control app for **Android** and a **mobile-first Web App PWA for iPhone / iPad / Desktop** (**https://kidguard.pages.dev** — zero App Store install required). It helps parents build healthy screen habits while respecting privacy (**zero screenshots, zero keylogging**):
 
 - ⏱️ **Smart Screen-Time Management:** Automatically enforces continuous play/YouTube session limits, separate weekday and weekend daily quotas, night curfews, and 20-20-20 eye-care reminders.
 - 🛡️ **4-Layer Web & Download Protection:** Blocks adult, gambling, and scam websites across DNS and browsers, prevents VPN/Incognito bypasses, and blocks untrusted `.exe`/`.msi` files launched from `Downloads` or USB drives.
@@ -45,7 +46,8 @@ Get started with just **2 installers** and choose between **2 completely free mo
 | ⚡ **Zero-Cost Cloudflare Worker FCM Relay & DPAPI Security** | • **Zero-Dependency FCM Relay ([`cloud-relay/`](cloud-relay/)):** Runs on **Cloudflare Workers Free** (100,000 req/day). Verifies Firebase ID tokens, enforces a 60 req / 10 min per-family rate limit, signs OAuth2 JWTs via Web Crypto, dispatches high-priority FCM HTTP v1 alerts, and prunes dead tokens.<br>• **Zero Embedded `firebase-admin.json`:** PC Cloud sessions are encrypted locally using **Windows DPAPI (`DataProtectionScope.LocalMachine`)** in `cloud_session.dat` (ACL locked to `SYSTEM` & `Administrators`), with smart 45s heartbeat throttling and immediate sync on app/state/alert changes. |
 | 📷 **Self-Hosted Mode & 2-Second QR Pairing (`self_hosted`)** | Full v2.x self-hosted Firebase Spark support preserved: click **"Tạo mã QR ghép đôi"** (*Generate Pairing QR*) in the PC System Tray (encodes **only 4 public client fields**: `apiKey`, `appId`, `messagingSenderId`, `projectId` — **never** `private_key`) → scan in Android in **2 seconds**. Switch seamlessly between Cloud and Self-Hosted in Tab 4. |
 | 🔄 **SHA-256 Verified OTA Auto-Updates** | • **Windows PC:** `KidGuard.Service` checks GitHub Releases, downloads the new installer, verifies its **`SHA256`** hash against `SHA256SUMS.txt`, and silently upgrades in place while preserving your config & connection mode (`autoUpdatePc` toggle in Tab 4).<br>• **Android App:** Downloads and installs release APKs directly in-app with a live `%` progress bar and automatic `SHA256` verification. |
-| 🧪 **110 Automated Unit Tests Across All 3 Stacks** | Verified end-to-end across **68 xUnit tests** (.NET 8 PC Core & Cloud REST/Password Reset/DPAPI), **31 Flutter tests** (Android UI, Cloud/Self-hosted startup routing & `Quên mật khẩu?`), and **11 Node.js tests** (Cloudflare Worker auth, JWT, rate-limit, FCM & token pruning). |
+| 🌐 **iPhone / iOS & Desktop Web App PWA (`web-app/`)** | Parents on iPhone or iPad simply open **Safari → https://kidguard.pages.dev → Add to Home Screen** for a native-feeling standalone app with **no App Store install**. Supports **iOS 16.4+ Web Push notifications**, a **4-digit PIN app lock**, both **Zero-JSON Cloud** and **Self-Hosted Firebase (Safari QR scanner / JSON)**, and full 4-tab parity with Android. |
+| 🧪 **129 Automated Unit Tests Across All 4 Stacks** | Verified end-to-end across **68 xUnit tests** (.NET 8 PC Core & Cloud REST/Password Reset/DPAPI), **31 Flutter tests** (Android UI, Cloud/Self-hosted startup routing & `Quên mật khẩu?`), **18 Vitest tests** (Web App PWA config/paths/prefs/charts), and **12 Node.js tests** (Cloudflare Worker auth, JWT, rate-limit, FCM HTTP v1 + Web Push & token pruning). |
 | ⏱️ **Session Limits, Daily Quotas & Curfews** | Continuous session timer (30m play / 15m break reset) **plus** separate daily totals for **Weekdays (Mon–Fri, default 60m)** and **Weekends (Sat–Sun, default 120m)**, with dedicated weekday and weekend **Curfew** windows (`22:30 – 07:00`). |
 | 📅 **Recurring Weekly Focus Schedules & Educational YouTube** | Configure automatic weekly **Focus Mode ("Giờ học bài")** schedules (Mon–Sun, start–end time) or start one-tap `30 / 45 / 60 / 90` min Focus Mode; **Educational YouTube** lets study videos matching `educationalYoutubeKeywords` play without deducting quota while closing entertainment tabs in **~2 seconds**. |
 | 🧱 **Untrusted Installer & Script Blocking (`DownloadGuard`)** | Blocks unknown `.exe`, `.msi`, and scripts (`.bat`, `.cmd`, `.ps1`, `.vbs`, etc.) launched from **`Downloads`** and **`USB`** drives whenever **Parent Mode** is off. |
@@ -62,7 +64,7 @@ Get started with just **2 installers** and choose between **2 completely free mo
 - 🛡️ **Strict Tenant Isolation & Zero Embedded Admin Keys:**
   - In **Family Cloud Mode (`cloud_shared`)**, each family is strictly isolated to `/families/{familyUid}/...` by [`firestore.rules`](firestore.rules) (`request.auth.uid == familyUid`); public installers **never embed `firebase-admin.json`**; PC sessions are encrypted via **Windows DPAPI**.
   - In **Self-Hosted Mode (`self_hosted`)**, all telemetry, logs, and rules reside 100% inside your family's own Firebase Spark project.
-- 🔑 **Open-Core Distribution:** This public repository provides full source-available code for the **Android Parent App (`mobile-app/`)**, **Cloudflare Worker FCM Relay (`cloud-relay/`)**, **Firestore Rules (`firestore.rules`)**, config tooling (`apply-cloud-config.ps1`), recovery utilities (`tools/`), and guides. The **Windows PC Agent (`KidGuard_Setup_Public.exe`)** is published as a clean, keyless binary on **[GitHub Releases](../../releases)**.
+- 🔑 **Open-Core Distribution:** This public repository provides full source-available code for the **Android Parent App (`mobile-app/`)**, **iOS/Desktop Web App PWA (`web-app/`)**, **Cloudflare Worker FCM + Web Push Relay (`cloud-relay/`)**, **Firestore Rules (`firestore.rules`)**, config tooling (`apply-cloud-config.ps1`), recovery utilities (`tools/`), and guides. The **Windows PC Agent (`KidGuard_Setup_Public.exe`)** is published as a clean, keyless binary on **[GitHub Releases](../../releases)**.
 - 📖 **Personal & Non-Commercial License:** Free for personal, family, and non-profit educational use; commercial resale or SaaS hosting is prohibited (see [`LICENSE`](LICENSE)).
 
 ---
@@ -91,13 +93,20 @@ flowchart LR
         APP["KidGuard Parent App (Material 3)<br/>• Zero-JSON Cloud Mode (30s Sign-Up/Sign-In)<br/>• Self-Hosted Mode (2s QR / google-services.json)<br/>• 7-Day BarChart, Focus Schedules, Reward Bank & OTA SHA256"]
     end
 
+    subgraph WEB["🌐 iPhone / iPad / Desktop (Web App PWA)"]
+        PWA["KidGuard Web App (https://kidguard.pages.dev)<br/>• Safari Add to Home Screen (No App Store)<br/>• iOS 16.4+ Web Push + 4-Digit PIN Lock<br/>• Full 4-Tab Control + Safari QR Scanner"]
+    end
+
     PC <-->|"Auth REST + Firestore v1 REST (or Admin SDK)"| FS
     PC -->|"Bearer idToken (cloud_shared)"| WK
     WK -->|"Reads parentFcmTokens"| FS
-    WK -->|"FCM HTTP v1"| FCM
+    WK -->|"FCM HTTP v1 + Web Push"| FCM
     FCM --> APP
+    FCM --> PWA
     APP <-->|"Auth & Firestore Rules"| AUTH
     APP <-->|"Monitor & Control"| FS
+    PWA <-->|"Auth & Firestore Rules"| AUTH
+    PWA <-->|"Monitor & Control"| FS
 ```
 
 ---
@@ -107,6 +116,18 @@ flowchart LR
 Everyday parents do **not** need .NET, Flutter, or GitHub Actions. Simply download **2 prebuilt files** from **[GitHub Releases](../../releases)**:
 - 💻 **`KidGuard_Setup_Public.exe`** (for the child's Windows 10/11 x64 PC)
 - 📱 **`KidGuard-Parent-Public.apk`** (for the parent's Android phone)
+
+### 📱 Using KidGuard on iPhone / iPad / Browser (Web App PWA — No App Store Needed)
+
+Parents on **iPhone (iOS 16.4+)**, **iPad**, or any desktop browser can open the official live Web App immediately at **https://kidguard.pages.dev** (using the exact same account as your PC and Android phone):
+
+1. Open **Safari** on your iPhone *(do not use Chrome or an in-app browser from Messenger/Zalo)* and go to: **https://kidguard.pages.dev**
+2. Tap **Share** (the square with an upward arrow at the bottom) → **Add to Home Screen** → **Add**.
+3. Launch **KidGuard** from your iPhone Home Screen → stay on **Cloud gia đình (0 file JSON)** → **Sign Up** or **Sign In** with the same Email & Password linked to your PC *(Mom's iPhone and Dad's Android can stay signed in simultaneously)*.
+4. Open **Tab 4 (Settings)** → enable **Web Push Notifications** and tap **Allow** when iOS asks for permission; you can also enable a **4-digit PIN Web App Lock** right below it.
+5. For **Self-Hosted Firebase** mode, switch modes on the login/Settings screen to scan the **PC Pairing QR code** via Safari HTTPS camera, upload a JSON file, or paste JSON *(full guide in [docs/USER_GUIDE_EN.md](docs/USER_GUIDE_EN.md#part-26-using-kidguard-web-app-on-iphone--ios-pwa--no-app-store-required))*.
+
+---
 
 ### Option A (Default — Recommended): Family Cloud Mode ("Zero-JSON Ready" — 30 Seconds)
 
@@ -170,6 +191,8 @@ Compare the 64-character hex output (case-insensitive) against **`SHA256SUMS.txt
 
 ## 📘 User Guides, Maintainer Cloud Deploy & Releases
 
+- 🌐 **Official Live Web App PWA (iPhone / iPad / Desktop):** https://kidguard.pages.dev
+- 🚀 **Self-Host Web App PWA Guide (Cloudflare Pages / Firebase Hosting, VI):** [web-app/DEPLOY_WEB_VI.md](web-app/DEPLOY_WEB_VI.md)
 - 📗 **Complete User Guide (English):** [docs/USER_GUIDE_EN.md](docs/USER_GUIDE_EN.md)
 - 📘 **Hướng dẫn sử dụng đầy đủ (Tiếng Việt):** [docs/USER_GUIDE_VI.md](docs/USER_GUIDE_VI.md)
 - ☁️ **5-Minute Maintainer Go-Live Checklist (Vietnamese):** [docs/CLOUD_DEPLOY_GUIDE_VI.md](docs/CLOUD_DEPLOY_GUIDE_VI.md)

@@ -2,19 +2,20 @@
 
 # 🛡️ KidGuard v3.0.3 — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình (Open Source)
 
-**🇻🇳 Tiếng Việt** | [🇬🇧 English](README_EN.md) | [📘 Hướng dẫn sử dụng (VI)](docs/USER_GUIDE_VI.md) | [📗 User Guide (EN)](docs/USER_GUIDE_EN.md) | [☁️ Triển khai Cloud 0-JSON (Maintainer)](docs/CLOUD_DEPLOY_GUIDE_VI.md)
+**🇻🇳 Tiếng Việt** | [🇬🇧 English](README_EN.md) | [🌐 Web App iOS/PWA](https://kidguard.pages.dev) | [📘 Hướng dẫn sử dụng (VI)](docs/USER_GUIDE_VI.md) | [📗 User Guide (EN)](docs/USER_GUIDE_EN.md) | [🚀 Triển khai Web App](web-app/DEPLOY_WEB_VI.md) | [☁️ Triển khai Cloud 0-JSON (Maintainer)](docs/CLOUD_DEPLOY_GUIDE_VI.md)
 
 [![License: Non-Commercial](https://img.shields.io/badge/License-Non--Commercial-orange.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/Version-3.0.3-4F46E5.svg)](../../releases)
 [![PC Agent](https://img.shields.io/badge/PC%20Agent-v3.0.3%20Windows%20x64-512BD4.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
 [![Mobile App](https://img.shields.io/badge/Parent%20App-v3.0.3%2B10%20APK%20%2B%20Flutter-02569B.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-110%20Passed%20(68%20xUnit%20%2B%2031%20Flutter%20%2B%2011%20Worker)-10B981.svg)](#tính-năng-nổi-bật-pc-agent-v303--android-app-v30310)
+[![Web App](https://img.shields.io/badge/Web_App-iOS%20%2F%20PWA%20(Live)-10B981.svg)](https://kidguard.pages.dev)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-129%20Passed%20(68%20xUnit%20%2B%2031%20Flutter%20%2B%2018%20Web%20%2B%2012%20Worker)-10B981.svg)](#tính-năng-nổi-bật-pc-agent-v303--android-app-v30310)
 [![Cloud](https://img.shields.io/badge/Backend-Firebase%20Spark%20%2B%20Cloudflare%20Workers%20(Free)-FFCA28.svg)](#2-chế-độ-kết-nối-linh-hoạt-cloud-0-json--tự-chủ)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](#cam-kết-bảo-mật--quyền-riêng-tư)
 
 </div>
 
-**KidGuard** là phần mềm **quản lý máy tính gia đình & bảo vệ trẻ em miễn phí, mã nguồn mở** chạy trên **Windows 10/11** và điều khiển từ xa trực tiếp qua **điện thoại Android**. Phần mềm giúp bố mẹ đồng hành cùng con sử dụng máy tính lành mạnh mà vẫn tôn trọng quyền riêng tư (**không chụp màn hình, không theo dõi bàn phím**):
+**KidGuard** là phần mềm **quản lý máy tính gia đình & bảo vệ trẻ em miễn phí, mã nguồn mở** chạy trên **Windows 10/11** và điều khiển từ xa trực tiếp qua **điện thoại Android** hoặc **iPhone / iPad / trình duyệt** (**Web App PWA tại https://kidguard.pages.dev** — không cần cài từ App Store). Phần mềm giúp bố mẹ đồng hành cùng con sử dụng máy tính lành mạnh mà vẫn tôn trọng quyền riêng tư (**không chụp màn hình, không theo dõi bàn phím**):
 
 - ⏱️ **Kiểm soát thời gian giải trí thông minh:** Tự động giới hạn phiên chơi game/xem YouTube liên tục, đặt hạn mức tổng mỗi ngày (tách riêng ngày thường & cuối tuần), giờ giới nghiêm ban đêm và nhắc nghỉ mắt 20-20-20.
 - 🛡️ **Chặn web độc hại & phần mềm lạ 4 lớp:** Ngăn truy cập web người lớn, cờ bạc, lừa đảo ở tầng DNS và trình duyệt; chặn VPN/ẩn danh đi vòng và chặn chạy tệp `.exe`/`.msi` lạ tải từ Internet hoặc USB.
@@ -45,7 +46,8 @@ Cài đặt cực nhanh chỉ với **2 tệp** và linh hoạt **2 chế độ 
 | ⚡ **Cloudflare Worker FCM Relay 0đ & Bảo mật DPAPI** | • **Relay thông báo đẩy miễn phí ([`cloud-relay/`](cloud-relay/)):** Cloudflare Worker không phụ thuộc npm (100.000 lượt/ngày miễn phí) xác thực Firebase ID Token, giới hạn 60 lượt/10 phút/gia đình, dùng secret mã hóa để gửi FCM HTTP v1 và tự dọn token hết hạn.<br>• **Không nhúng `firebase-admin.json`:** Phiên đăng nhập Cloud trên PC được mã hóa cục bộ bằng **Windows DPAPI (`DataProtectionScope.LocalMachine`)** trong `cloud_session.dat` (khóa ACL chỉ cho `SYSTEM` & `Administrators`), nhịp đồng bộ thông minh 45s + đẩy tức thì khi đổi app/trạng thái/cảnh báo. |
 | 📷 **Chế độ Tự chủ & Ghép đôi Mã QR 2 giây (`Self-hosted`)** | Giữ nguyên 100% luồng tự chủ Firebase Spark: bấm **"Tạo mã QR ghép đôi"** ở khay hệ thống PC (chỉ nhúng 4 trường client công khai `apiKey`, `appId`, `messagingSenderId`, `projectId` — tuyệt đối **không** chứa `private_key`) → trên Android bấm **"Quét mã QR từ máy tính"** để kết nối trong **2 giây**, có thể chuyển qua lại Cloud / Tự chủ bất kỳ lúc nào ở Tab 4. |
 | 🔄 **Tự động cập nhật OTA an toàn kiểm tra `SHA256`** | • **Trên PC:** `KidGuard.Service` tự động kiểm tra bản mới trên GitHub Releases, tải về, xác minh toàn vẹn **`SHA256`** với `SHA256SUMS.txt` rồi cài đè âm thầm mà giữ nguyên cấu hình & chế độ kết nối (`autoUpdatePc` ở Tab 4).<br>• **Trên Android:** Tải và cài trực tiếp tệp APK ngay trong ứng dụng kèm thanh tiến trình `%` và tự kiểm tra mã `SHA256`. |
-| 🧪 **Chất lượng kiểm chứng 110 bài Unit Test tự động** | Bao phủ đồng bộ 3 nền tảng: **68 bài xUnit** (.NET 8 PC Core & Cloud REST/Password Reset/DPAPI), **31 bài Flutter Test** (Android UI, luồng khởi động Cloud/Tự chủ, `Quên mật khẩu?`) và **11 bài Node.js Test** (Cloudflare Worker JWT, rate-limit, FCM & token pruning). |
+| 🌐 **Web App PWA cho iPhone / iOS & Desktop (`web-app/`)** | Phụ huynh dùng iPhone/iPad mở **Safari → https://kidguard.pages.dev → Thêm vào Màn hình chính** để dùng như ứng dụng độc lập **không cần App Store**. Hỗ trợ đầy đủ **Thông báo đẩy Web Push (iOS 16.4+)**, khóa **PIN 4 số**, chế độ **Cloud 0-JSON** lẫn **Tự chủ Firebase riêng (Quét QR Safari / JSON)** và đồng bộ 100% tính năng với App Android. |
+| 🧪 **Chất lượng kiểm chứng 129 bài Unit Test tự động** | Bao phủ đồng bộ 4 nền tảng: **68 bài xUnit** (.NET 8 PC Core & Cloud REST/Password Reset/DPAPI), **31 bài Flutter Test** (Android UI, luồng khởi động Cloud/Tự chủ, `Quên mật khẩu?`), **18 bài Vitest** (Web App PWA config/path/prefs/chart logic) và **12 bài Node.js Test** (Cloudflare Worker JWT, rate-limit, FCM HTTP v1 + Web Push & token pruning). |
 | ⏱️ **Hạn mức phiên & Tổng ngày (T2–CN)** | Giới hạn phiên chơi liên tục (30p/nghỉ 15p) **và** hạn mức tổng trong ngày tách riêng **Ngày thường (T2–T6, mặc định 60p)** & **Cuối tuần (T7–CN, mặc định 120p)**; hỗ trợ **Giờ giới nghiêm (Curfew)** riêng cuối tuần (`22:30 – 07:00`). |
 | 📅 **Lịch "Giờ học bài" lặp theo tuần & YouTube học tập** | Tạo nhiều lịch học tự động theo thứ trong tuần (**T2–CN**, giờ bắt đầu – kết thúc) để PC tự vào **Focus Mode** đúng giờ học; hỗ trợ bật nhanh 1 chạm (`30/45/60/90p`) và chế độ **YouTube học tập** cho phép video bài giảng khớp `educationalYoutubeKeywords` mà không trừ hạn mức (video giải trí tự đóng sau **~2 giây**). |
 | 🧱 **Chặn cài đặt phần mềm lạ (`DownloadGuard`)** | Tự động ngăn chạy file `.exe`, `.msi` và các script lạ (`.bat`, `.cmd`, `.ps1`, `.vbs`...) khởi chạy từ thư mục **`Downloads`** và ổ **`USB`** khi chưa bật **Chế độ Bố/mẹ dùng máy**. |
@@ -62,7 +64,7 @@ Cài đặt cực nhanh chỉ với **2 tệp** và linh hoạt **2 chế độ 
 - 🛡️ **Cô lập gia đình & Bảo vệ khóa tuyệt đối:**
   - Ở chế độ **Cloud Gia Đình (`cloud_shared`)**, dữ liệu từng gia đình bị khóa chặt trong `/families/{familyUid}/...` bởi [`firestore.rules`](firestore.rules) (`request.auth.uid == familyUid`); bộ cài Public **không chứa `firebase-admin.json`**; phiên đăng nhập PC mã hóa bằng **Windows DPAPI**.
   - Ở chế độ **Tự chủ (`self_hosted`)**, toàn bộ dữ liệu nằm 100% trên dự án Firebase Spark của riêng gia đình bạn.
-- 🔑 **Mô hình Open-Core bảo vệ bản quyền:** Kho mã nguồn công khai gồm toàn bộ mã nguồn **App Android (`mobile-app/`)**, **Cloudflare Worker FCM Relay (`cloud-relay/`)**, **Firestore Rules (`firestore.rules`)**, script cấu hình (`apply-cloud-config.ps1`), công cụ khôi phục mạng (`tools/`) và tài liệu hướng dẫn. Phần **PC Agent (`KidGuard_Setup_Public.exe`)** được đóng gói sạch hoàn toàn và phát hành miễn phí ở mục **[GitHub Releases](../../releases)**.
+- 🔑 **Mô hình Open-Core bảo vệ bản quyền:** Kho mã nguồn công khai gồm toàn bộ mã nguồn **App Android (`mobile-app/`)**, **Web App PWA iOS/Desktop (`web-app/`)**, **Cloudflare Worker FCM + Web Push Relay (`cloud-relay/`)**, **Firestore Rules (`firestore.rules`)**, script cấu hình (`apply-cloud-config.ps1`), công cụ khôi phục mạng (`tools/`) và tài liệu hướng dẫn. Phần **PC Agent (`KidGuard_Setup_Public.exe`)** được đóng gói sạch hoàn toàn và phát hành miễn phí ở mục **[GitHub Releases](../../releases)**.
 - 📖 **Giấy phép Cá nhân & Phi thương mại:** Xem chi tiết tại [`LICENSE`](LICENSE) — miễn phí trọn đời cho gia đình và giáo dục, nghiêm cấm thương mại hóa/bán lại.
 
 ---
@@ -87,17 +89,24 @@ flowchart LR
         FCM["Firebase Cloud Messaging"]
     end
 
-    subgraph MOBILE["📱 Điện thoại Phụ huynh (Android Flutter v3.0.3+10)"]
+    subgraph MOBILE["📱 Điện thoại Android (Flutter v3.0.3+10)"]
         APP["KidGuard Parent App (Material 3)<br/>• Chế độ Cloud 0-JSON (Đăng ký/Đăng nhập 30s)<br/>• Chế độ Tự chủ (Quét QR 2s / google-services.json)<br/>• Biểu đồ 7 ngày, Focus Schedules, Reward Bank & OTA SHA256"]
+    end
+
+    subgraph WEB["🌐 iPhone / iPad / Desktop (Web App PWA)"]
+        PWA["KidGuard Web App (https://kidguard.pages.dev)<br/>• Safari Add to Home Screen (không cần App Store)<br/>• iOS 16.4+ Web Push + Khóa PIN 4 số<br/>• Đồng bộ 4 Tab + QR Scanner Safari"]
     end
 
     PC <-->|"Auth REST + Firestore v1 REST (hoặc Admin SDK)"| FS
     PC -->|"Bearer idToken (cloud_shared)"| WK
     WK -->|"Đọc parentFcmTokens"| FS
-    WK -->|"FCM HTTP v1"| FCM
+    WK -->|"FCM HTTP v1 + Web Push"| FCM
     FCM --> APP
+    FCM --> PWA
     APP <-->|"Auth & Firestore Rules"| AUTH
     APP <-->|"Theo dõi & Điều khiển"| FS
+    PWA <-->|"Auth & Firestore Rules"| AUTH
+    PWA <-->|"Theo dõi & Điều khiển"| FS
 ```
 
 ---
@@ -107,6 +116,18 @@ flowchart LR
 Người dùng phổ thông **không cần cài .NET, không cần Flutter, không cần Fork GitHub**. Chỉ cần tải sẵn **2 tệp** tại trang **[GitHub Releases](../../releases)**:
 - 💻 **`KidGuard_Setup_Public.exe`** (cho máy tính Windows 10/11 x64 của con)
 - 📱 **`KidGuard-Parent-Public.apk`** (cho điện thoại Android của bố/mẹ)
+
+### 📱 Dùng trên iPhone / iPad / Trình duyệt (Web App PWA — Không cần App Store)
+
+Bố mẹ dùng **iPhone (iOS 16.4 trở lên)**, **iPad** hoặc trình duyệt máy tính có thể dùng ngay bản Web App chính thức tại **https://kidguard.pages.dev** (đồng bộ trực tiếp với cùng tài khoản PC & Android):
+
+1. Mở trình duyệt **Safari** trên iPhone *(không dùng Chrome hoặc trình duyệt tích hợp trong Zalo/Facebook)* và truy cập: **https://kidguard.pages.dev**
+2. Bấm nút **Chia sẻ (Share)** — biểu tượng hình vuông có mũi tên hướng lên ở thanh dưới cùng → chọn **Thêm vào Màn hình chính (Add to Home Screen)** → bấm **Thêm**.
+3. Mở biểu tượng **KidGuard** từ Màn hình chính → giữ nguyên chế độ mặc định **Cloud gia đình (0 file JSON)** → **Đăng ký** hoặc **Đăng nhập** bằng đúng Email & Mật khẩu đã liên kết với máy tính PC *(bố dùng Android và mẹ dùng iPhone có thể đăng nhập song song)*.
+4. Vào **Tab 4 (Cài đặt)** → bấm bật **Thông báo đẩy (Web Push)** và chọn **Cho phép (Allow)** để nhận cảnh báo web xấu/xin thêm giờ tức thì; có thể bật thêm **Khóa Web App bằng mã PIN 4 số** ngay bên dưới.
+5. Nếu dùng **Chế độ nâng cao: Tự chủ Firebase riêng**, bấm nút chuyển ở màn hình Đăng nhập/Tab 4 để **Quét mã QR từ PC** (qua camera Safari HTTPS), **Chọn tệp JSON**, hoặc **Dán JSON** *(xem chi tiết tại [docs/USER_GUIDE_VI.md](docs/USER_GUIDE_VI.md#phần-26-hướng-dẫn-sử-dụng-web-app-cho-iphone--ios-pwa--không-cần-app-store))*.
+
+---
 
 ### Phương án A (Mặc định — Khuyên dùng): Cloud Gia Đình ("Dùng ngay — 0 file JSON")
 
@@ -170,6 +191,8 @@ Get-FileHash .\KidGuard-Parent-Public.apk -Algorithm SHA256
 
 ## 📘 Tài liệu Hướng dẫn & Triển khai (Dành cho Phụ huynh & Maintainer)
 
+- 🌐 **Web App PWA chính thức (iPhone / iPad / Desktop):** https://kidguard.pages.dev
+- 🚀 **Hướng dẫn tự triển khai Web App PWA miễn phí (Cloudflare Pages / Firebase Hosting):** [web-app/DEPLOY_WEB_VI.md](web-app/DEPLOY_WEB_VI.md)
 - 📘 **Hướng dẫn sử dụng đầy đủ (Tiếng Việt):** [docs/USER_GUIDE_VI.md](docs/USER_GUIDE_VI.md)
 - 📗 **Complete User Guide (English):** [docs/USER_GUIDE_EN.md](docs/USER_GUIDE_EN.md)
 - ☁️ **Checklist Go-Live 5 phút cho Maintainer (Cloud 0-JSON + Release v3.0.3):** [docs/CLOUD_DEPLOY_GUIDE_VI.md](docs/CLOUD_DEPLOY_GUIDE_VI.md)

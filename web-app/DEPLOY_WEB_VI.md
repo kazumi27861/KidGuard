@@ -2,7 +2,10 @@
 
 KidGuard Web App (`web-app/`) là ứng dụng web dành cho phụ huynh dùng **iPhone (iOS 16.4+), iPad, Android hoặc trình duyệt máy tính**, đồng bộ thời gian thực với máy tính Windows của bé và tương thích 100% với app Android hiện tại.
 
-> **Yêu cầu bắt buộc:** Để đăng nhập Firebase và bật **Thông báo đẩy (Web Push)** trên iPhone/trình duyệt, Web App **phải chạy trên HTTPS**. Hai cách triển khai bên dưới đều **miễn phí 0đ** và cấp chứng chỉ HTTPS tự động.
+> [!TIP]
+> **Dùng ngay không cần tự triển khai:** Bản Web App PWA cộng đồng chính thức đã được triển khai sẵn HTTPS trên Cloudflare Pages tại **https://kidguard.pages.dev** (đã cấu hình sẵn `webAppId`, `vapidKey` cho Web Push và `WEB_APP_URL` trên Cloud Relay). Phụ huynh dùng iPhone chỉ cần mở link trên bằng **Safari → Thêm vào Màn hình chính** (xem Mục 4 bên dưới). Các bước ở Mục 1–3 bên dưới chỉ dành cho Maintainer hoặc người tự dựng hạ tầng riêng.
+
+> **Yêu cầu bắt buộc (khi tự deploy):** Để đăng nhập Firebase và bật **Thông báo đẩy (Web Push)** trên iPhone/trình duyệt, Web App **phải chạy trên HTTPS**. Hai cách triển khai bên dưới đều **miễn phí 0đ** và cấp chứng chỉ HTTPS tự động.
 
 ---
 

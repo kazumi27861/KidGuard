@@ -1,16 +1,17 @@
 # 📘 Hướng dẫn sử dụng chi tiết KidGuard v3.0.3 (Tiếng Việt)
 
-[🇬🇧 English User Guide](USER_GUIDE_EN.md) | [🏠 Trang chủ (README)](../README.md) | [☁️ Triển khai Cloud 0-JSON (Maintainer)](CLOUD_DEPLOY_GUIDE_VI.md)
+[🇬🇧 English User Guide](USER_GUIDE_EN.md) | [🏠 Trang chủ (README)](../README.md) | [🌐 Web App iOS/PWA](https://kidguard.pages.dev) | [🚀 Triển khai Web App](../web-app/DEPLOY_WEB_VI.md) | [☁️ Triển khai Cloud 0-JSON (Maintainer)](CLOUD_DEPLOY_GUIDE_VI.md)
 
-> **Phiên bản:** PC Agent `v3.0.3` | Android App `v3.0.3+10` | **Chất lượng:** 110 bài Unit Test tự động (68 xUnit + 31 Flutter + 11 Worker) | **Chế độ kết nối:** `cloud_shared` *(Mặc định — 0 file JSON)* / `self_hosted` *(Nâng cao — Tự chủ Firebase riêng)*
+> **Phiên bản:** PC Agent `v3.0.3` | Android App `v3.0.3+10` | Web App PWA (`web-app/`) | **Chất lượng:** 129 bài Unit Test tự động (68 xUnit + 31 Flutter + 18 Vitest + 12 Worker) | **Chế độ kết nối:** `cloud_shared` *(Mặc định — 0 file JSON)* / `self_hosted` *(Nâng cao — Tự chủ Firebase riêng)*
 
 ---
 
 ## Tổng quan cài đặt nhanh (2 Chế độ kết nối)
 
-Người dùng chỉ cần tải sẵn **2 tệp** từ trang **[GitHub Releases](../../../releases)**:
+Người dùng chỉ cần tải sẵn **2 tệp** từ trang **[GitHub Releases](../../../releases)** (hoặc dùng **Web App** nếu dùng iPhone/iPad):
 - 💻 **`KidGuard_Setup_Public.exe`** (cho máy tính Windows 10/11 x64 của con)
 - 📱 **`KidGuard-Parent-Public.apk`** (cho điện thoại Android của bố/mẹ)
+- 🌐 **Web App PWA (`https://kidguard.pages.dev`):** Dành cho **iPhone / iPad (iOS 16.4+)** hoặc trình duyệt máy tính — mở bằng **Safari → Thêm vào Màn hình chính**, không cần App Store.
 
 | Chế độ | Cần chuẩn bị gì | Thời gian cài đặt | Cơ chế bảo mật |
 |---|---|---|---|
@@ -106,7 +107,49 @@ Vì **KidGuard** là phần mềm **mã nguồn mở miễn phí trọn đời**
 
 ---
 
-## Phần 3: Hướng dẫn 4 Tab điều khiển trên App Android
+## Phần 2.6: Hướng dẫn sử dụng Web App cho iPhone / iOS (PWA — Không cần App Store)
+
+Nếu bố/mẹ dùng **iPhone hoặc iPad**, bạn không cần tải tệp cài đặt từ App Store — hãy dùng **KidGuard Web App (PWA)** chạy toàn màn hình tương đương app gốc tại địa chỉ chính thức:
+
+- **URL sử dụng trực tiếp:** https://kidguard.pages.dev *(hoặc URL riêng của gia đình nếu bạn tự triển khai theo [web-app/DEPLOY_WEB_VI.md](../web-app/DEPLOY_WEB_VI.md))*
+
+### 1. Yêu cầu trên iPhone / iPad
+- Phiên bản **iOS 16.4 / iPadOS 16.4 trở lên** (bắt buộc để Apple hỗ trợ Thông báo đẩy Web Push).
+- Mở bằng trình duyệt **Safari** mặc định của Apple *(không dùng Chrome, Cốc Cốc hoặc trình duyệt mở trong Zalo/Messenger/Facebook vì Apple chỉ cho phép cài PWA và nhận Web Push từ Safari)*.
+
+### 2. Cài đặt lên Màn hình chính iPhone (chỉ 20 giây)
+1. Mở **Safari** trên iPhone → truy cập **https://kidguard.pages.dev**.
+2. Bấm nút **Chia sẻ (Share)** (biểu tượng hình vuông có mũi tên hướng lên ở thanh dưới cùng).
+3. Kéo xuống và bấm **Thêm vào Màn hình chính (Add to Home Screen)** → kiểm tra tên `KidGuard` → bấm **Thêm (Add)**.
+4. Thoát Safari và **luôn mở KidGuard từ biểu tượng mới trên Màn hình chính** để app chạy toàn màn hình (ẩn thanh địa chỉ Safari) và kích hoạt được Thông báo đẩy.
+
+### 3. Đăng nhập & Đồng bộ với PC (Cloud 0-JSON hoặc Tự chủ)
+- **Chế độ Mặc định (`Cloud gia đình — 0 file JSON`):** Màn hình đăng nhập sẽ tự chọn sẵn chế độ Cloud. Nhập đúng **Email & Mật khẩu** phụ huynh đã liên kết trên máy tính PC (hoặc chuyển sang **Tạo tài khoản mới** nếu đây là thiết bị đầu tiên).
+- **Chế độ Nâng cao (`Tự chủ Firebase riêng`):** Bấm **"Chế độ nâng cao: Dùng Firebase riêng (QR / JSON)"**, sau đó chọn 1 trong 3 cách:
+  1. **Quét mã QR từ PC:** Trên PC nhấp chuột phải khay hệ thống KidGuard → *Tạo mã QR ghép đôi* → đưa camera iPhone quét (hoạt động trực tiếp trên Safari HTTPS).
+  2. **Chọn tệp JSON:** Chọn tệp cấu hình web/Android JSON (`google-services.json` hoặc cấu hình Web).
+  3. **Dán nội dung JSON:** Dán trực tiếp JSON cấu hình.
+- **Dùng song song cả Bố & Mẹ:** Bố có thể dùng App Android (`KidGuard-Parent-Public.apk`) còn Mẹ dùng iPhone PWA (`https://kidguard.pages.dev`) với **cùng 1 tài khoản Email/Mật khẩu**, đặt tên vai trò **Bố** / **Mẹ** ở **Tab 4 (Cài đặt)** để phân biệt ai vừa thao tác.
+
+### 4. Bật Thông báo đẩy (Web Push) trên iPhone
+1. Sau khi đăng nhập (trong ứng dụng đã mở từ **Màn hình chính**), vào **Tab 4 (Cài đặt)** → kéo tới mục **Thông báo đẩy (Web Push)**.
+2. Bấm **Bật Thông báo đẩy** và chọn **Cho phép (Allow)** khi iOS hiện hộp thoại hỏi quyền.
+3. Khi trạng thái hiển thị đã kích hoạt, Web Push token của iPhone sẽ tự lưu vào danh sách `parentFcmTokens` chung — mỗi khi con vào web bị chặn, bấm **Xin thêm giờ** hay cố gỡ phần mềm trên PC, thông báo đẩy sẽ hiện trực tiếp trên màn hình khóa iPhone (bấm vào thông báo sẽ mở thẳng tab tương ứng).
+
+### 5. Bật Khóa Web App bằng Mã PIN 4 số
+- Trong **Tab 4 (Cài đặt)**, bật công tắc **Khóa Web App bằng mã PIN** và đặt mã PIN 4 chữ số riêng trên trình duyệt này.
+- Mỗi lần mở lại ứng dụng hoặc quay lại sau **> 60 giây chạy nền**, màn hình khóa PIN sẽ tự bật để tránh con cầm nhầm điện thoại tự bấm cho thêm giờ.
+
+### 6. Xử lý nhanh các lỗi thường gặp trên iPhone
+| Tình huống trên iPhone | Nguyên nhân & Cách xử lý |
+|---|---|
+| Không thấy nút bật Thông báo đẩy hoặc báo không hỗ trợ | Bạn đang mở trong tab Safari thường, Chrome hoặc trình duyệt Zalo/Facebook. Hãy mở **https://kidguard.pages.dev** bằng **Safari** và bấm **Thêm vào Màn hình chính**, rồi mở từ icon ngoài Màn hình chính. |
+| Lỡ bấm *"Không cho phép"* thông báo nên không nhận được cảnh báo | Vào **Cài đặt iPhone → Thông báo (Notifications) → KidGuard** → bật **Cho phép thông báo**, sau đó vào lại **Tab 4** của KidGuard bấm đồng bộ lại Web Push. |
+| Đăng nhập báo lỗi `auth/unauthorized-domain` (chỉ gặp khi tự host domain riêng) | Vào **Firebase Console → Authentication → Settings → Authorized domains** và thêm tên miền Web App của bạn (không gồm `https://`). |
+
+---
+
+## Phần 3: Hướng dẫn 4 Tab điều khiển trên App Android & Web App iOS
 
 ### 1. Tab 1 — Tổng quan thiết bị (`DevicesScreen`)
 - **Hero Shield Banner:** Hiển thị số máy đang Trực tuyến, số trang độc hại đã chặn hôm nay và tổng thời gian giải trí trong ngày.

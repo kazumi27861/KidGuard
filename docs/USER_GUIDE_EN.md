@@ -1,16 +1,17 @@
 # 📗 KidGuard v3.0.3 Complete User Guide (English)
 
-[🇻🇳 Hướng dẫn tiếng Việt](USER_GUIDE_VI.md) | [🏠 Home (README_EN)](../README_EN.md) | [☁️ Cloud Go-Live Guide (VI)](CLOUD_DEPLOY_GUIDE_VI.md)
+[🇻🇳 Hướng dẫn tiếng Việt](USER_GUIDE_VI.md) | [🏠 Home (README_EN)](../README_EN.md) | [🌐 Web App iOS/PWA](https://kidguard.pages.dev) | [🚀 Web App Deploy (VI)](../web-app/DEPLOY_WEB_VI.md) | [☁️ Cloud Go-Live Guide (VI)](CLOUD_DEPLOY_GUIDE_VI.md)
 
-> **Version:** PC Agent `v3.0.3` | Android App `v3.0.3+10` | **Quality:** 110 Automated Unit Tests (68 xUnit + 31 Flutter + 11 Worker) | **Connection Modes:** `cloud_shared` *(Default — Zero-JSON)* / `self_hosted` *(Advanced — Own Firebase)*
+> **Version:** PC Agent `v3.0.3` | Android App `v3.0.3+10` | Web App PWA (`web-app/`) | **Quality:** 129 Automated Unit Tests (68 xUnit + 31 Flutter + 18 Vitest + 12 Worker) | **Connection Modes:** `cloud_shared` *(Default — Zero-JSON)* / `self_hosted` *(Advanced — Own Firebase)*
 
 ---
 
 ## Quick Setup Overview (2 Connection Modes)
 
-Parents only need **2 prebuilt files** from **[GitHub Releases](../../../releases)**:
+Parents only need **2 prebuilt files** from **[GitHub Releases](../../../releases)** (or open the **Web App** directly on iPhone/iPad):
 - 💻 **`KidGuard_Setup_Public.exe`** (for the child's Windows 10/11 x64 PC)
 - 📱 **`KidGuard-Parent-Public.apk`** (for the parent's Android phone)
+- 🌐 **Web App PWA (`https://kidguard.pages.dev`):** For **iPhone / iPad (iOS 16.4+)** or desktop browsers — open in **Safari → Add to Home Screen**, no App Store required.
 
 | Mode | What You Need | Setup Time | Security Architecture |
 |---|---|---|---|
@@ -106,7 +107,49 @@ Because **KidGuard** is a **free, non-commercial open-source project**, it does 
 
 ---
 
-## Part 3: Navigating the 4 Parent App Tabs
+## Part 2.6: Using KidGuard Web App on iPhone / iOS (PWA — No App Store Required)
+
+If you use an **iPhone or iPad**, you do not need to sideload or install anything from the App Store — use the official full-screen **KidGuard Web App (PWA)** at:
+
+- **Official Live URL:** https://kidguard.pages.dev *(or your own domain if self-hosting via [web-app/DEPLOY_WEB_VI.md](../web-app/DEPLOY_WEB_VI.md))*
+
+### 1. Requirements on iPhone / iPad
+- **iOS 16.4 / iPadOS 16.4 or newer** (required by Apple for Web Push notifications).
+- Must be opened in Apple's **Safari** browser *(do not use Chrome or an in-app browser inside Messenger/Zalo/Facebook, as iOS only permits PWA Home Screen installation and Web Push from Safari)*.
+
+### 2. Install to iPhone Home Screen (20 Seconds)
+1. Open **Safari** on your iPhone and navigate to **https://kidguard.pages.dev**.
+2. Tap the **Share** button (the square with an upward arrow in the bottom toolbar).
+3. Scroll down and tap **Add to Home Screen** → confirm the name `KidGuard` → tap **Add**.
+4. Exit Safari and **always open KidGuard from the Home Screen icon** so it runs full-screen as a standalone PWA and enables Web Push notifications.
+
+### 3. Sign In & Sync with the Child's PC (Zero-JSON Cloud or Self-Hosted)
+- **Default Mode (`Family Cloud — 0 JSON files`):** Pre-selected out of the box. Sign in with the exact same parent **Email & Password** linked on your PC (or switch to **Tạo tài khoản mới** if this is your first device).
+- **Advanced Mode (`Self-Hosted Firebase`):** Tap **"Chế độ nâng cao: Dùng Firebase riêng (QR / JSON)"** and connect via any of 3 options:
+  1. **Scan QR from PC:** Right-click the Windows System Tray shield → *Tạo mã QR ghép đôi* → scan using Safari's HTTPS camera.
+  2. **Pick JSON File:** Load `google-services.json` or Firebase Web config JSON.
+  3. **Paste JSON:** Paste your JSON configuration directly.
+- **Multi-Parent Simultaneous Use:** One parent can use Android (`KidGuard-Parent-Public.apk`) while the other uses iPhone PWA (`https://kidguard.pages.dev`) under the **same Email & Password**, tagging each device **Mom / Dad** in **Tab 4 (Settings)**.
+
+### 4. Enable Web Push Notifications on iPhone
+1. Once signed in inside the **Home Screen** PWA, open **Tab 4 (Settings)** → scroll to **Web Push Notifications** (`Thông báo đẩy`).
+2. Tap **Enable Web Push** and tap **Allow** when iOS asks for notification permission.
+3. This registers your iPhone's push token into `parentFcmTokens` alongside any Android devices — blocked-site alerts, extra-time requests, and tamper warnings appear right on your iPhone lock screen and route straight to the matching tab when tapped.
+
+### 5. Enable 4-Digit PIN Web App Lock
+- In **Tab 4 (Settings)**, toggle **Web App PIN Lock** (`Khóa Web App bằng mã PIN`) and set a 4-digit PIN.
+- When reopening the app or returning after **> 60 seconds in the background**, the PIN screen locks automatically so kids cannot grant themselves extra time on an unlocked parent phone.
+
+### 6. Quick iOS Troubleshooting
+| iPhone Symptom | Cause & Fix |
+|---|---|
+| Web Push button missing or shows unsupported | You opened the page in Chrome, an in-app browser, or a regular Safari tab. Open **https://kidguard.pages.dev** in **Safari**, tap **Add to Home Screen**, and launch from the Home Screen icon. |
+| Notifications denied earlier and no alerts arrive | Open **iPhone Settings → Notifications → KidGuard** → enable **Allow Notifications**, then return to **Tab 4** in KidGuard and tap to resync Web Push. |
+| Login fails with `auth/unauthorized-domain` (custom self-hosted domains only) | Open **Firebase Console → Authentication → Settings → Authorized domains** and add your Web App hostname (without `https://`). |
+
+---
+
+## Part 3: Navigating the 4 Tabs on Android & iOS Web App
 
 ### 1. Tab 1 — Devices Overview (`DevicesScreen`)
 - **Hero Shield Banner:** Shows online PCs, today's blocked domains, and total screen time across all devices.
