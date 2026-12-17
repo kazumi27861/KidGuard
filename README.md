@@ -1,20 +1,27 @@
 <div align="center">
 
-# 🛡️ KidGuard v3.0.1 — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình (Open Source)
+# 🛡️ KidGuard v3.0.2 — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình (Open Source)
 
 **🇻🇳 Tiếng Việt** | [🇬🇧 English](README_EN.md) | [📘 Hướng dẫn sử dụng (VI)](docs/USER_GUIDE_VI.md) | [📗 User Guide (EN)](docs/USER_GUIDE_EN.md) | [☁️ Triển khai Cloud 0-JSON (Maintainer)](docs/CLOUD_DEPLOY_GUIDE_VI.md)
 
 [![License: Non-Commercial](https://img.shields.io/badge/License-Non--Commercial-orange.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-3.0.1-4F46E5.svg)](../../releases)
-[![PC Agent](https://img.shields.io/badge/PC%20Agent-v3.0.1%20Windows%20x64-512BD4.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
-[![Mobile App](https://img.shields.io/badge/Parent%20App-v3.0.1%2B8%20APK%20%2B%20Flutter-02569B.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-110%20Passed%20(68%20xUnit%20%2B%2031%20Flutter%20%2B%2011%20Worker)-10B981.svg)](#tính-năng-nổi-bật-pc-agent-v301--android-app-v3018)
+[![Version](https://img.shields.io/badge/Version-3.0.2-4F46E5.svg)](../../releases)
+[![PC Agent](https://img.shields.io/badge/PC%20Agent-v3.0.2%20Windows%20x64-512BD4.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
+[![Mobile App](https://img.shields.io/badge/Parent%20App-v3.0.2%2B9%20APK%20%2B%20Flutter-02569B.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-110%20Passed%20(68%20xUnit%20%2B%2031%20Flutter%20%2B%2011%20Worker)-10B981.svg)](#tính-năng-nổi-bật-pc-agent-v302--android-app-v3029)
 [![Cloud](https://img.shields.io/badge/Backend-Firebase%20Spark%20%2B%20Cloudflare%20Workers%20(Free)-FFCA28.svg)](#2-chế-độ-kết-nối-linh-hoạt-cloud-0-json--tự-chủ)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](#cam-kết-bảo-mật--quyền-riêng-tư)
 
 </div>
 
-**KidGuard** là giải pháp quản lý thời gian sử dụng máy tính và bảo vệ trẻ em trên Windows **mã nguồn mở, miễn phí trọn đời**, kết hợp ứng dụng điều khiển từ xa trên Android chuẩn Material 3 — từ **`v3.0.0`** hỗ trợ **2 chế độ kết nối**: **Cloud Gia Đình ("Dùng ngay — 0 file JSON")** xong trong 30 giây và **Tự chủ Firebase Spark riêng (`Self-hosted`)** hoàn toàn miễn phí.
+**KidGuard** là phần mềm **quản lý máy tính gia đình & bảo vệ trẻ em miễn phí, mã nguồn mở** chạy trên **Windows 10/11** và điều khiển từ xa trực tiếp qua **điện thoại Android**. Phần mềm giúp bố mẹ đồng hành cùng con sử dụng máy tính lành mạnh mà vẫn tôn trọng quyền riêng tư (**không chụp màn hình, không theo dõi bàn phím**):
+
+- ⏱️ **Kiểm soát thời gian giải trí thông minh:** Tự động giới hạn phiên chơi game/xem YouTube liên tục, đặt hạn mức tổng mỗi ngày (tách riêng ngày thường & cuối tuần), giờ giới nghiêm ban đêm và nhắc nghỉ mắt 20-20-20.
+- 🛡️ **Chặn web độc hại & phần mềm lạ 4 lớp:** Ngăn truy cập web người lớn, cờ bạc, lừa đảo ở tầng DNS và trình duyệt; chặn VPN/ẩn danh đi vòng và chặn chạy tệp `.exe`/`.msi` lạ tải từ Internet hoặc USB.
+- 📚 **Hỗ trợ học tập & Tạo động lực cho con:** Bật **"Giờ học bài" (Focus Mode)** theo lịch lặp hàng tuần (vẫn cho phép YouTube bài giảng học tập) và thưởng thêm phút chơi qua **Ngân hàng phút thưởng** khi con làm tốt việc nhà, bài tập.
+- 📱 **Điều khiển & Cảnh báo tức thì từ điện thoại:** Xem máy con đang dùng gì theo thời gian thực, duyệt/từ chối khi con xin thêm giờ, gửi lời nhắn nổi lên màn hình, khóa hoặc tắt máy từ xa, và nhận thông báo đẩy ngay khi phát hiện web xấu hay hành vi cố gỡ phần mềm.
+
+Cài đặt cực nhanh chỉ với **2 tệp** và linh hoạt **2 chế độ miễn phí trọn đời**: dùng ngay trong **30 giây** trên **Cloud Gia Đình (0 file JSON)** hoặc **Tự chủ trên dự án Firebase Spark riêng**.
 
 ---
 
@@ -26,15 +33,15 @@
 | 🔧 **Chế độ Nâng cao — Tự chủ Firebase riêng (`Self-hosted`)** | Gia đình muốn toàn quyền sở hữu database trên tài khoản Google riêng | Tạo 1 dự án Firebase Spark miễn phí → nạp `firebase-admin.json` lên PC & **Quét mã QR từ PC** (hoặc chọn `google-services.json`) trên Android | Dữ liệu nằm 100% trên dự án Firebase của gia đình bạn; `firebase-admin.json` khóa ACL cho `SYSTEM`/`Administrators` qua Named Pipe Proxy. |
 
 > [!NOTE]
-> **Sẵn sàng dùng ngay trên Release `v3.0.1`:** Bản phát hành chính thức trên **[GitHub Releases](../../releases)** đã được kết nối sẵn máy chủ Cloud cộng đồng + Cloudflare Worker FCM miễn phí — phụ huynh tải về là **đăng ký & dùng ngay trong 30 giây, không cần bất kỳ tệp JSON nào**. *(Nếu bạn Fork repo để tự dựng hạ tầng riêng, hãy làm theo [`docs/CLOUD_DEPLOY_GUIDE_VI.md`](docs/CLOUD_DEPLOY_GUIDE_VI.md)).*
+> **Sẵn sàng dùng ngay trên Release `v3.0.2`:** Bản phát hành chính thức trên **[GitHub Releases](../../releases)** đã được kết nối sẵn máy chủ Cloud cộng đồng + Cloudflare Worker FCM miễn phí — phụ huynh tải về là **đăng ký & dùng ngay trong 30 giây, không cần bất kỳ tệp JSON nào**. *(Nếu bạn Fork repo để tự dựng hạ tầng riêng, hãy làm theo [`docs/CLOUD_DEPLOY_GUIDE_VI.md`](docs/CLOUD_DEPLOY_GUIDE_VI.md)).*
 
 ---
 
-## ✨ Tính năng nổi bật (PC Agent v3.0.1 | Android App v3.0.1+8)
+## ✨ Tính năng nổi bật (PC Agent v3.0.2 | Android App v3.0.2+9)
 
 | Nhóm tính năng | Chi tiết |
 |---|---|
-| ☁️ **Cloud Gia Đình "Dùng ngay — 0 file JSON" (`v3.0.1`)** | Không cần tạo dự án Firebase hay sao chép bất kỳ tệp JSON nào! Cài đặt 1 chạm trên PC và Android, tạo tài khoản Email/Mật khẩu (hỗ trợ sẵn nút **"Quên mật khẩu?"** khôi phục qua email trên cả Android và PC), đặt tên máy tính và bắt đầu bảo vệ trong **30 giây**. Toàn bộ dữ liệu từng gia đình được cô lập nghiêm ngặt tại `/families/{familyUid}/...` trong [`firestore.rules`](firestore.rules). |
+| ☁️ **Cloud Gia Đình "Dùng ngay — 0 file JSON" (`v3.0.2`)** | Không cần tạo dự án Firebase hay sao chép bất kỳ tệp JSON nào! Cài đặt 1 chạm trên PC và Android, tạo tài khoản Email/Mật khẩu (hỗ trợ sẵn nút **"Quên mật khẩu?"** khôi phục qua email trên cả Android và PC), đặt tên máy tính và bắt đầu bảo vệ trong **30 giây**. Toàn bộ dữ liệu từng gia đình được cô lập nghiêm ngặt tại `/families/{familyUid}/...` trong [`firestore.rules`](firestore.rules). |
 | ⚡ **Cloudflare Worker FCM Relay 0đ & Bảo mật DPAPI** | • **Relay thông báo đẩy miễn phí ([`cloud-relay/`](cloud-relay/)):** Cloudflare Worker không phụ thuộc npm (100.000 lượt/ngày miễn phí) xác thực Firebase ID Token, giới hạn 60 lượt/10 phút/gia đình, dùng secret mã hóa để gửi FCM HTTP v1 và tự dọn token hết hạn.<br>• **Không nhúng `firebase-admin.json`:** Phiên đăng nhập Cloud trên PC được mã hóa cục bộ bằng **Windows DPAPI (`DataProtectionScope.LocalMachine`)** trong `cloud_session.dat` (khóa ACL chỉ cho `SYSTEM` & `Administrators`), nhịp đồng bộ thông minh 45s + đẩy tức thì khi đổi app/trạng thái/cảnh báo. |
 | 📷 **Chế độ Tự chủ & Ghép đôi Mã QR 2 giây (`Self-hosted`)** | Giữ nguyên 100% luồng tự chủ Firebase Spark: bấm **"Tạo mã QR ghép đôi"** ở khay hệ thống PC (chỉ nhúng 4 trường client công khai `apiKey`, `appId`, `messagingSenderId`, `projectId` — tuyệt đối **không** chứa `private_key`) → trên Android bấm **"Quét mã QR từ máy tính"** để kết nối trong **2 giây**, có thể chuyển qua lại Cloud / Tự chủ bất kỳ lúc nào ở Tab 4. |
 | 🔄 **Tự động cập nhật OTA an toàn kiểm tra `SHA256`** | • **Trên PC:** `KidGuard.Service` tự động kiểm tra bản mới trên GitHub Releases, tải về, xác minh toàn vẹn **`SHA256`** với `SHA256SUMS.txt` rồi cài đè âm thầm mà giữ nguyên cấu hình & chế độ kết nối (`autoUpdatePc` ở Tab 4).<br>• **Trên Android:** Tải và cài trực tiếp tệp APK ngay trong ứng dụng kèm thanh tiến trình `%` và tự kiểm tra mã `SHA256`. |
@@ -64,7 +71,7 @@
 
 ```mermaid
 flowchart LR
-    subgraph PC["💻 Máy tính của con (Windows 10/11 x64 — v3.0.1)"]
+    subgraph PC["💻 Máy tính của con (Windows 10/11 x64 — v3.0.2)"]
         SVC["KidGuard.Service (.NET 8 SYSTEM)<br/>• DNS Gia đình 4 lớp, DoH/Browser Policies, VpnShield & DownloadGuard<br/>• Cloud REST Bridge + DPAPI cloud_session.dat (cloud_shared)<br/>• Hoặc Admin SDK + Named Pipe Proxy (self_hosted)"]
         TRAY["KidGuard.Tray (WPF asInvoker HKLM Run)<br/>• Dual-Mode Login, Daily Quota, Focus Schedules & QR Pairing<br/>• NetworkTime, Eye Care 20-20-20 & PIN Unlock"]
         SVC <-->|"Named Pipe Proxy + runtime_state.json"| TRAY
@@ -80,7 +87,7 @@ flowchart LR
         FCM["Firebase Cloud Messaging"]
     end
 
-    subgraph MOBILE["📱 Điện thoại Phụ huynh (Android Flutter v3.0.1+8)"]
+    subgraph MOBILE["📱 Điện thoại Phụ huynh (Android Flutter v3.0.2+9)"]
         APP["KidGuard Parent App (Material 3)<br/>• Chế độ Cloud 0-JSON (Đăng ký/Đăng nhập 30s)<br/>• Chế độ Tự chủ (Quét QR 2s / google-services.json)<br/>• Biểu đồ 7 ngày, Focus Schedules, Reward Bank & OTA SHA256"]
     end
 
@@ -105,7 +112,7 @@ Người dùng phổ thông **không cần cài .NET, không cần Flutter, khô
 
 1. **Trên máy tính Windows của con:** Chạy **`KidGuard_Setup_Public.exe`** (cài đặt 1 chạm, không cần chọn file JSON). Sau khi cài xong, biểu tượng khiên dưới khay hệ thống hiện thông báo *"KidGuard đã sẵn sàng — hãy đăng nhập tài khoản phụ huynh"*.
 2. **Trên điện thoại Android của bố/mẹ:** Cài và mở **`KidGuard-Parent-Public.apk`** → chọn **"Dùng ngay trên Cloud miễn phí (0 file JSON)"** → chuyển sang tab **"Tạo tài khoản mới"**, nhập Email & Mật khẩu của bố/mẹ và cấp quyền thông báo.
-3. **Liên kết máy tính trong 10 giây:** Trên máy tính PC, tại cửa sổ *"Liên kết thiết bị KidGuard v3.0.1"* (hoặc nhấp chuột phải khay hệ thống → **"Đăng nhập / Liên kết tài khoản"**), chọn tab **"☁️ Dùng ngay — 0 file JSON"**, đăng nhập đúng Email & Mật khẩu vừa tạo (hỗ trợ **"Quên mật khẩu?"** nếu cần đặt lại qua email) → đặt tên máy → bấm **"Lưu & Kích hoạt"** là xong!
+3. **Liên kết máy tính trong 10 giây:** Trên máy tính PC, tại cửa sổ *"Liên kết thiết bị KidGuard v3.0.2"* (hoặc nhấp chuột phải khay hệ thống → **"Đăng nhập / Liên kết tài khoản"**), chọn tab **"☁️ Dùng ngay — 0 file JSON"**, đăng nhập đúng Email & Mật khẩu vừa tạo (hỗ trợ **"Quên mật khẩu?"** nếu cần đặt lại qua email) → đặt tên máy → bấm **"Lưu & Kích hoạt"** là xong!
 
 > *(Nếu bạn dùng bản tự biên dịch/fork chưa gắn sẵn `CloudDefaults`, app và PC sẽ hướng dẫn chuyển sang Phương án B bên dưới).*
 
@@ -165,7 +172,7 @@ Get-FileHash .\KidGuard-Parent-Public.apk -Algorithm SHA256
 
 - 📘 **Hướng dẫn sử dụng đầy đủ (Tiếng Việt):** [docs/USER_GUIDE_VI.md](docs/USER_GUIDE_VI.md)
 - 📗 **Complete User Guide (English):** [docs/USER_GUIDE_EN.md](docs/USER_GUIDE_EN.md)
-- ☁️ **Checklist Go-Live 5 phút cho Maintainer (Cloud 0-JSON + Release v3.0.1):** [docs/CLOUD_DEPLOY_GUIDE_VI.md](docs/CLOUD_DEPLOY_GUIDE_VI.md)
+- ☁️ **Checklist Go-Live 5 phút cho Maintainer (Cloud 0-JSON + Release v3.0.2):** [docs/CLOUD_DEPLOY_GUIDE_VI.md](docs/CLOUD_DEPLOY_GUIDE_VI.md)
 - ⚡ **Triển khai Cloudflare Worker FCM Relay (0đ):** [cloud-relay/DEPLOY_VI.md](cloud-relay/DEPLOY_VI.md) | [English](cloud-relay/DEPLOY_EN.md)
 - 📦 **Bản phát hành (PC Installer & Android APK):** [GitHub Releases](../../releases)
 

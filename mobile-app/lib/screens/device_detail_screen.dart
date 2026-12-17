@@ -35,6 +35,7 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
   bool _isSendingCommand = false;
   bool _isSavingSettings = false;
   bool _isSavingFocus = false;
+  int _activeDetailTab = 0;
 
   bool _settingsInitialized = false;
   bool _settingsDirty = false;
@@ -651,6 +652,98 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
     }
   }
 
+  Widget _buildDetailSegmentedTabs(BuildContext context) {
+    final appColors = AppColors.of(context);
+    const tabs = <({IconData icon, String label})>[
+      (icon: Icons.tune_rounded, label: 'Điều khiển'),
+      (icon: Icons.bar_chart_rounded, label: 'Thống kê'),
+      (icon: Icons.event_note_rounded, label: 'Lịch & Giới hạn'),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: appColors.subtleSurface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: appColors.cardBorder),
+        ),
+        child: Row(
+          children: tabs.asMap().entries.map((entry) {
+            final index = entry.key;
+            final tab = entry.value;
+            final selected = index == _activeDetailTab;
+
+            return Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  if (_activeDetailTab != index) {
+                    HapticFeedback.selectionClick();
+                    setState(() {
+                      _activeDetailTab = index;
+                    });
+                  }
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected ? appColors.cardSurface : Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: selected && !appColors.isDark
+                        ? <BoxShadow>[
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.06),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        tab.icon,
+                        size: 16,
+                        color: selected
+                            ? appColors.accent
+                            : appColors.secondaryText,
+                      ),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          tab.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: selected
+                                ? FontWeight.bold
+                                : FontWeight.w600,
+                            color: selected
+                                ? appColors.primaryText
+                                : appColors.secondaryText,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }).toList(growable: false),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<GlobalConfig>(
@@ -745,52 +838,73 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
               appBar: AppBar(
                 title: Text(device.deviceName),
               ),
-              body: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+              body: Column(
                 children: [
-                  _buildLiveStatusBlock(
-                    context: context,
-                    device: device,
-                    config: config,
-                    now: now,
-                  ),
-                  const SizedBox(height: 14),
-                  _buildQuickControlsBlock(
-                    context: context,
-                    device: device,
-                    now: now,
-                    remainingShutdownSeconds: remainingShutdownSeconds,
-                  ),
-                  const SizedBox(height: 14),
-                  _buildRewardBankBlock(
-                    context: context,
-                    device: device,
-                  ),
-                  if (device.latestWeeklyDigest != null) ...[
-                    const SizedBox(height: 14),
-                    _buildWeeklyDigestBlock(
-                      context: context,
-                      digest: device.latestWeeklyDigest!,
+                  _buildDetailSegmentedTabs(context),
+                  Expanded(
+                    child: IndexedStack(
+                      index: _activeDetailTab,
+                      children: [
+                        ListView(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                          children: [
+                            _buildLiveStatusBlock(
+                              context: context,
+                              device: device,
+                              config: config,
+                              now: now,
+                            ),
+                            const SizedBox(height: 14),
+                            _buildQuickControlsBlock(
+                              context: context,
+                              device: device,
+                              now: now,
+                              remainingShutdownSeconds:
+                                  remainingShutdownSeconds,
+                            ),
+                            const SizedBox(height: 14),
+                            _buildRewardBankBlock(
+                              context: context,
+                              device: device,
+                            ),
+                          ],
+                        ),
+                        ListView(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                          children: [
+                            if (device.latestWeeklyDigest != null) ...[
+                              _buildWeeklyDigestBlock(
+                                context: context,
+                                digest: device.latestWeeklyDigest!,
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+                            _buildDailyScreenTimeBlock(
+                              context: context,
+                              device: device,
+                              now: now,
+                            ),
+                          ],
+                        ),
+                        ListView(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                          children: [
+                            _buildFocusSchedulesBlock(
+                              context: context,
+                              device: device,
+                              config: config,
+                              now: now,
+                            ),
+                            const SizedBox(height: 14),
+                            _buildDeviceSettingsBlock(
+                              context: context,
+                              device: device,
+                              config: config,
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ],
-                  const SizedBox(height: 14),
-                  _buildDailyScreenTimeBlock(
-                    context: context,
-                    device: device,
-                    now: now,
-                  ),
-                  const SizedBox(height: 14),
-                  _buildFocusSchedulesBlock(
-                    context: context,
-                    device: device,
-                    config: config,
-                    now: now,
-                  ),
-                  const SizedBox(height: 14),
-                  _buildDeviceSettingsBlock(
-                    context: context,
-                    device: device,
-                    config: config,
                   ),
                 ],
               ),

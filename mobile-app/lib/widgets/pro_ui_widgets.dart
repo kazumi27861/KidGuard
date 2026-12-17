@@ -219,7 +219,9 @@ class GradientProgressBar extends StatelessWidget {
       ),
       child: Align(
         alignment: Alignment.centerLeft,
-        child: FractionallySizedBox(
+        child: AnimatedFractionallySizedBox(
+          duration: const Duration(milliseconds: 380),
+          curve: Curves.easeOutCubic,
           widthFactor: clamped,
           child: Container(
             height: height,

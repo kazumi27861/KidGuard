@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -106,6 +108,33 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  Widget _buildBrandedTitle(int safeIndex) {
+    return Row(
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            gradient: AppColors.heroGradient,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Icon(
+            Icons.shield_rounded,
+            size: 18,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Text(
+            _titles[safeIndex],
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+
   PreferredSizeWidget _buildAppBar(BuildContext context, int safeIndex) {
     final colorScheme = Theme.of(context).colorScheme;
     if (safeIndex == 0 && _selectedDeviceCount > 0) {
@@ -156,7 +185,7 @@ class _HomeShellState extends State<HomeShell> {
 
     if (safeIndex == 1) {
       return AppBar(
-        title: Text(_titles[safeIndex]),
+        title: _buildBrandedTitle(safeIndex),
         actions: [
           PopupMenuButton<String>(
             tooltip: 'Dọn dẹp lịch sử',
@@ -201,7 +230,7 @@ class _HomeShellState extends State<HomeShell> {
       );
     }
 
-    return AppBar(title: Text(_titles[safeIndex]));
+    return AppBar(title: _buildBrandedTitle(safeIndex));
   }
 
   @override
@@ -224,28 +253,50 @@ class _HomeShellState extends State<HomeShell> {
           child: Scaffold(
             extendBody: true,
             appBar: _buildAppBar(context, safeIndex),
-            body: IndexedStack(index: safeIndex, children: _pages),
+            body: TweenAnimationBuilder<double>(
+              key: ValueKey<int>(safeIndex),
+              tween: Tween<double>(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 190),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, child) {
+                return Opacity(
+                  opacity: 0.65 + (0.35 * value),
+                  child: Transform.translate(
+                    offset: Offset(0, (1 - value) * 6),
+                    child: child,
+                  ),
+                );
+              },
+              child: IndexedStack(index: safeIndex, children: _pages),
+            ),
             bottomNavigationBar: SafeArea(
               minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Container(
-                height: 68,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                decoration: BoxDecoration(
-                  color: appColors.cardSurface.withValues(
-                    alpha: appColors.isDark ? 0.96 : 0.98,
-                  ),
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(color: appColors.cardBorder, width: 1),
-                  boxShadow: <BoxShadow>[
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: appColors.isDark ? 0.35 : 0.08,
-                      ),
-                      blurRadius: 24,
-                      offset: const Offset(0, 8),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(28),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  child: Container(
+                    height: 68,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
                     ),
-                  ],
-                ),
+                    decoration: BoxDecoration(
+                      color: appColors.cardSurface.withValues(
+                        alpha: appColors.isDark ? 0.82 : 0.86,
+                      ),
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(color: appColors.cardBorder, width: 1),
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: appColors.isDark ? 0.35 : 0.08,
+                          ),
+                          blurRadius: 24,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
                 child: Row(
                   children: _navItems.asMap().entries.map((entry) {
                     final index = entry.key;
@@ -308,8 +359,10 @@ class _HomeShellState extends State<HomeShell> {
                       ),
                     );
                   }).toList(growable: false),
+                  ),
                 ),
               ),
+            ),
             ),
           ),
         );

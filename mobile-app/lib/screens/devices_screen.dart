@@ -693,122 +693,134 @@ class _DeviceCard extends StatelessWidget {
           ]
         : appColors.cardShadows;
 
-    return Container(
-      decoration: appColors.cardDecoration(
-        color: isSelected
-            ? colorScheme.primaryContainer.withValues(alpha: 0.28)
-            : appColors.cardSurface,
-        borderColor: borderColor,
-        borderWidth: borderWidth,
-        customShadows: shadows,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onLongPress: onLongPress,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    if (isSelectionMode) ...[
-                      Checkbox(
-                        value: isSelected,
-                        onChanged: (_) => onTap?.call(),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                    PulsingStatusDot(isOnline: online, size: 10),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        device.deviceName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
+    return Opacity(
+      opacity: online || isSelected ? 1.0 : 0.84,
+      child: Container(
+        decoration: appColors.cardDecoration(
+          color: isSelected
+              ? colorScheme.primaryContainer.withValues(alpha: 0.28)
+              : appColors.cardSurface,
+          borderColor: borderColor,
+          borderWidth: borderWidth,
+          customShadows: shadows,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onLongPress: onLongPress,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      if (isSelectionMode) ...[
+                        Checkbox(
+                          value: isSelected,
+                          onChanged: (_) => onTap?.call(),
+                          visualDensity: VisualDensity.compact,
                         ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: online
-                            ? AppColors.emerald.withValues(alpha: 0.14)
-                            : appColors.subtleSurface,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        online ? 'Trực tuyến' : 'Ngoại tuyến',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: online
-                              ? (appColors.isDark
-                                    ? const Color(0xFF34D399)
-                                    : const Color(0xFF047857))
-                              : appColors.secondaryText,
-                        ),
-                      ),
-                    ),
-                    PopupMenuButton<String>(
-                      tooltip: 'Quản lý thiết bị',
-                      enabled: !isSendingCommand && !isSelectionMode,
-                      onSelected: (value) {
-                        if (value == 'rename') {
-                          onRename();
-                        } else if (value == 'delete') {
-                          onDelete();
-                        }
-                      },
-                      itemBuilder: (context) => [
-                        const PopupMenuItem<String>(
-                          value: 'rename',
-                          child: Row(
-                            children: [
-                              Icon(Icons.edit_rounded, size: 20),
-                              SizedBox(width: 10),
-                              Text('Đổi tên máy'),
-                            ],
-                          ),
-                        ),
-                        PopupMenuItem<String>(
-                          value: 'delete',
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.delete_rounded,
-                                size: 20,
-                                color: AppColors.coral,
-                              ),
-                              const SizedBox(width: 10),
-                              const Text(
-                                'Xóa thiết bị này',
-                                style: TextStyle(color: AppColors.coral),
-                              ),
-                            ],
-                          ),
-                        ),
+                        const SizedBox(width: 4),
                       ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Tín hiệu cuối: $heartbeatText',
-                  style: AppTheme.tabular(
-                    textTheme.bodySmall?.copyWith(color: appColors.secondaryText),
+                      PulsingStatusDot(isOnline: online, size: 10),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              device.deviceName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Tín hiệu cuối: $heartbeatText',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.tabular(
+                                textTheme.bodySmall?.copyWith(
+                                  color: appColors.secondaryText,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: online
+                              ? AppColors.emerald.withValues(alpha: 0.14)
+                              : appColors.subtleSurface,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          online ? 'Trực tuyến' : 'Ngoại tuyến',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: online
+                                ? (appColors.isDark
+                                      ? const Color(0xFF34D399)
+                                      : const Color(0xFF047857))
+                                : appColors.secondaryText,
+                          ),
+                        ),
+                      ),
+                      PopupMenuButton<String>(
+                        tooltip: 'Quản lý thiết bị',
+                        enabled: !isSendingCommand && !isSelectionMode,
+                        onSelected: (value) {
+                          if (value == 'rename') {
+                            onRename();
+                          } else if (value == 'delete') {
+                            onDelete();
+                          }
+                        },
+                        itemBuilder: (context) => [
+                          const PopupMenuItem<String>(
+                            value: 'rename',
+                            child: Row(
+                              children: [
+                                Icon(Icons.edit_rounded, size: 20),
+                                SizedBox(width: 10),
+                                Text('Đổi tên máy'),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            value: 'delete',
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.delete_rounded,
+                                  size: 20,
+                                  color: AppColors.coral,
+                                ),
+                                const SizedBox(width: 10),
+                                const Text(
+                                  'Xóa thiết bị này',
+                                  style: TextStyle(color: AppColors.coral),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                ),
                 if (device.isInFocusMode(now) || device.isInParentMode(now)) ...[
                   const SizedBox(height: 10),
                   Wrap(
@@ -1113,81 +1125,79 @@ class _DeviceCard extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _QuickActionButton(
-                        icon: Icons.more_time_rounded,
-                        label: 'Thêm giờ',
-                        accentColor: appColors.accent,
-                        enabled: !isSendingCommand && !isSelectionMode,
-                        onPressed: onGrantTime,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _QuickActionButton(
-                        icon: Icons.chat_bubble_rounded,
-                        label: 'Nhắn/Cảnh báo',
-                        accentColor: const Color(0xFF2563EB),
-                        enabled: !isSendingCommand && !isSelectionMode,
-                        onPressed: onSendMessage,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _QuickActionButton(
-                        icon: device.isLockedByParent
-                            ? Icons.lock_open_rounded
-                            : Icons.lock_rounded,
-                        label: device.isLockedByParent
-                            ? 'Mở khóa'
-                            : 'Khóa máy',
-                        accentColor: device.isLockedByParent
-                            ? AppColors.emerald
-                            : const Color(0xFF7C3AED),
-                        emphasized: device.isLockedByParent,
-                        enabled: !isSendingCommand && !isSelectionMode,
-                        onPressed: onToggleLock,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _QuickActionButton(
-                        icon: Icons.power_settings_new_rounded,
-                        label: 'Tắt máy',
-                        accentColor: AppColors.coral,
-                        enabled:
-                            online && !isSendingCommand && !isSelectionMode,
-                        onPressed: onShutdown,
-                      ),
-                    ),
-                  ],
-                ),
-                if (!online) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    'Tắt máy từ xa chỉ khả dụng khi máy đang Trực tuyến.',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: appColors.secondaryText,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: appColors.subtleSurface.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: appColors.cardBorder.withValues(alpha: 0.8),
                     ),
                   ),
-                ],
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _QuickDockActionTile(
+                          icon: Icons.more_time_rounded,
+                          label: 'Thêm giờ',
+                          accentColor: appColors.accent,
+                          enabled: !isSendingCommand && !isSelectionMode,
+                          onPressed: onGrantTime,
+                        ),
+                      ),
+                      Expanded(
+                        child: _QuickDockActionTile(
+                          icon: Icons.chat_bubble_rounded,
+                          label: 'Nhắn tin',
+                          accentColor: const Color(0xFF2563EB),
+                          enabled: !isSendingCommand && !isSelectionMode,
+                          onPressed: onSendMessage,
+                        ),
+                      ),
+                      Expanded(
+                        child: _QuickDockActionTile(
+                          icon: device.isLockedByParent
+                              ? Icons.lock_open_rounded
+                              : Icons.lock_rounded,
+                          label: device.isLockedByParent
+                              ? 'Mở khóa'
+                              : 'Khóa máy',
+                          accentColor: device.isLockedByParent
+                              ? AppColors.emerald
+                              : const Color(0xFF7C3AED),
+                          emphasized: device.isLockedByParent,
+                          enabled: !isSendingCommand && !isSelectionMode,
+                          onPressed: onToggleLock,
+                        ),
+                      ),
+                      Expanded(
+                        child: _QuickDockActionTile(
+                          icon: Icons.power_settings_new_rounded,
+                          label: 'Tắt máy',
+                          accentColor: AppColors.coral,
+                          enabled:
+                              online && !isSendingCommand && !isSelectionMode,
+                          onPressed: onShutdown,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
         ),
       ),
+      ),
     );
   }
 }
 
-class _QuickActionButton extends StatelessWidget {
-  const _QuickActionButton({
+class _QuickDockActionTile extends StatelessWidget {
+  const _QuickDockActionTile({
     required this.icon,
     required this.label,
     required this.accentColor,
@@ -1206,50 +1216,54 @@ class _QuickActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appColors = AppColors.of(context);
-    final backgroundColor = !enabled
-        ? appColors.subtleSurface.withValues(alpha: 0.65)
+    final circleColor = !enabled
+        ? appColors.cardBorder.withValues(alpha: 0.45)
         : emphasized
-        ? accentColor.withValues(alpha: appColors.isDark ? 0.28 : 0.16)
-        : accentColor.withValues(alpha: appColors.isDark ? 0.16 : 0.09);
-    final borderColor = !enabled
-        ? appColors.cardBorder
-        : emphasized
-        ? accentColor.withValues(alpha: 0.7)
-        : accentColor.withValues(alpha: appColors.isDark ? 0.42 : 0.28);
-    final foregroundColor = !enabled
-        ? appColors.secondaryText.withValues(alpha: 0.7)
+        ? accentColor.withValues(alpha: appColors.isDark ? 0.34 : 0.22)
+        : accentColor.withValues(alpha: appColors.isDark ? 0.22 : 0.13);
+    final iconColor = !enabled
+        ? appColors.secondaryText.withValues(alpha: 0.55)
         : accentColor;
+    final labelColor = !enabled
+        ? appColors.secondaryText.withValues(alpha: 0.65)
+        : (emphasized ? accentColor : appColors.primaryText);
 
-    return Material(
-      color: backgroundColor,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: borderColor, width: emphasized ? 1.5 : 1),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: enabled ? onPressed : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 18, color: foregroundColor),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: foregroundColor,
-                  ),
-                ),
+    return InkWell(
+      onTap: enabled ? onPressed : null,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: circleColor,
+                shape: BoxShape.circle,
+                border: emphasized && enabled
+                    ? Border.all(
+                        color: accentColor.withValues(alpha: 0.7),
+                        width: 1.4,
+                      )
+                    : null,
               ),
-            ],
-          ),
+              child: Icon(icon, size: 18, color: iconColor),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: emphasized ? FontWeight.bold : FontWeight.w600,
+                color: labelColor,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1283,25 +1297,50 @@ class _HeroShieldBanner extends StatelessWidget {
     final totalScreenTimeLabel = hours > 0 ? '${hours}g ${mins}p' : '${mins}p';
 
     return Container(
-      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: <Color>[Color(0xFF4F46E5), Color(0xFF2563EB)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        gradient: AppColors.heroGradient,
         borderRadius: BorderRadius.circular(24),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: const Color(0xFF4F46E5).withValues(alpha: 0.28),
-            blurRadius: 20,
+            color: const Color(0xFF4338CA).withValues(alpha: 0.28),
+            blurRadius: 22,
             offset: const Offset(0, 10),
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -28,
+              top: -28,
+              child: Container(
+                width: 120,
+                height: 120,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.08),
+                ),
+              ),
+            ),
+            Positioned(
+              left: -20,
+              bottom: -34,
+              child: Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.06),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
           Row(
             children: [
               Container(
@@ -1390,7 +1429,11 @@ class _HeroShieldBanner extends StatelessWidget {
               );
             },
           ),
-        ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
