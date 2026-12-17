@@ -1,0 +1,25 @@
+{
+  "name": "KidGuard Phụ Huynh",
+  "short_name": "KidGuard",
+  "description": "Quản lý thời gian giải trí, lọc web 4 lớp và điều khiển máy tính gia đình từ xa.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#4F46E5",
+  "background_color": "#090F1D",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

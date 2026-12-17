@@ -478,14 +478,41 @@ export async function pruneParentFcmTokens({
 }
 
 /**
- * Builds an FCM HTTP v1 `messages:send` payload with high-priority Android notification settings.
+ * Validates and trims an optional HTTPS Web App URL for FCM webpush.fcm_options.link.
+ * Returns empty string for empty or non-HTTPS/invalid URLs so FCM HTTP v1 never rejects.
+ * @param {unknown} rawUrl
+ * @returns {string}
+ */
+function sanitizeHttpsWebAppUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') {
+    return '';
+  }
+  const trimmed = rawUrl.trim();
+  if (!trimmed || !trimmed.toLowerCase().startsWith('https://')) {
+    return '';
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' || !parsed.hostname) {
+      return '';
+    }
+    return trimmed;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Builds an FCM HTTP v1 `messages:send` payload with high-priority Android and Web Push notification settings.
  * @param {object} params
  * @param {string} params.token
  * @param {string} params.title
  * @param {string} params.body
  * @param {Record<string, string>} [params.data]
+ * @param {string} [params.webAppUrl]
  */
-export function buildFcmMessage({ token, title, body, data = {} }) {
+export function buildFcmMessage({ token, title, body, data = {}, webAppUrl = '' }) {
+  const safeWebAppUrl = sanitizeHttpsWebAppUrl(webAppUrl);
   /** @type {Record<string, unknown>} */
   const message = {
     token,
@@ -499,6 +526,16 @@ export function buildFcmMessage({ token, title, body, data = {} }) {
         channel_id: FCM_ANDROID_CHANNEL_ID,
         sound: 'default',
       },
+    },
+    webpush: {
+      headers: { Urgency: 'high' },
+      notification: {
+        title,
+        body,
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+      },
+      ...(safeWebAppUrl ? { fcm_options: { link: safeWebAppUrl } } : {}),
     },
   };
 
@@ -570,6 +607,7 @@ export function isPrunableFcmErrorCode(errorCode) {
  * @param {string} params.title
  * @param {string} params.body
  * @param {Record<string, string>} params.data
+ * @param {string} [params.webAppUrl]
  * @param {typeof fetch} params.fetchImpl
  * @returns {Promise<{ ok: boolean, token: string, prunable: boolean }>}
  */
@@ -580,6 +618,7 @@ async function sendSingleFcmMessage({
   title,
   body,
   data,
+  webAppUrl = '',
   fetchImpl,
 }) {
   let response;
@@ -590,7 +629,7 @@ async function sendSingleFcmMessage({
         Authorization: `Bearer ${googleAccessToken}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(buildFcmMessage({ token, title, body, data })),
+      body: JSON.stringify(buildFcmMessage({ token, title, body, data, webAppUrl })),
     });
   } catch {
     return { ok: false, token, prunable: false };
@@ -624,6 +663,7 @@ async function sendSingleFcmMessage({
  * @param {string} params.title
  * @param {string} params.body
  * @param {Record<string, string>} params.data
+ * @param {string} [params.webAppUrl]
  * @param {string} params.googleAccessToken
  * @param {typeof fetch} [params.fetchImpl]
  * @returns {Promise<{ ok: true, sent: number, failed: number, pruned: number }>}
@@ -635,6 +675,7 @@ export async function sendFcmMessages({
   title,
   body,
   data,
+  webAppUrl = '',
   googleAccessToken,
   fetchImpl = globalThis.fetch,
 }) {
@@ -661,6 +702,7 @@ export async function sendFcmMessages({
           title,
           body,
           data,
+          webAppUrl,
           fetchImpl,
         })
       )
@@ -766,6 +808,7 @@ async function handleSendPush(request, env, deps = {}) {
     title: payload.title,
     body: payload.body,
     data: payload.data,
+    webAppUrl: typeof env?.WEB_APP_URL === 'string' ? env.WEB_APP_URL.trim() : '',
     googleAccessToken: accessToken,
     fetchImpl,
   });

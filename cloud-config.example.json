@@ -2,7 +2,9 @@
   "projectId": "",
   "apiKey": "",
   "appId": "",
+  "webAppId": "",
   "messagingSenderId": "",
   "storageBucket": "",
-  "pushRelayUrl": ""
+  "pushRelayUrl": "",
+  "vapidKey": ""
 }

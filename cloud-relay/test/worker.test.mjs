@@ -5,6 +5,7 @@ import worker, {
   FCM_ANDROID_CHANNEL_ID,
   RATE_LIMIT_MAX_REQUESTS,
   RATE_LIMIT_WINDOW_MS,
+  buildFcmMessage,
   createRateLimiter,
   defaultRateLimiter,
   handleRequest,
@@ -707,5 +708,108 @@ test('POST /send-push returns 500 without leaking secrets when server env is mis
   assert.equal(badSaRes.status, 500);
   const badSaText = await badSaRes.text();
   assert.equal(badSaText.includes('SECRET_SHOULD_NOT_LEAK'), false);
+});
+
+test('buildFcmMessage includes Android HIGH priority + Web Push notification and gates fcm_options.link on valid https:// webAppUrl', async () => {
+  const withoutUrl = buildFcmMessage({
+    token: 'tok-web-1',
+    title: 'KidGuard Alert',
+    body: 'Blocked adult domain',
+    data: { type: 'BLOCKED_WEB' },
+  });
+
+  assert.equal(withoutUrl.message.token, 'tok-web-1');
+  assert.deepEqual(withoutUrl.message.notification, {
+    title: 'KidGuard Alert',
+    body: 'Blocked adult domain',
+  });
+  assert.deepEqual(withoutUrl.message.android, {
+    priority: 'HIGH',
+    notification: {
+      channel_id: FCM_ANDROID_CHANNEL_ID,
+      sound: 'default',
+    },
+  });
+  assert.equal(FCM_ANDROID_CHANNEL_ID, 'kidguard_alerts');
+  assert.deepEqual(withoutUrl.message.data, { type: 'BLOCKED_WEB' });
+  assert.deepEqual(withoutUrl.message.webpush, {
+    headers: { Urgency: 'high' },
+    notification: {
+      title: 'KidGuard Alert',
+      body: 'Blocked adult domain',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+    },
+  });
+  assert.equal('fcm_options' in withoutUrl.message.webpush, false);
+
+  // Valid https:// URL (with surrounding whitespace) populates fcm_options.link
+  const withValidHttps = buildFcmMessage({
+    token: 'tok-web-2',
+    title: 'KidGuard Alert',
+    body: 'Extra time requested',
+    webAppUrl: '  https://kidguard.pages.dev/dashboard  ',
+  });
+  assert.deepEqual(withValidHttps.message.webpush.fcm_options, {
+    link: 'https://kidguard.pages.dev/dashboard',
+  });
+
+  // Invalid / non-https URLs must omit fcm_options so FCM HTTP v1 never rejects
+  for (const invalidUrl of ['', '   ', 'http://kidguard.pages.dev', 'https://', 'not-a-url', 'javascript:alert(1)']) {
+    const res = buildFcmMessage({
+      token: 'tok-web-3',
+      title: 'Title',
+      body: 'Body',
+      webAppUrl: invalidUrl,
+    });
+    assert.equal('fcm_options' in res.message.webpush, false, `Expected fcm_options omitted for "${invalidUrl}"`);
+  }
+
+  // End-to-end check: env.WEB_APP_URL is forwarded through /send-push to FCM payload
+  const { pem } = await getRsaFixture();
+  const env = buildTestEnv(pem, { WEB_APP_URL: ' https://kidguard-web.pages.dev ' });
+  let capturedFcmPayload = null;
+  const res = await handleRequest(
+    new Request('https://relay.example.com/send-push', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer valid-id-token',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ title: 'Web Push Test', body: 'Hello iOS PWA' }),
+    }),
+    env,
+    {
+      fetchImpl: async (url, init = {}) => {
+        const urlStr = String(url);
+        if (urlStr.includes('accounts:lookup')) {
+          return jsonHttpResponse({ users: [{ localId: 'uid_webpush' }] }, 200);
+        }
+        if (urlStr.includes('oauth2.googleapis.com/token')) {
+          return jsonHttpResponse({ access_token: 'tok-web', expires_in: 3600 }, 200);
+        }
+        if (urlStr.includes('/config/global')) {
+          return jsonHttpResponse(
+            {
+              fields: {
+                parentFcmTokens: {
+                  arrayValue: { values: [{ stringValue: 'ios-pwa-token-1' }] },
+                },
+              },
+            },
+            200
+          );
+        }
+        if (urlStr.includes('/messages:send')) {
+          capturedFcmPayload = JSON.parse(init.body);
+          return jsonHttpResponse({ name: 'projects/kidguard-test-proj/messages/web-1' }, 200);
+        }
+        throw new Error(`Unexpected fetch: ${urlStr}`);
+      },
+    }
+  );
+  assert.equal(res.status, 200);
+  assert.equal(capturedFcmPayload?.message?.webpush?.headers?.Urgency, 'high');
+  assert.equal(capturedFcmPayload?.message?.webpush?.fcm_options?.link, 'https://kidguard-web.pages.dev');
 });
 
