@@ -12,13 +12,18 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$ConfigPath = (Join-Path $PSScriptRoot 'cloud-config.json'),
-    [string]$PcTargetPath = (Join-Path $PSScriptRoot 'pc-agent\KidGuard.Shared\Constants\CloudDefaults.cs'),
-    [string]$MobileTargetPath = (Join-Path $PSScriptRoot 'mobile-app\lib\config\cloud_defaults.dart'),
+    [string]$ConfigPath = '',
+    [string]$PcTargetPath = '',
+    [string]$MobileTargetPath = '',
     [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
+
+$scriptRoot = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+if ([string]::IsNullOrWhiteSpace($ConfigPath)) { $ConfigPath = Join-Path $scriptRoot 'cloud-config.json' }
+if ([string]::IsNullOrWhiteSpace($PcTargetPath)) { $PcTargetPath = Join-Path $scriptRoot 'pc-agent\KidGuard.Shared\Constants\CloudDefaults.cs' }
+if ([string]::IsNullOrWhiteSpace($MobileTargetPath)) { $MobileTargetPath = Join-Path $scriptRoot 'mobile-app\lib\config\cloud_defaults.dart' }
 
 function Test-IsPlaceholderOrEmpty {
     param([string]$Value)

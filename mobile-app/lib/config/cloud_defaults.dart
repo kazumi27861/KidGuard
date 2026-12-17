@@ -7,12 +7,12 @@ import 'package:firebase_core/firebase_core.dart';
 class CloudDefaults {
   CloudDefaults._();
 
-  static const String projectId = '';
-  static const String apiKey = '';
-  static const String appId = '';
-  static const String messagingSenderId = '';
-  static const String storageBucket = '';
-  static const String pushRelayUrl = '';
+  static const String projectId = 'kidguard-cloud-31680';
+  static const String apiKey = 'AIzaSyDUU7CmNW2dYeF43jRasjyRfKMhcUoq_9Q';
+  static const String appId = '1:618904477836:android:0e81b40dbfb89981a25ba9';
+  static const String messagingSenderId = '618904477836';
+  static const String storageBucket = 'kidguard-cloud-31680.firebasestorage.app';
+  static const String pushRelayUrl = 'https://kidguard-fcm-relay.kidguard-fcm-relay.workers.dev';
 
   /// Returns true when all required Firebase client configuration fields are set.
   static bool get isConfigured => hasRequiredFields(

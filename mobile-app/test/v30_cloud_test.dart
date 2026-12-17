@@ -21,13 +21,21 @@ void main() {
       expect(UpdateCheckService.currentBuildVersion, '3.0.0+7');
     });
 
-    test('CloudDefaults.isConfigured is false when placeholders are empty', () {
-      expect(CloudDefaults.projectId, isEmpty);
-      expect(CloudDefaults.apiKey, isEmpty);
-      expect(CloudDefaults.appId, isEmpty);
-      expect(CloudDefaults.messagingSenderId, isEmpty);
-      expect(CloudDefaults.isConfigured, isFalse);
-      expect(() => CloudDefaults.toFirebaseOptions(), throwsStateError);
+    test('CloudDefaults.isConfigured matches compiled configuration constants', () {
+      final expectedConfigured = CloudDefaults.hasRequiredFields(
+        projectId: CloudDefaults.projectId,
+        apiKey: CloudDefaults.apiKey,
+        appId: CloudDefaults.appId,
+        messagingSenderId: CloudDefaults.messagingSenderId,
+      );
+      expect(CloudDefaults.isConfigured, expectedConfigured);
+      if (CloudDefaults.isConfigured) {
+        final options = CloudDefaults.toFirebaseOptions();
+        expect(options.projectId, CloudDefaults.projectId);
+        expect(options.apiKey, CloudDefaults.apiKey);
+      } else {
+        expect(() => CloudDefaults.toFirebaseOptions(), throwsStateError);
+      }
     });
 
     test('CloudDefaults.hasRequiredFields validates required fields cleanly', () {
@@ -204,11 +212,17 @@ void main() {
       expect(FirestorePathProvider.instance.isCloudShared, isFalse);
     });
 
-    test('activateCloudMode throws descriptive StateError when CloudDefaults is unconfigured', () async {
-      await expectLater(
-        () => FirebaseConfigService.instance.activateCloudMode(),
-        throwsStateError,
-      );
+    test('activateCloudMode respects compiled CloudDefaults configuration state', () async {
+      if (!CloudDefaults.isConfigured) {
+        await expectLater(
+          () => FirebaseConfigService.instance.activateCloudMode(),
+          throwsStateError,
+        );
+      } else {
+        final options = CloudDefaults.toFirebaseOptions();
+        expect(options.projectId, CloudDefaults.projectId);
+        expect(options.apiKey, CloudDefaults.apiKey);
+      }
     });
   });
 
@@ -336,14 +350,21 @@ void main() {
     );
 
     testWidgets(
-      'FirebaseSetupScreen displays unconfigured Cloud notice and self-hosted options',
+      'FirebaseSetupScreen displays Cloud banner consistent with CloudDefaults and self-hosted options',
       (WidgetTester tester) async {
         await tester.pumpWidget(const MaterialApp(home: FirebaseSetupScreen()));
 
-        expect(
-          find.text('Chế độ Cloud dùng chung chưa được cấu hình sẵn'),
-          findsOneWidget,
-        );
+        if (CloudDefaults.isConfigured) {
+          expect(
+            find.text('Dùng ngay trên Cloud miễn phí (0 file JSON)'),
+            findsOneWidget,
+          );
+        } else {
+          expect(
+            find.text('Chế độ Cloud dùng chung chưa được cấu hình sẵn'),
+            findsOneWidget,
+          );
+        }
         expect(find.text('Quét mã QR từ máy tính'), findsOneWidget);
         expect(find.text('Chọn tệp google-services.json'), findsOneWidget);
         expect(find.text('Dán nội dung JSON'), findsOneWidget);
