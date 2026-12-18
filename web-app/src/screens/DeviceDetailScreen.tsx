@@ -9,6 +9,8 @@ import {
   Clock,
   Gamepad2,
   Globe,
+  GraduationCap,
+  Hourglass,
   Lock,
   MessageSquare,
   Monitor,
@@ -23,11 +25,14 @@ import {
   ShieldOff,
   Sliders,
   Sparkles,
+  SunMedium,
   Trash2,
   TrendingDown,
   TrendingUp,
   Unlock,
   UserCheck,
+  Wifi,
+  WifiOff,
   X,
   Youtube,
 } from 'lucide-react';
@@ -47,16 +52,19 @@ import {
 import {
   DenyTimeModal,
   GrantTimeModal,
+  PauseInternetModal,
   RenameDeviceModal,
   SendMessageModal,
   ShutdownModal,
 } from '../components/DeviceCommandModals';
 import { firestoreService } from '../services/firestoreService';
 import { preferencesService } from '../services/preferencesService';
+import { shutdownRegistry } from '../services/shutdownRegistry';
 import type {
   DeviceStatus,
   FocusScheduleItem,
   GlobalConfig,
+  TodayOverride,
 } from '../types/models';
 import {
   buildLast7DaysSeries,
@@ -67,13 +75,18 @@ import {
   formatDuration,
   formatHoursMinutes,
   isEffectivelyOnline,
+  isExamModeActive,
   isFocusScheduleActiveAt,
   isInFocusMode,
   isInParentMode,
+  isInternetPaused,
+  isTodayOverrideActive,
   limitSeconds,
+  normalizeAppProcessName,
   toLocalDateKey,
   type DayUsagePoint,
 } from '../utils/defaults';
+import { formatFirebaseError } from '../utils/firebaseErrorFormatter';
 
 interface DeviceDetailScreenProps {
   deviceId: string;
@@ -265,7 +278,9 @@ export function DeviceDetailScreen({
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<DetailTab>('controls');
   const [now, setNow] = useState<Date>(() => new Date());
-  const [shutdownTargetMs, setShutdownTargetMs] = useState<number | null>(null);
+  const [shutdownTargetMs, setShutdownTargetMs] = useState<number | null>(() =>
+    shutdownRegistry.get(deviceId),
+  );
   const [busyAction, setBusyAction] = useState(false);
 
   // Command modals
@@ -273,8 +288,16 @@ export function DeviceDetailScreen({
   const [showDenyModal, setShowDenyModal] = useState(false);
   const [showMessageModal, setShowMessageModal] = useState(false);
   const [showShutdownModal, setShowShutdownModal] = useState(false);
+  const [showPauseNetModal, setShowPauseNetModal] = useState(false);
   const [showRenameModal, setShowRenameModal] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+
+  // v3.1.0 Exam Mode & Per-App Limit drafts
+  const [examDomainDraft, setExamDomainDraft] = useState('');
+  const [busyExamDomain, setBusyExamDomain] = useState(false);
+  const [perAppNameDraft, setPerAppNameDraft] = useState('');
+  const [perAppLimitMinutesDraft, setPerAppLimitMinutesDraft] = useState('45');
+  const [savingPerApp, setSavingPerApp] = useState(false);
 
   // Quick pickers & Reward modal
   const [showFocusPicker, setShowFocusPicker] = useState(false);
@@ -320,7 +343,7 @@ export function DeviceDetailScreen({
     setLoading(true);
     settingsDirtyRef.current = false;
     setSettingsDirty(false);
-    setShutdownTargetMs(null);
+    setShutdownTargetMs(shutdownRegistry.get(deviceId));
 
     const unsubscribe = firestoreService.watchDevice(
       deviceId,
@@ -365,18 +388,16 @@ export function DeviceDetailScreen({
     setCurfewAction(device.curfewAction);
   }, [device, globalConfig]);
 
-  // 1-second ticker for online accuracy & countdowns
+  // 1-second ticker for online accuracy & persisted shutdown countdowns
   useEffect(() => {
     const timer = window.setInterval(() => {
       const current = new Date();
       setNow(current);
-      setShutdownTargetMs((prev) => {
-        if (prev !== null && prev <= current.getTime()) return null;
-        return prev;
-      });
+      const nextDeadline = shutdownRegistry.get(deviceId, current.getTime());
+      setShutdownTargetMs((prev) => (prev === nextDeadline ? prev : nextDeadline));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [deviceId]);
 
   const sevenDaySeries = useMemo(
     () => (device ? buildLast7DaysSeries(device, now) : []),
@@ -504,6 +525,10 @@ export function DeviceDetailScreen({
   const online = isEffectivelyOnline(device, now);
   const focusActive = isInFocusMode(device, now);
   const parentActive = isInParentMode(device, now);
+  const internetPaused = isInternetPaused(device, now);
+  const examActive = isExamModeActive(device, now);
+  const todayOverrideActive = isTodayOverrideActive(device.todayOverride, now);
+  const activeOverride = todayOverrideActive ? device.todayOverride : null;
   const effMaxMin = effectiveMaxContinuousMinutes(device, globalConfig.maxContinuousMinutes);
   const effBreakMin = effectiveResetBreakMinutes(device, globalConfig.resetBreakMinutes);
   const totalLimitSec = limitSeconds(device, effMaxMin);
@@ -579,12 +604,135 @@ export function DeviceDetailScreen({
         type: 'CANCEL_SHUTDOWN',
         lastActionSummary: `${actedBy} vừa hủy lệnh tắt máy lúc ${clock}`,
       });
+      shutdownRegistry.clear(device.deviceId);
       setShutdownTargetMs(null);
       onShowToast('Đã hủy lệnh tắt máy.');
     } catch (err) {
       onShowToast(err instanceof Error ? err.message : 'Không thể hủy lệnh tắt máy.');
     } finally {
       setBusyAction(false);
+    }
+  };
+
+  const handleSetExamMode = async (enabled: boolean, durationMinutes: number | null) => {
+    if (busyAction) return;
+    setBusyAction(true);
+    try {
+      await firestoreService.setExamAllowlistMode(device.deviceId, {
+        enabled,
+        durationMinutes,
+      });
+      onShowToast(
+        enabled
+          ? durationMinutes
+            ? `Đã bật Chế độ Mùa thi (${durationMinutes} phút).`
+            : 'Đã bật Chế độ Mùa thi (không giới hạn thời gian).'
+          : 'Đã tắt Chế độ Mùa thi.',
+      );
+    } catch (err) {
+      onShowToast(formatFirebaseError(err, 'Không thể cập nhật Chế độ Mùa thi.'));
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleAddExamDomain = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = examDomainDraft.trim();
+    if (!raw) return;
+    setBusyExamDomain(true);
+    try {
+      const added = await firestoreService.addRuleItem('examAllowedDomains', raw, {
+        stripPath: true,
+      });
+      setExamDomainDraft('');
+      onShowToast(`Đã thêm "${added}" vào danh sách Mùa thi.`);
+    } catch (err) {
+      onShowToast(formatFirebaseError(err, 'Không thể thêm trang học tập.'));
+    } finally {
+      setBusyExamDomain(false);
+    }
+  };
+
+  const handleRemoveExamDomain = async (domain: string) => {
+    setBusyExamDomain(true);
+    try {
+      await firestoreService.removeRuleItem('examAllowedDomains', domain);
+      onShowToast(`Đã xóa "${domain}" khỏi danh sách Mùa thi.`);
+    } catch (err) {
+      onShowToast(formatFirebaseError(err, 'Không thể xóa trang học tập.'));
+    } finally {
+      setBusyExamDomain(false);
+    }
+  };
+
+  const handleApplyTodayOverride = async (
+    updater: (base: TodayOverride) => TodayOverride | null,
+    successMessage: string,
+  ) => {
+    if (busyAction) return;
+    const todayKey = toLocalDateKey(new Date());
+    const base: TodayOverride = activeOverride
+      ? { ...activeOverride, date: todayKey }
+      : {
+          date: todayKey,
+          extraQuotaMinutes: 0,
+          bedtimeExtensionMinutes: 0,
+          disableBedtimeToday: false,
+          updatedBy: preferencesService.getParentRole(),
+        };
+    const nextOverride = updater(base);
+    setBusyAction(true);
+    try {
+      await firestoreService.setTodayOverride(device.deviceId, nextOverride);
+      onShowToast(successMessage);
+    } catch (err) {
+      onShowToast(formatFirebaseError(err, 'Không thể cập nhật ngoại lệ hôm nay.'));
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleSavePerAppLimit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const normalizedApp = normalizeAppProcessName(perAppNameDraft);
+    const parsedMins = Number.parseInt(perAppLimitMinutesDraft, 10);
+    if (!normalizedApp) {
+      onShowToast('Vui lòng chọn hoặc nhập tên ứng dụng (VD: robloxplayerbeta, chrome).');
+      return;
+    }
+    if (!Number.isFinite(parsedMins) || parsedMins < 1 || parsedMins > 1440) {
+      onShowToast('Hạn mức mỗi ngày phải từ 1 đến 1440 phút.');
+      return;
+    }
+    setSavingPerApp(true);
+    try {
+      const nextLimits: Record<string, number> = {
+        ...device.perAppLimits,
+        [normalizedApp]: parsedMins,
+      };
+      await firestoreService.setPerAppLimits(device.deviceId, nextLimits);
+      setPerAppNameDraft('');
+      setPerAppLimitMinutesDraft('45');
+      onShowToast(`Đã đặt hạn mức ${parsedMins} phút/ngày cho "${normalizedApp}".`);
+    } catch (err) {
+      onShowToast(formatFirebaseError(err, 'Không thể lưu hạn mức ứng dụng.'));
+    } finally {
+      setSavingPerApp(false);
+    }
+  };
+
+  const handleRemovePerAppLimit = async (appKey: string) => {
+    setSavingPerApp(true);
+    try {
+      const nextLimits = { ...device.perAppLimits };
+      delete nextLimits[appKey];
+      await firestoreService.setPerAppLimits(device.deviceId, nextLimits);
+      onShowToast(`Đã gỡ hạn mức riêng cho "${appKey}".`);
+    } catch (err) {
+      onShowToast(formatFirebaseError(err, 'Không thể gỡ hạn mức ứng dụng.'));
+    } finally {
+      setSavingPerApp(false);
     }
   };
 
@@ -938,8 +1086,36 @@ export function DeviceDetailScreen({
               </div>
 
               {/* Active Mode Badges */}
-              {(focusActive || parentActive || device.isLockedByParent) && (
+              {(focusActive ||
+                parentActive ||
+                internetPaused ||
+                examActive ||
+                device.isLockedByParent) && (
                 <div className="mt-3 flex flex-wrap gap-1.5">
+                  {internetPaused && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
+                      <WifiOff className="h-3.5 w-3.5" />
+                      <span>
+                        Đang cắt mạng — Mở máy offline
+                        {device.pauseInternetUntilUtc &&
+                        device.pauseInternetUntilUtc.getTime() > now.getTime()
+                          ? ` đến ${formatClockHHmm(device.pauseInternetUntilUtc)}`
+                          : ''}
+                      </span>
+                    </span>
+                  )}
+                  {examActive && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-700 dark:bg-teal-500/20 dark:text-teal-300">
+                      <GraduationCap className="h-3.5 w-3.5" />
+                      <span>
+                        Chế độ Mùa thi
+                        {device.examModeUntilUtc &&
+                        device.examModeUntilUtc.getTime() > now.getTime()
+                          ? ` đến ${formatClockHHmm(device.examModeUntilUtc)}`
+                          : ' (không giới hạn)'}
+                      </span>
+                    </span>
+                  )}
                   {focusActive && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
                       <BookOpen className="h-3.5 w-3.5" />
@@ -1217,24 +1393,289 @@ export function DeviceDetailScreen({
 
                 <button
                   type="button"
-                  onClick={() => setShowShutdownModal(true)}
-                  className="col-span-2 flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 px-4 py-3.5 text-left shadow-sm transition hover:border-rose-300 hover:bg-rose-50 active:scale-[0.99] dark:border-rose-500/35 dark:bg-rose-500/15 dark:hover:bg-rose-500/20"
+                  onClick={() => setShowPauseNetModal(true)}
+                  className={[
+                    'flex items-center gap-3 rounded-2xl border p-3.5 text-left shadow-sm transition active:scale-[0.98]',
+                    internetPaused
+                      ? 'border-rose-400 bg-rose-50/80 dark:border-rose-500/60 dark:bg-rose-500/15'
+                      : 'border-kg-lightBorder bg-white hover:border-rose-300 dark:border-kg-darkBorder dark:bg-kg-darkSurface dark:hover:border-rose-500/40',
+                  ].join(' ')}
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-500 text-white shadow-sm">
-                      <Power className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-rose-700 dark:text-rose-200">
-                        Tắt máy từ xa
-                      </p>
-                      <p className="text-xs text-rose-600/85 dark:text-rose-300/80">
-                        Hẹn đếm ngược 60s hoặc 10s kèm lời nhắn trước khi tắt Windows
-                      </p>
-                    </div>
+                  <div
+                    className={[
+                      'flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl',
+                      internetPaused
+                        ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400'
+                        : 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400',
+                    ].join(' ')}
+                  >
+                    {internetPaused ? (
+                      <Wifi className="h-5 w-5" />
+                    ) : (
+                      <WifiOff className="h-5 w-5" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900 dark:text-white">
+                      {internetPaused ? 'Mở lại mạng' : 'Cắt mạng'}
+                    </p>
+                    <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                      {internetPaused ? 'Đang offline • Chạm để mở' : 'Giữ máy mở offline'}
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowShutdownModal(true)}
+                  className="flex items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-3.5 text-left shadow-sm transition hover:border-rose-300 hover:bg-rose-50 active:scale-[0.98] dark:border-rose-500/35 dark:bg-rose-500/15 dark:hover:bg-rose-500/20"
+                >
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-500 text-white shadow-sm">
+                    <Power className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-rose-700 dark:text-rose-200">
+                      Tắt máy từ xa
+                    </p>
+                    <p className="truncate text-[11px] text-rose-600/85 dark:text-rose-300/80">
+                      Hẹn 60s hoặc 10s
+                    </p>
                   </div>
                 </button>
               </div>
+            </section>
+
+            {/* Mùa thi — Chỉ cho phép (Exam Allowlist Mode) Card */}
+            <section className="rounded-3xl border border-kg-lightBorder bg-white p-5 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-teal-600 dark:bg-teal-500/15 dark:text-teal-300">
+                    <GraduationCap className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                      Mùa thi — Chỉ cho phép
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      Chặn toàn bộ Internet ngoại trừ các trang học tập/thi cử bên dưới
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                    examActive
+                      ? 'bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-200'
+                      : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                  }`}
+                >
+                  {examActive ? 'Đang bật' : 'Đang tắt'}
+                </span>
+              </div>
+
+              <div className="mt-3.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[30, 60, 90].map((mins) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => void handleSetExamMode(true, mins)}
+                    className="rounded-xl border border-kg-lightBorder bg-kg-lightBg py-2.5 text-xs font-bold text-slate-800 tabular-nums transition hover:border-teal-400 hover:bg-teal-50 hover:text-teal-700 disabled:opacity-50 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-100 dark:hover:border-teal-500/50 dark:hover:bg-teal-500/15"
+                  >
+                    {mins} phút
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() => void handleSetExamMode(true, null)}
+                  className="rounded-xl border border-teal-300 bg-teal-50 py-2.5 text-xs font-bold text-teal-700 transition hover:bg-teal-100 disabled:opacity-50 dark:border-teal-500/40 dark:bg-teal-500/15 dark:text-teal-200"
+                >
+                  Không giới hạn
+                </button>
+              </div>
+
+              {examActive && (
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() => void handleSetExamMode(false, null)}
+                  className="mt-2.5 w-full rounded-xl border border-rose-300 bg-rose-50 py-2.5 text-xs font-bold text-rose-600 transition hover:bg-rose-100 disabled:opacity-50 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
+                >
+                  Tắt Chế độ Mùa thi
+                </button>
+              )}
+
+              {/* Quick add/remove examAllowedDomains */}
+              <div className="mt-4 border-t border-kg-lightBorder pt-3.5 dark:border-kg-darkBorder">
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  Trang học tập được phép trong Mùa thi ({globalConfig.examAllowedDomains.length})
+                </p>
+                <form
+                  onSubmit={(e) => void handleAddExamDomain(e)}
+                  className="mt-2 flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={examDomainDraft}
+                    onChange={(e) => setExamDomainDraft(e.target.value)}
+                    placeholder="Thêm nhanh tên miền (VD: olm.vn, azota.vn)..."
+                    className="min-w-0 flex-1 rounded-xl border border-kg-lightBorder bg-kg-lightBg px-3 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none dark:border-kg-darkBorder dark:bg-kg-darkBg dark:text-white"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busyExamDomain || !examDomainDraft.trim()}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-teal-600 px-3.5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-teal-700 disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Thêm</span>
+                  </button>
+                </form>
+
+                <div className="mt-2.5 flex max-h-36 flex-wrap gap-1.5 overflow-y-auto">
+                  {globalConfig.examAllowedDomains.map((domain) => (
+                    <span
+                      key={domain}
+                      className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50/90 px-2.5 py-1 text-xs font-medium text-teal-800 dark:border-teal-500/30 dark:bg-teal-950/30 dark:text-teal-200"
+                    >
+                      <span>{domain}</span>
+                      <button
+                        type="button"
+                        disabled={busyExamDomain}
+                        onClick={() => void handleRemoveExamDomain(domain)}
+                        aria-label={`Xóa ${domain}`}
+                        className="rounded-full p-0.5 opacity-70 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/15"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* "Chỉ hôm nay thôi" (Today Only Override) Card */}
+            <section className="rounded-3xl border border-kg-lightBorder bg-white p-5 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300">
+                    <SunMedium className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                      Chỉ hôm nay thôi
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      Nới nhanh thời gian hoặc giờ ngủ cho riêng hôm nay • tự hết hạn sau 00:00
+                    </p>
+                  </div>
+                </div>
+                {activeOverride && (
+                  <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
+                    Đang áp dụng
+                  </span>
+                )}
+              </div>
+
+              {activeOverride && (
+                <div className="mt-3 flex flex-wrap gap-1.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-xs font-semibold text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                  {activeOverride.extraQuotaMinutes > 0 && (
+                    <span className="rounded-lg bg-white/80 px-2 py-0.5 tabular-nums dark:bg-kg-darkBg/60">
+                      +{activeOverride.extraQuotaMinutes}p hạn mức ngày
+                    </span>
+                  )}
+                  {activeOverride.bedtimeExtensionMinutes > 0 && (
+                    <span className="rounded-lg bg-white/80 px-2 py-0.5 tabular-nums dark:bg-kg-darkBg/60">
+                      Nới giờ ngủ +{activeOverride.bedtimeExtensionMinutes}p
+                    </span>
+                  )}
+                  {activeOverride.disableBedtimeToday && (
+                    <span className="rounded-lg bg-white/80 px-2 py-0.5 dark:bg-kg-darkBg/60">
+                      Miễn giờ ngủ tối nay
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="mt-3.5 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() =>
+                    void handleApplyTodayOverride(
+                      (base) => ({
+                        ...base,
+                        extraQuotaMinutes: Math.min(720, base.extraQuotaMinutes + 30),
+                      }),
+                      'Đã cộng +30 phút hạn mức cho riêng hôm nay.',
+                    )
+                  }
+                  className="rounded-xl border border-kg-lightBorder bg-kg-lightBg px-3 py-2.5 text-xs font-bold text-slate-800 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800 disabled:opacity-50 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-100"
+                >
+                  +30p hôm nay
+                </button>
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() =>
+                    void handleApplyTodayOverride(
+                      (base) => ({
+                        ...base,
+                        extraQuotaMinutes: Math.min(720, base.extraQuotaMinutes + 60),
+                      }),
+                      'Đã cộng +60 phút hạn mức cho riêng hôm nay.',
+                    )
+                  }
+                  className="rounded-xl border border-kg-lightBorder bg-kg-lightBg px-3 py-2.5 text-xs font-bold text-slate-800 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800 disabled:opacity-50 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-100"
+                >
+                  +60p hôm nay
+                </button>
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() =>
+                    void handleApplyTodayOverride(
+                      (base) => ({
+                        ...base,
+                        bedtimeExtensionMinutes: Math.min(240, base.bedtimeExtensionMinutes + 30),
+                      }),
+                      'Đã nới giờ đi ngủ thêm +30 phút tối nay.',
+                    )
+                  }
+                  className="rounded-xl border border-kg-lightBorder bg-kg-lightBg px-3 py-2.5 text-xs font-bold text-slate-800 transition hover:border-indigo-400 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-100"
+                >
+                  Nới giờ ngủ +30p
+                </button>
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() =>
+                    void handleApplyTodayOverride(
+                      (base) => ({
+                        ...base,
+                        disableBedtimeToday: true,
+                      }),
+                      'Đã miễn giờ giới nghiêm đi ngủ tối nay.',
+                    )
+                  }
+                  className="rounded-xl border border-kg-lightBorder bg-kg-lightBg px-3 py-2.5 text-xs font-bold text-slate-800 transition hover:border-indigo-400 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-100"
+                >
+                  Miễn giờ ngủ tối nay
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={busyAction || !activeOverride}
+                onClick={() =>
+                  void handleApplyTodayOverride(
+                    () => null,
+                    'Đã đặt lại ngoại lệ hôm nay về lịch gốc.',
+                  )
+                }
+                className="mt-2.5 w-full rounded-xl border border-kg-lightBorder bg-kg-lightSubtle py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200/70 disabled:opacity-45 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-200"
+              >
+                Đặt lại về lịch gốc
+              </button>
             </section>
 
             {/* Amber Gradient Reward Bank Card */}
@@ -2030,6 +2471,157 @@ export function DeviceDetailScreen({
                 <span>{savingSettings ? 'Đang lưu...' : 'Lưu cấu hình riêng'}</span>
               </button>
             </form>
+
+            {/* Per-App Daily Limits Card */}
+            <section className="space-y-4 rounded-3xl border border-kg-lightBorder bg-white p-5 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300">
+                  <Hourglass className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    Hạn mức riêng từng ứng dụng
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    Giới hạn số phút chơi mỗi ngày riêng cho từng game/ứng dụng (VD: robloxplayerbeta: 30p)
+                  </p>
+                </div>
+              </div>
+
+              {/* Configured Per-App Limits List */}
+              {Object.keys(device.perAppLimits).length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-kg-lightBorder bg-kg-lightBg/60 px-4 py-5 text-center text-xs text-slate-500 dark:border-kg-darkBorder dark:bg-kg-darkBg/40 dark:text-slate-400">
+                  Chưa có hạn mức riêng cho ứng dụng nào. Chọn nhanh ứng dụng bé dùng hôm nay hoặc
+                  nhập tên tiến trình bên dưới.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {Object.entries(device.perAppLimits)
+                    .sort(([a], [b]) => a.localeCompare(b))
+                    .map(([appKey, limitMinutes]) => {
+                      // Sum matching dailyAppUsage entries (case-insensitive, stripping .exe)
+                      let usedSeconds = 0;
+                      for (const [usageKey, sec] of Object.entries(device.dailyAppUsage)) {
+                        if (normalizeAppProcessName(usageKey) === appKey) {
+                          usedSeconds += sec;
+                        }
+                      }
+                      const limitSec = Math.max(60, limitMinutes * 60);
+                      const pct = Math.min(100, Math.round((usedSeconds / limitSec) * 100));
+                      const exceeded = usedSeconds >= limitSec;
+                      return (
+                        <div
+                          key={appKey}
+                          className="rounded-2xl border border-kg-lightBorder bg-kg-lightBg/60 p-3.5 dark:border-kg-darkBorder dark:bg-kg-darkSubtle/40"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate font-mono text-sm font-bold text-slate-900 dark:text-white">
+                                {appKey}
+                              </p>
+                              <p className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                                Đã dùng hôm nay: {formatDuration(usedSeconds)} / {limitMinutes} phút
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={savingPerApp}
+                              onClick={() => void handleRemovePerAppLimit(appKey)}
+                              aria-label={`Xóa hạn mức ${appKey}`}
+                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${
+                                exceeded
+                                  ? 'bg-rose-500'
+                                  : pct >= 80
+                                    ? 'bg-amber-500'
+                                    : 'bg-violet-600 dark:bg-violet-400'
+                              }`}
+                              style={{ width: `${Math.max(pct, usedSeconds > 0 ? 4 : 0)}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+
+              {/* Quick pick from today's apps */}
+              {Object.keys(device.dailyAppUsage).length > 0 && (
+                <div>
+                  <p className="mb-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    Chọn nhanh ứng dụng bé dùng hôm nay:
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(device.dailyAppUsage)
+                      .sort((a, b) => b[1] - a[1])
+                      .slice(0, 8)
+                      .map(([appName]) => {
+                        const norm = normalizeAppProcessName(appName);
+                        if (!norm) return null;
+                        return (
+                          <button
+                            key={appName}
+                            type="button"
+                            onClick={() => setPerAppNameDraft(norm)}
+                            className="rounded-full border border-kg-lightBorder bg-kg-lightSubtle px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-violet-400 hover:bg-violet-50 hover:text-violet-700 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-200"
+                          >
+                            {appName}
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
+              {/* Add / Update Per-App Limit Form */}
+              <form
+                onSubmit={(e) => void handleSavePerAppLimit(e)}
+                className="space-y-2.5 border-t border-kg-lightBorder pt-3.5 dark:border-kg-darkBorder"
+              >
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1.5fr_1fr]">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      Tên ứng dụng / tiến trình
+                    </label>
+                    <input
+                      type="text"
+                      value={perAppNameDraft}
+                      onChange={(e) => setPerAppNameDraft(e.target.value)}
+                      placeholder="VD: robloxplayerbeta, chrome"
+                      className="mt-1 w-full rounded-xl border border-kg-lightBorder bg-kg-lightBg px-3 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none dark:border-kg-darkBorder dark:bg-kg-darkBg dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      Giới hạn (phút/ngày)
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={1440}
+                      value={perAppLimitMinutesDraft}
+                      onChange={(e) => setPerAppLimitMinutesDraft(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-kg-lightBorder bg-kg-lightBg px-3 py-2 text-base font-semibold tabular-nums text-slate-900 focus:border-violet-500 focus:outline-none dark:border-kg-darkBorder dark:bg-kg-darkBg dark:text-white"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingPerApp || !perAppNameDraft.trim()}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-violet-600 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-violet-700 disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>{savingPerApp ? 'Đang lưu...' : 'Lưu hạn mức ứng dụng'}</span>
+                </button>
+              </form>
+            </section>
           </>
         )}
       </main>
@@ -2071,10 +2663,29 @@ export function DeviceDetailScreen({
       {showShutdownModal && (
         <ShutdownModal
           device={device}
+          pendingDeadlineMs={shutdownTargetMs}
           onClose={() => setShowShutdownModal(false)}
           onScheduled={(delaySeconds, msg) => {
-            setShutdownTargetMs(Date.now() + Math.max(1, delaySeconds) * 1000);
+            const deadline = Date.now() + Math.max(1, delaySeconds) * 1000;
+            shutdownRegistry.set(device.deviceId, deadline);
+            setShutdownTargetMs(deadline);
             setShowShutdownModal(false);
+            onShowToast(msg);
+          }}
+          onCancelled={(msg) => {
+            setShutdownTargetMs(null);
+            setShowShutdownModal(false);
+            onShowToast(msg);
+          }}
+        />
+      )}
+
+      {showPauseNetModal && (
+        <PauseInternetModal
+          device={device}
+          onClose={() => setShowPauseNetModal(false)}
+          onSuccess={(msg) => {
+            setShowPauseNetModal(false);
             onShowToast(msg);
           }}
         />

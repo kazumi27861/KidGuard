@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -8,8 +9,10 @@ import 'package:intl/intl.dart';
 import '../models/blocked_log.dart';
 import '../models/device_status.dart';
 import '../models/global_config.dart';
+import '../utils/best_effort.dart';
 import 'firestore_path_provider.dart';
 import 'parent_role_service.dart';
+import 'totp_generator.dart';
 
 /// Blocked-log bundle grouped by an offline or already-deleted device for cleanup.
 class DisconnectedDeviceLogGroup {
@@ -145,7 +148,14 @@ class FirestoreService {
   }
 
   Stream<GlobalConfig> watchGlobalConfig() {
-    return _globalConfigRef.snapshots().map(GlobalConfig.fromFirestore);
+    return _globalConfigRef.snapshots().map((doc) {
+      final config = GlobalConfig.fromFirestore(doc);
+      final secret = config.parentTotpSecret?.trim();
+      if (secret != null && secret.isNotEmpty) {
+        unawaited(TotpGenerator.cacheSecret(secret));
+      }
+      return config;
+    });
   }
 
   Future<String> fetchParentPinHash() async {
@@ -376,6 +386,23 @@ class FirestoreService {
     return DateFormat('HH:mm').format(dateTime.toLocal());
   }
 
+  Future<void> _writeLastActionSummaryBestEffort(
+    String deviceId,
+    String? summary, {
+    required String label,
+  }) async {
+    final trimmed = summary?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return;
+    }
+    await runBestEffort(
+      () => _devicesCol.doc(deviceId).set(<String, dynamic>{
+        'lastActionSummary': trimmed,
+      }, SetOptions(merge: true)),
+      label: label,
+    );
+  }
+
   Future<void> sendDeviceCommand({
     required String deviceId,
     required String type,
@@ -395,11 +422,11 @@ class FirestoreService {
           ...?extraData,
         });
 
-    if (lastActionSummary != null && lastActionSummary.trim().isNotEmpty) {
-      await _devicesCol.doc(deviceId).set(<String, dynamic>{
-        'lastActionSummary': lastActionSummary.trim(),
-      }, SetOptions(merge: true));
-    }
+    await _writeLastActionSummaryBestEffort(
+      deviceId,
+      lastActionSummary,
+      label: 'sendDeviceCommand($type).lastActionSummary',
+    );
   }
 
   Future<void> grantTimeCommand({
@@ -482,7 +509,6 @@ class FirestoreService {
 
       await deviceRef.set(<String, dynamic>{
         'parentModeUntil': Timestamp.fromDate(until.toUtc()),
-        'lastActionSummary': summary,
       }, SetOptions(merge: true));
 
       await sendDeviceCommand(
@@ -490,6 +516,7 @@ class FirestoreService {
         type: 'SET_PARENT_MODE',
         actedBy: role,
         extraData: <String, dynamic>{'minutes': minutes},
+        lastActionSummary: summary,
       );
       return;
     }
@@ -497,7 +524,6 @@ class FirestoreService {
     final summary = '$role vừa tắt Chế độ Bố/mẹ lúc $timeLabel';
     await deviceRef.set(<String, dynamic>{
       'parentModeUntil': FieldValue.delete(),
-      'lastActionSummary': summary,
     }, SetOptions(merge: true));
 
     await sendDeviceCommand(
@@ -505,6 +531,7 @@ class FirestoreService {
       type: 'SET_PARENT_MODE',
       actedBy: role,
       extraData: const <String, dynamic>{'minutes': 0},
+      lastActionSummary: summary,
     );
   }
 
@@ -580,14 +607,319 @@ class FirestoreService {
       'focusModeUntil': until == null
           ? FieldValue.delete()
           : Timestamp.fromDate(until.toUtc()),
-      'lastActionSummary': summary,
     }, SetOptions(merge: true));
 
     await sendDeviceCommand(
       deviceId: deviceId,
       type: 'REFRESH_CONFIG',
       actedBy: role,
+      lastActionSummary: summary,
     );
+  }
+
+  /// Resolves a child's approval request (`FILE_EXEC` or `WEB_DOMAIN`), updates
+  /// `devices/{deviceId}.pendingApprovalRequests`, sends `RESOLVE_APPROVAL`, and
+  /// whitelists `WEB_DOMAIN` on `APPROVED_ALWAYS` (plus `examAllowedDomains` if exam mode active).
+  Future<void> resolveApprovalRequest({
+    required DeviceStatus device,
+    required ApprovalRequest request,
+    required String decision,
+    String? actedBy,
+  }) async {
+    final role = _normalizeRole(actedBy);
+    final normalizedDecision = decision.trim().toUpperCase();
+    final now = DateTime.now();
+    final nowUtc = now.toUtc();
+    final timeLabel = _formatClock(now);
+
+    final updatedRequests = device.pendingApprovalRequests
+        .map((item) {
+          if (item.requestId == request.requestId) {
+            return item.copyWith(
+              status: normalizedDecision,
+              resolvedBy: role,
+              resolvedAtUtc: nowUtc,
+            );
+          }
+          return item;
+        })
+        .toList(growable: false);
+
+    // Keep the list bounded to recent items (all pending + up to 20 resolved).
+    final pending = updatedRequests.where((r) => r.isPending).toList();
+    final resolved = updatedRequests.where((r) => !r.isPending).toList();
+    final capped = <ApprovalRequest>[
+      ...pending,
+      ...resolved.take(20),
+    ];
+
+    await _devicesCol.doc(device.deviceId).set(<String, dynamic>{
+      'pendingApprovalRequests': capped
+          .map((r) => r.toMap())
+          .toList(growable: false),
+    }, SetOptions(merge: true));
+
+    if (request.isWebDomain && normalizedDecision == 'APPROVED_ALWAYS') {
+      final domain = normalizeDomain(request.target);
+      final fallbackKeyword = normalizeKeywordInput(
+        request.target,
+        stripPath: true,
+      );
+      final targetEntry = domain.isNotEmpty ? domain : fallbackKeyword;
+      if (targetEntry.isNotEmpty) {
+        final configUpdates = <String, dynamic>{
+          'whitelistDomainKeywords': FieldValue.arrayUnion(<String>[
+            targetEntry,
+          ]),
+        };
+        if (device.isInExamMode(now) && domain.isNotEmpty) {
+          configUpdates['examAllowedDomains'] = FieldValue.arrayUnion(<String>[
+            domain,
+          ]);
+        }
+        await _globalConfigRef.set(configUpdates, SetOptions(merge: true));
+      }
+    }
+
+    final actionLabel = switch (normalizedDecision) {
+      'APPROVED_ONCE' => 'cho phép 1 lần',
+      'APPROVED_ALWAYS' => 'luôn cho phép',
+      _ => 'từ chối',
+    };
+    final summary =
+        '$role vừa $actionLabel "${request.target}" lúc $timeLabel';
+
+    await sendDeviceCommand(
+      deviceId: device.deviceId,
+      type: 'RESOLVE_APPROVAL',
+      actedBy: role,
+      extraData: <String, dynamic>{
+        'requestId': request.requestId,
+        'decision': normalizedDecision,
+        'target': request.target,
+        if (request.fileSha256 != null && request.fileSha256!.isNotEmpty)
+          'fileSha256': request.fileSha256,
+      },
+      lastActionSummary: summary,
+    );
+  }
+
+  /// Pauses or resumes Internet access on a child PC (DNS block with offline PC access).
+  Future<void> setPauseInternet({
+    required String deviceId,
+    required bool paused,
+    DateTime? untilUtc,
+    String? actedBy,
+  }) async {
+    final role = _normalizeRole(actedBy);
+    final now = DateTime.now();
+    final timeLabel = _formatClock(now);
+
+    final summary = !paused
+        ? '$role vừa mở lại mạng Internet lúc $timeLabel'
+        : (untilUtc == null
+              ? '$role vừa cắt mạng Internet (đến khi bật lại) lúc $timeLabel'
+              : '$role vừa cắt mạng Internet đến ${_formatClock(untilUtc)} lúc $timeLabel');
+
+    await _devicesCol.doc(deviceId).set(<String, dynamic>{
+      'pauseInternet': paused,
+      'pauseInternetUntilUtc': (paused && untilUtc != null)
+          ? Timestamp.fromDate(untilUtc.toUtc())
+          : FieldValue.delete(),
+    }, SetOptions(merge: true));
+
+    await sendDeviceCommand(
+      deviceId: deviceId,
+      type: 'REFRESH_CONFIG',
+      actedBy: role,
+      lastActionSummary: summary,
+    );
+  }
+
+  /// Enables or disables Exam Allowlist Mode ("Mùa thi — Chỉ cho phép") on a child PC.
+  Future<void> setExamAllowlistMode({
+    required String deviceId,
+    required bool enabled,
+    DateTime? untilUtc,
+    String? actedBy,
+  }) async {
+    final role = _normalizeRole(actedBy);
+    final now = DateTime.now();
+    final timeLabel = _formatClock(now);
+
+    final summary = !enabled
+        ? '$role vừa tắt Chế độ Mùa thi lúc $timeLabel'
+        : (untilUtc == null
+              ? '$role vừa bật Chế độ Mùa thi (không giới hạn) lúc $timeLabel'
+              : '$role vừa bật Chế độ Mùa thi đến ${_formatClock(untilUtc)} lúc $timeLabel');
+
+    await _devicesCol.doc(deviceId).set(<String, dynamic>{
+      'examAllowlistMode': enabled,
+      'examModeUntilUtc': (enabled && untilUtc != null)
+          ? Timestamp.fromDate(untilUtc.toUtc())
+          : FieldValue.delete(),
+    }, SetOptions(merge: true));
+
+    await sendDeviceCommand(
+      deviceId: deviceId,
+      type: 'REFRESH_CONFIG',
+      actedBy: role,
+      lastActionSummary: summary,
+    );
+  }
+
+  /// Sets or clears a one-day "Chỉ hôm nay thôi" override on a child PC (auto-expires after 00:00).
+  Future<void> setTodayOverride({
+    required String deviceId,
+    required TodayOverride? override,
+    String? actedBy,
+  }) async {
+    final role = _normalizeRole(actedBy);
+    final timeLabel = _formatClock(DateTime.now());
+    final isClearing = override == null || !override.hasAnyChange;
+
+    await _devicesCol.doc(deviceId).set(<String, dynamic>{
+      'todayOverride': isClearing ? FieldValue.delete() : override.toMap(),
+    }, SetOptions(merge: true));
+
+    final summary = isClearing
+        ? '$role vừa đặt lại ngoại lệ hôm nay về lịch gốc lúc $timeLabel'
+        : '$role vừa cập nhật ngoại lệ "Chỉ hôm nay thôi" lúc $timeLabel';
+
+    await sendDeviceCommand(
+      deviceId: deviceId,
+      type: 'REFRESH_CONFIG',
+      actedBy: role,
+      lastActionSummary: summary,
+    );
+  }
+
+  /// Updates per-application daily usage limits (`Map<processNameLower, limitMinutes>`) for a child PC.
+  Future<void> setPerAppLimits({
+    required String deviceId,
+    required Map<String, int> perAppLimits,
+    String? actedBy,
+  }) async {
+    final role = _normalizeRole(actedBy);
+    final timeLabel = _formatClock(DateTime.now());
+
+    final normalized = <String, int>{};
+    perAppLimits.forEach((rawKey, minutes) {
+      var key = rawKey.trim().toLowerCase();
+      if (key.endsWith('.exe')) {
+        key = key.substring(0, key.length - 4).trim();
+      }
+      if (key.isNotEmpty && minutes > 0) {
+        normalized[key] = minutes.clamp(1, 1440);
+      }
+    });
+
+    await _devicesCol.doc(deviceId).set(<String, dynamic>{
+      'perAppLimits': normalized,
+    }, SetOptions(merge: true));
+
+    await sendDeviceCommand(
+      deviceId: deviceId,
+      type: 'REFRESH_CONFIG',
+      actedBy: role,
+      lastActionSummary:
+          '$role vừa cập nhật hạn mức riêng từng ứng dụng lúc $timeLabel',
+    );
+  }
+
+  /// Toggles one of the 7 1-tap quick-block services in `config/global.blockedServices`.
+  Future<void> toggleBlockedService(String serviceId, bool blocked) async {
+    final normalized = serviceId.trim().toLowerCase();
+    if (normalized.isEmpty) {
+      throw const FormatException('Mã dịch vụ không hợp lệ.');
+    }
+    await _globalConfigRef.set(<String, dynamic>{
+      'blockedServices': blocked
+          ? FieldValue.arrayUnion(<String>[normalized])
+          : FieldValue.arrayRemove(<String>[normalized]),
+    }, SetOptions(merge: true));
+  }
+
+  /// Adds an educational/always-allowed app process name to `config/global.alwaysAllowedApps`.
+  Future<void> addAlwaysAllowedApp(String rawApp) async {
+    var normalized = rawApp.trim().toLowerCase();
+    if (normalized.endsWith('.exe')) {
+      normalized = normalized.substring(0, normalized.length - 4).trim();
+    }
+    if (normalized.isEmpty) {
+      throw const FormatException('Tên tiến trình ứng dụng không được để trống.');
+    }
+    await _globalConfigRef.set(<String, dynamic>{
+      'alwaysAllowedApps': FieldValue.arrayUnion(<String>[normalized]),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> removeAlwaysAllowedApp(String app) async {
+    await _globalConfigRef.set(<String, dynamic>{
+      'alwaysAllowedApps': FieldValue.arrayRemove(<String>[app]),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> restoreDefaultAlwaysAllowedApps() async {
+    await _globalConfigRef.set(<String, dynamic>{
+      'alwaysAllowedApps': FieldValue.arrayUnion(
+        GlobalConfig.defaultAlwaysAllowedApps,
+      ),
+    }, SetOptions(merge: true));
+  }
+
+  /// Adds an educational domain to `config/global.examAllowedDomains` for Exam Allowlist Mode.
+  Future<void> addExamAllowedDomain(String rawDomain) async {
+    final normalized = normalizeDomain(rawDomain);
+    if (normalized.isEmpty) {
+      throw const FormatException('Tên miền học tập không hợp lệ.');
+    }
+    await _globalConfigRef.set(<String, dynamic>{
+      'examAllowedDomains': FieldValue.arrayUnion(<String>[normalized]),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> removeExamAllowedDomain(String domain) async {
+    await _globalConfigRef.set(<String, dynamic>{
+      'examAllowedDomains': FieldValue.arrayRemove(<String>[domain]),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> restoreDefaultExamAllowedDomains() async {
+    await _globalConfigRef.set(<String, dynamic>{
+      'examAllowedDomains': FieldValue.arrayUnion(
+        GlobalConfig.defaultExamAllowedDomains,
+      ),
+    }, SetOptions(merge: true));
+  }
+
+  /// Ensures `config/global.parentTotpSecret` exists (generating a 20-byte Base32 secret once if absent)
+  /// and caches it locally in SharedPreferences for 100% offline 6-digit code generation.
+  Future<String> ensureTotpSecretIfMissing() async {
+    final snap = await _globalConfigRef.get();
+    final existingRaw = snap.data()?['parentTotpSecret'];
+    if (existingRaw is String && existingRaw.trim().isNotEmpty) {
+      final secret = existingRaw.trim();
+      await TotpGenerator.cacheSecret(secret);
+      return secret;
+    }
+
+    final generated = TotpGenerator.generateBase32Secret();
+    await _globalConfigRef.set(<String, dynamic>{
+      'parentTotpSecret': generated,
+    }, SetOptions(merge: true));
+    await TotpGenerator.cacheSecret(generated);
+    return generated;
+  }
+
+  /// Updates `config/global.requireOneTimeCodeOnPc`. Ensures a TOTP secret exists before enabling.
+  Future<void> updateRequireOneTimeCodeOnPc(bool requireOneTimeCode) async {
+    if (requireOneTimeCode) {
+      await ensureTotpSecretIfMissing();
+    }
+    await _globalConfigRef.set(<String, dynamic>{
+      'requireOneTimeCodeOnPc': requireOneTimeCode,
+    }, SetOptions(merge: true));
   }
 
   Future<void> deleteDevices({
@@ -970,6 +1302,7 @@ class FirestoreService {
   }
 
   Future<void> updateGlobalProtectionSettings({
+    bool? enforceSafeSearch,
     bool? enforceYoutubeRestrictedMode,
     bool? blockIncognito,
     bool? blockVpnAndProxy,
@@ -979,6 +1312,9 @@ class FirestoreService {
     bool? autoUpdatePc,
   }) async {
     final payload = <String, dynamic>{};
+    if (enforceSafeSearch != null) {
+      payload['enforceSafeSearch'] = enforceSafeSearch;
+    }
     if (enforceYoutubeRestrictedMode != null) {
       payload['enforceYoutubeRestrictedMode'] = enforceYoutubeRestrictedMode;
     }
@@ -1065,6 +1401,7 @@ class FirestoreService {
         'weekendCurfewEnd': device.weekendCurfewEnd,
         'curfewAction': device.curfewAction,
         'allowEducationalYoutubeInFocus': device.allowEducationalYoutubeInFocus,
+        'perAppLimits': device.perAppLimits,
         'focusSchedules': device.focusSchedules
             .map((s) => s.toMap())
             .toList(growable: false),
@@ -1072,7 +1409,7 @@ class FirestoreService {
     }
 
     return <String, dynamic>{
-      'schemaVersion': '2.2',
+      'schemaVersion': '3.1',
       'exportedAt': DateTime.now().toIso8601String(),
       'globalConfig': config.toBackupJson(),
       'devices': devicesMap,
@@ -1127,84 +1464,7 @@ class FirestoreService {
   static Map<String, dynamic> _sanitizeGlobalBackupPayload(
     Map<dynamic, dynamic> raw,
   ) {
-    final payload = <String, dynamic>{};
-
-    const boolKeys = <String>[
-      'enforceSafeSearch',
-      'enforceYoutubeRestrictedMode',
-      'blockIncognito',
-      'blockVpn',
-      'blockVpnAndProxy',
-      'blockExtraBrowsers',
-      'blockUntrustedDownloadsExe',
-      'eyeCareEnabled',
-      'autoUpdatePc',
-      'dailyQuotaEnabled',
-    ];
-    for (final key in boolKeys) {
-      final val = raw[key];
-      if (val is bool) {
-        payload[key] = val;
-      }
-    }
-    if (payload.containsKey('blockVpnAndProxy')) {
-      payload['blockVpn'] = payload['blockVpnAndProxy'];
-    } else if (payload.containsKey('blockVpn')) {
-      payload['blockVpnAndProxy'] = payload['blockVpn'];
-    }
-
-    const intKeys = <String>[
-      'maxContinuousMinutes',
-      'resetBreakMinutes',
-      'weekdayDailyLimitMinutes',
-      'weekendDailyLimitMinutes',
-      'weekdayDailyQuotaMinutes',
-      'weekendDailyQuotaMinutes',
-    ];
-    for (final key in intKeys) {
-      final val = raw[key];
-      if (val is num && val.toInt() > 0) {
-        payload[key] = val.toInt();
-      }
-    }
-    final weekday =
-        payload['weekdayDailyQuotaMinutes'] ?? payload['weekdayDailyLimitMinutes'];
-    if (weekday is int) {
-      payload['weekdayDailyLimitMinutes'] = weekday;
-      payload['weekdayDailyQuotaMinutes'] = weekday;
-    }
-    final weekend =
-        payload['weekendDailyQuotaMinutes'] ?? payload['weekendDailyLimitMinutes'];
-    if (weekend is int) {
-      payload['weekendDailyLimitMinutes'] = weekend;
-      payload['weekendDailyQuotaMinutes'] = weekend;
-    }
-
-    const listKeys = <String>[
-      'monitoredGames',
-      'monitoredWebKeywords',
-      'customBlockedDomains',
-      'blockedDomainKeywords',
-      'blockedTitleKeywords',
-      'whitelistDomainKeywords',
-      'whitelistTitleKeywords',
-      'educationalYoutubeKeywords',
-    ];
-    for (final key in listKeys) {
-      final val = raw[key];
-      if (val is List) {
-        payload[key] = val
-            .whereType<String>()
-            .map((e) => e.trim())
-            .where((e) => e.isNotEmpty)
-            .toList(growable: false);
-      }
-    }
-
-    // Never overwrite parentFcmTokens or parentPinHash from backup imports.
-    payload.remove('parentFcmTokens');
-    payload.remove('parentPinHash');
-    return payload;
+    return GlobalConfig.parseBackupJson(raw);
   }
 
   static Map<String, dynamic> _sanitizeDeviceBackupPayload(
@@ -1276,6 +1536,15 @@ class FirestoreService {
           .whereType<Map<dynamic, dynamic>>()
           .map((m) => FocusScheduleItem.fromMap(m).toMap())
           .toList(growable: false);
+    }
+    if (raw['perAppLimits'] is Map) {
+      final limits = <String, int>{};
+      (raw['perAppLimits'] as Map).forEach((key, val) {
+        if (key is String && key.trim().isNotEmpty && val is num && val.toInt() > 0) {
+          limits[key.trim().toLowerCase()] = val.toInt().clamp(1, 1440);
+        }
+      });
+      payload['perAppLimits'] = limits;
     }
 
     return payload;

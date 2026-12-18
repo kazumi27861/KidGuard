@@ -23,6 +23,10 @@ import {
 } from 'firebase/firestore';
 
 import type {
+  ApprovalDecision,
+  ApprovalRequest,
+  ApprovalRequestStatus,
+  ApprovalRequestType,
   BlockedCategoryFilter,
   BlockedLog,
   CommandType,
@@ -32,25 +36,31 @@ import type {
   FocusScheduleItem,
   GlobalConfig,
   RuleFieldKey,
+  TodayOverride,
   WeeklyDigest,
 } from '../types/models';
 import {
   buildMissingGlobalConfigDefaults,
   createDefaultGlobalConfig,
+  DEFAULT_ALWAYS_ALLOWED_APPS,
   DEFAULT_BLOCKED_DOMAIN_KEYWORDS,
   DEFAULT_BLOCKED_TITLE_KEYWORDS,
   DEFAULT_EDUCATIONAL_YOUTUBE_KEYWORDS,
+  DEFAULT_EXAM_ALLOWED_DOMAINS,
   DEFAULT_MONITORED_GAMES,
   DEFAULT_MONITORED_WEB_KEYWORDS,
   DEFAULT_WHITELIST_DOMAIN_KEYWORDS,
   DEFAULT_WHITELIST_TITLE_KEYWORDS,
   isEffectivelyOnline,
+  isExamModeActive,
   matchesBlockedFilter,
+  normalizeAppProcessName,
   normalizeDomain,
   normalizeKeywordInput,
   parseAndValidateBackupJson,
   sha256Hex,
 } from '../utils/defaults';
+import { cacheTotpSecret, generateBase32Secret } from '../utils/totpGenerator';
 import { firebaseClient } from './firebaseClient';
 import { firestorePathProvider } from './firestorePathProvider';
 import { preferencesService } from './preferencesService';
@@ -139,6 +149,11 @@ function mapGlobalConfig(data: DocumentData | undefined): GlobalConfig {
       DEFAULT_EDUCATIONAL_YOUTUBE_KEYWORDS,
     ),
     parentFcmTokens: readStringList(data.parentFcmTokens),
+    parentTotpSecret: typeof data.parentTotpSecret === 'string' ? data.parentTotpSecret.trim() : '',
+    requireOneTimeCodeOnPc: data.requireOneTimeCodeOnPc === true,
+    alwaysAllowedApps: readStringList(data.alwaysAllowedApps, DEFAULT_ALWAYS_ALLOWED_APPS),
+    blockedServices: readStringList(data.blockedServices),
+    examAllowedDomains: readStringList(data.examAllowedDomains, DEFAULT_EXAM_ALLOWED_DOMAINS),
     blockIncognito: typeof data.blockIncognito === 'boolean' ? data.blockIncognito : true,
     blockVpn: blockVpnAndProxy,
     blockVpnAndProxy,
@@ -241,6 +256,65 @@ function mapDeviceStatus(id: string, data: DocumentData | undefined): DeviceStat
     };
   }
 
+  const perAppLimits: Record<string, number> = {};
+  if (d.perAppLimits && typeof d.perAppLimits === 'object' && !Array.isArray(d.perAppLimits)) {
+    for (const [k, v] of Object.entries(d.perAppLimits as Record<string, unknown>)) {
+      const cleanKey = normalizeAppProcessName(k);
+      if (cleanKey && typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        perAppLimits[cleanKey] = Math.min(1440, Math.round(v));
+      }
+    }
+  }
+
+  let todayOverride: TodayOverride | null = null;
+  if (d.todayOverride && typeof d.todayOverride === 'object' && !Array.isArray(d.todayOverride)) {
+    const rawOverride = d.todayOverride as Record<string, unknown>;
+    const dateStr = typeof rawOverride.date === 'string' ? rawOverride.date.trim() : '';
+    if (dateStr) {
+      todayOverride = {
+        date: dateStr,
+        extraQuotaMinutes: Math.max(0, Math.round(readNum(rawOverride.extraQuotaMinutes, 0))),
+        bedtimeExtensionMinutes: Math.max(
+          0,
+          Math.round(readNum(rawOverride.bedtimeExtensionMinutes, 0)),
+        ),
+        disableBedtimeToday: rawOverride.disableBedtimeToday === true,
+        updatedBy: typeof rawOverride.updatedBy === 'string' ? rawOverride.updatedBy.trim() : '',
+      };
+    }
+  }
+
+  const pendingApprovalRequests: ApprovalRequest[] = [];
+  if (Array.isArray(d.pendingApprovalRequests)) {
+    for (const rawReq of d.pendingApprovalRequests) {
+      if (!rawReq || typeof rawReq !== 'object') continue;
+      const item = rawReq as Record<string, unknown>;
+      const requestId = typeof item.requestId === 'string' ? item.requestId.trim() : '';
+      const target = typeof item.target === 'string' ? item.target.trim() : '';
+      if (!requestId || !target) continue;
+      const rawType = typeof item.type === 'string' ? item.type.trim().toUpperCase() : '';
+      const reqType: ApprovalRequestType = rawType === 'WEB_DOMAIN' ? 'WEB_DOMAIN' : 'FILE_EXEC';
+      const rawStatus = typeof item.status === 'string' ? item.status.trim().toUpperCase() : '';
+      const status: ApprovalRequestStatus =
+        rawStatus === 'APPROVED_ONCE' ||
+        rawStatus === 'APPROVED_ALWAYS' ||
+        rawStatus === 'DENIED'
+          ? rawStatus
+          : 'PENDING';
+      pendingApprovalRequests.push({
+        requestId,
+        type: reqType,
+        target,
+        fileSha256: typeof item.fileSha256 === 'string' ? item.fileSha256.trim() : '',
+        reason: typeof item.reason === 'string' ? item.reason.trim() : '',
+        createdAtUtc: readTimestamp(item.createdAtUtc),
+        status,
+        resolvedBy: typeof item.resolvedBy === 'string' ? item.resolvedBy.trim() : '',
+        resolvedAtUtc: readTimestamp(item.resolvedAtUtc),
+      });
+    }
+  }
+
   return {
     deviceId: typeof d.deviceId === 'string' && d.deviceId.trim() ? d.deviceId : id,
     deviceName: typeof d.deviceName === 'string' && d.deviceName.trim() ? d.deviceName : id,
@@ -288,6 +362,13 @@ function mapDeviceStatus(id: string, data: DocumentData | undefined): DeviceStat
     parentModeUntil: readTimestamp(d.parentModeUntil),
     rewardBankMinutes: Math.max(0, Math.round(readNum(d.rewardBankMinutes, 0))),
     lastActionSummary: typeof d.lastActionSummary === 'string' ? d.lastActionSummary : '',
+    perAppLimits,
+    todayOverride,
+    pauseInternet: d.pauseInternet === true,
+    pauseInternetUntilUtc: readTimestamp(d.pauseInternetUntilUtc),
+    examAllowlistMode: d.examAllowlistMode === true,
+    examModeUntilUtc: readTimestamp(d.examModeUntilUtc),
+    pendingApprovalRequests,
   };
 }
 
@@ -308,6 +389,12 @@ function mapBlockedLog(id: string, data: DocumentData | undefined): BlockedLog {
 
 function formatClockHHmm(date: Date = new Date()): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+function isPermissionDeniedError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = String((err as { code?: unknown }).code ?? '').toLowerCase();
+  return code === 'permission-denied' || code.endsWith('/permission-denied');
 }
 
 class FirestoreService {
@@ -341,10 +428,41 @@ class FirestoreService {
 
   async ensureGlobalConfigInitialized(): Promise<void> {
     const snap = await getDoc(this.globalConfigRef);
-    const missing = buildMissingGlobalConfigDefaults(snap.exists() ? snap.data() : null);
+    const data = snap.exists() ? snap.data() : null;
+    const missing = buildMissingGlobalConfigDefaults(data);
+    const existingSecret =
+      data && typeof data.parentTotpSecret === 'string' ? data.parentTotpSecret.trim() : '';
+    if (!existingSecret) {
+      const generated = generateBase32Secret(20);
+      missing.parentTotpSecret = generated;
+      cacheTotpSecret(generated);
+    } else {
+      cacheTotpSecret(existingSecret);
+    }
     if (Object.keys(missing).length > 0) {
       await setDoc(this.globalConfigRef, missing, { merge: true });
     }
+  }
+
+  async ensureTotpSecretIfMissing(currentSecret?: string): Promise<string> {
+    const clean = (currentSecret ?? '').trim();
+    if (clean) {
+      cacheTotpSecret(clean);
+      return clean;
+    }
+    const snap = await getDoc(this.globalConfigRef);
+    const remote =
+      snap.exists() && typeof snap.data().parentTotpSecret === 'string'
+        ? snap.data().parentTotpSecret.trim()
+        : '';
+    if (remote) {
+      cacheTotpSecret(remote);
+      return remote;
+    }
+    const generated = generateBase32Secret(20);
+    await setDoc(this.globalConfigRef, { parentTotpSecret: generated }, { merge: true });
+    cacheTotpSecret(generated);
+    return generated;
   }
 
   watchGlobalConfig(
@@ -353,7 +471,13 @@ class FirestoreService {
   ): () => void {
     return onSnapshot(
       this.globalConfigRef,
-      (snap) => onData(mapGlobalConfig(snap.data())),
+      (snap) => {
+        const mapped = mapGlobalConfig(snap.data());
+        if (mapped.parentTotpSecret) {
+          cacheTotpSecret(mapped.parentTotpSecret);
+        }
+        onData(mapped);
+      },
       onError,
     );
   }
@@ -397,6 +521,32 @@ class FirestoreService {
     );
   }
 
+  private async updateDeviceWithBestEffortSummary(
+    deviceId: string,
+    fields: Record<string, unknown>,
+    summary: string,
+  ): Promise<void> {
+    const ref = this.deviceRef(deviceId);
+    const cleanSummary = summary.trim();
+    if (!cleanSummary) {
+      await updateDoc(ref, fields);
+      return;
+    }
+
+    try {
+      await updateDoc(ref, {
+        ...fields,
+        lastActionSummary: cleanSummary,
+      });
+    } catch (err) {
+      if (!isPermissionDeniedError(err)) {
+        throw err;
+      }
+      // Retry without non-essential lastActionSummary when rules only reject the summary field
+      await updateDoc(ref, fields);
+    }
+  }
+
   async sendCommand(params: {
     deviceId: string;
     type: CommandType;
@@ -405,6 +555,10 @@ class FirestoreService {
     requireClose?: boolean;
     delaySeconds?: number;
     useRewardBank?: boolean;
+    requestId?: string;
+    decision?: ApprovalDecision;
+    fileSha256?: string;
+    target?: string;
     lastActionSummary?: string;
   }): Promise<void> {
     const actedBy = preferencesService.getParentRole();
@@ -422,6 +576,10 @@ class FirestoreService {
     if (params.requireClose !== undefined) payload.requireClose = params.requireClose;
     if (params.delaySeconds !== undefined) payload.delaySeconds = params.delaySeconds;
     if (params.useRewardBank !== undefined) payload.useRewardBank = params.useRewardBank;
+    if (params.requestId?.trim()) payload.requestId = params.requestId.trim();
+    if (params.decision) payload.decision = params.decision;
+    if (params.fileSha256?.trim()) payload.fileSha256 = params.fileSha256.trim();
+    if (params.target?.trim()) payload.target = params.target.trim();
 
     await addDoc(this.commandsCol(params.deviceId), payload);
 
@@ -431,7 +589,7 @@ class FirestoreService {
           lastActionSummary: params.lastActionSummary.trim(),
         });
       } catch {
-        // Non-fatal if device doc was concurrently deleted
+        // Non-fatal if summary write is denied or device doc was concurrently deleted
       }
     }
   }
@@ -535,37 +693,38 @@ class FirestoreService {
         ? `${actedBy} vừa bật Giờ học bài ${durationMinutes} phút lúc ${clock}`
         : `${actedBy} vừa tắt Giờ học bài lúc ${clock}`;
 
-    await updateDoc(this.deviceRef(deviceId), {
-      focusModeUntil: until,
-      lastActionSummary: summary,
-    });
+    await this.updateDeviceWithBestEffortSummary(deviceId, { focusModeUntil: until }, summary);
     await this.sendCommand({ deviceId, type: 'REFRESH_CONFIG' });
   }
 
   async saveFocusSchedules(deviceId: string, schedules: FocusScheduleItem[]): Promise<void> {
     const actedBy = preferencesService.getParentRole();
     const clock = formatClockHHmm();
-    await updateDoc(this.deviceRef(deviceId), {
-      focusSchedules: schedules.map((s) => ({
-        id: s.id,
-        name: s.name,
-        daysOfWeek: s.daysOfWeek,
-        startTime: s.startTime,
-        endTime: s.endTime,
-        enabled: s.enabled,
-      })),
-      lastActionSummary: `${actedBy} vừa cập nhật lịch Giờ học bài lúc ${clock}`,
-    });
+    await this.updateDeviceWithBestEffortSummary(
+      deviceId,
+      {
+        focusSchedules: schedules.map((s) => ({
+          id: s.id,
+          name: s.name,
+          daysOfWeek: s.daysOfWeek,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          enabled: s.enabled,
+        })),
+      },
+      `${actedBy} vừa cập nhật lịch Giờ học bài lúc ${clock}`,
+    );
     await this.sendCommand({ deviceId, type: 'REFRESH_CONFIG' });
   }
 
   async setAllowEducationalYoutubeInFocus(deviceId: string, allow: boolean): Promise<void> {
     const actedBy = preferencesService.getParentRole();
     const clock = formatClockHHmm();
-    await updateDoc(this.deviceRef(deviceId), {
-      allowEducationalYoutubeInFocus: allow,
-      lastActionSummary: `${actedBy} đã ${allow ? 'bật' : 'tắt'} YouTube học tập lúc ${clock}`,
-    });
+    await this.updateDeviceWithBestEffortSummary(
+      deviceId,
+      { allowEducationalYoutubeInFocus: allow },
+      `${actedBy} đã ${allow ? 'bật' : 'tắt'} YouTube học tập lúc ${clock}`,
+    );
     await this.sendCommand({ deviceId, type: 'REFRESH_CONFIG' });
   }
 
@@ -576,13 +735,13 @@ class FirestoreService {
     const until =
       mins > 0 ? Timestamp.fromDate(new Date(Date.now() + mins * 60_000)) : null;
 
-    await updateDoc(this.deviceRef(deviceId), {
-      parentModeUntil: until,
-      lastActionSummary:
-        mins > 0
-          ? `${actedBy} vừa bật Chế độ Bố/mẹ (${mins} phút) lúc ${clock}`
-          : `${actedBy} vừa tắt Chế độ Bố/mẹ lúc ${clock}`,
-    });
+    await this.updateDeviceWithBestEffortSummary(
+      deviceId,
+      { parentModeUntil: until },
+      mins > 0
+        ? `${actedBy} vừa bật Chế độ Bố/mẹ (${mins} phút) lúc ${clock}`
+        : `${actedBy} vừa tắt Chế độ Bố/mẹ lúc ${clock}`,
+    );
     await this.sendCommand({
       deviceId,
       type: 'SET_PARENT_MODE',
@@ -596,11 +755,212 @@ class FirestoreService {
   ): Promise<void> {
     const actedBy = preferencesService.getParentRole();
     const clock = formatClockHHmm();
-    await updateDoc(this.deviceRef(deviceId), {
-      ...fields,
-      lastActionSummary: `${actedBy} vừa cập nhật giới hạn máy lúc ${clock}`,
-    });
+    await this.updateDeviceWithBestEffortSummary(
+      deviceId,
+      fields,
+      `${actedBy} vừa cập nhật giới hạn máy lúc ${clock}`,
+    );
     await this.sendCommand({ deviceId, type: 'REFRESH_CONFIG' });
+  }
+
+  async setPauseInternet(
+    deviceId: string,
+    options: { paused: boolean; durationMinutes?: number | null },
+  ): Promise<void> {
+    const actedBy = preferencesService.getParentRole();
+    const clock = formatClockHHmm();
+    const mins =
+      options.paused && options.durationMinutes && options.durationMinutes > 0
+        ? Math.round(options.durationMinutes)
+        : null;
+    const until = mins ? Timestamp.fromDate(new Date(Date.now() + mins * 60_000)) : null;
+    const summary = options.paused
+      ? mins
+        ? `${actedBy} vừa cắt mạng ${mins} phút lúc ${clock}`
+        : `${actedBy} vừa cắt mạng (đến khi bật lại) lúc ${clock}`
+      : `${actedBy} vừa mở lại mạng Internet lúc ${clock}`;
+
+    await this.updateDeviceWithBestEffortSummary(
+      deviceId,
+      {
+        pauseInternet: options.paused,
+        pauseInternetUntilUtc: until,
+      },
+      summary,
+    );
+    await this.sendCommand({ deviceId, type: 'REFRESH_CONFIG' });
+  }
+
+  async setExamAllowlistMode(
+    deviceId: string,
+    options: { enabled: boolean; durationMinutes?: number | null },
+  ): Promise<void> {
+    const actedBy = preferencesService.getParentRole();
+    const clock = formatClockHHmm();
+    const mins =
+      options.enabled && options.durationMinutes && options.durationMinutes > 0
+        ? Math.round(options.durationMinutes)
+        : null;
+    const until = mins ? Timestamp.fromDate(new Date(Date.now() + mins * 60_000)) : null;
+    const summary = options.enabled
+      ? mins
+        ? `${actedBy} vừa bật Chế độ Mùa thi (${mins} phút) lúc ${clock}`
+        : `${actedBy} vừa bật Chế độ Mùa thi (không giới hạn) lúc ${clock}`
+      : `${actedBy} vừa tắt Chế độ Mùa thi lúc ${clock}`;
+
+    await this.updateDeviceWithBestEffortSummary(
+      deviceId,
+      {
+        examAllowlistMode: options.enabled,
+        examModeUntilUtc: until,
+      },
+      summary,
+    );
+    await this.sendCommand({ deviceId, type: 'REFRESH_CONFIG' });
+  }
+
+  async setTodayOverride(deviceId: string, override: TodayOverride | null): Promise<void> {
+    const actedBy = preferencesService.getParentRole();
+    const clock = formatClockHHmm();
+    const payload = override
+      ? {
+          date: override.date,
+          extraQuotaMinutes: Math.max(0, Math.round(override.extraQuotaMinutes)),
+          bedtimeExtensionMinutes: Math.max(0, Math.round(override.bedtimeExtensionMinutes)),
+          disableBedtimeToday: Boolean(override.disableBedtimeToday),
+          updatedBy: override.updatedBy.trim() || actedBy,
+        }
+      : null;
+
+    await this.updateDeviceWithBestEffortSummary(
+      deviceId,
+      { todayOverride: payload },
+      payload
+        ? `${actedBy} vừa chỉnh ngoại lệ "Chỉ hôm nay" lúc ${clock}`
+        : `${actedBy} vừa đặt lại ngoại lệ hôm nay về lịch gốc lúc ${clock}`,
+    );
+    await this.sendCommand({ deviceId, type: 'REFRESH_CONFIG' });
+  }
+
+  async setPerAppLimits(
+    deviceId: string,
+    perAppLimits: Record<string, number>,
+  ): Promise<void> {
+    const actedBy = preferencesService.getParentRole();
+    const clock = formatClockHHmm();
+    const sanitized: Record<string, number> = {};
+    for (const [key, val] of Object.entries(perAppLimits)) {
+      const clean = normalizeAppProcessName(key);
+      if (clean && Number.isFinite(val) && val > 0) {
+        sanitized[clean] = Math.min(1440, Math.round(val));
+      }
+    }
+    await this.updateDeviceWithBestEffortSummary(
+      deviceId,
+      { perAppLimits: sanitized },
+      `${actedBy} vừa cập nhật hạn mức từng ứng dụng lúc ${clock}`,
+    );
+    await this.sendCommand({ deviceId, type: 'REFRESH_CONFIG' });
+  }
+
+  async resolveApprovalRequest(params: {
+    device: DeviceStatus;
+    request: ApprovalRequest;
+    decision: ApprovalDecision;
+  }): Promise<void> {
+    const { device, request, decision } = params;
+    const actedBy = preferencesService.getParentRole();
+    const clock = formatClockHHmm();
+    const resolvedAt = Timestamp.fromDate(new Date());
+
+    const updatedRequests = device.pendingApprovalRequests.map((item) => {
+      if (item.requestId !== request.requestId) {
+        return {
+          requestId: item.requestId,
+          type: item.type,
+          target: item.target,
+          fileSha256: item.fileSha256,
+          reason: item.reason,
+          createdAtUtc: item.createdAtUtc ? Timestamp.fromDate(item.createdAtUtc) : null,
+          status: item.status,
+          resolvedBy: item.resolvedBy,
+          resolvedAtUtc: item.resolvedAtUtc ? Timestamp.fromDate(item.resolvedAtUtc) : null,
+        };
+      }
+      return {
+        requestId: item.requestId,
+        type: item.type,
+        target: item.target,
+        fileSha256: item.fileSha256,
+        reason: item.reason,
+        createdAtUtc: item.createdAtUtc ? Timestamp.fromDate(item.createdAtUtc) : null,
+        status: decision,
+        resolvedBy: actedBy,
+        resolvedAtUtc: resolvedAt,
+      };
+    });
+
+    const decisionVerb =
+      decision === 'APPROVED_ALWAYS'
+        ? 'luôn cho phép'
+        : decision === 'APPROVED_ONCE'
+          ? 'cho phép 1 lần'
+          : 'từ chối';
+
+    // Update global whitelist / exam allowlist for approved web domains
+    if (request.type === 'WEB_DOMAIN' && decision === 'APPROVED_ALWAYS') {
+      const normalized = normalizeDomain(request.target);
+      if (normalized) {
+        const globalPatch: Record<string, unknown> = {
+          whitelistDomainKeywords: arrayUnion(normalized),
+        };
+        if (isExamModeActive(device)) {
+          globalPatch.examAllowedDomains = arrayUnion(normalized);
+        }
+        await setDoc(this.globalConfigRef, globalPatch, { merge: true });
+      }
+    }
+
+    await this.updateDeviceWithBestEffortSummary(
+      device.deviceId,
+      { pendingApprovalRequests: updatedRequests },
+      `${actedBy} đã ${decisionVerb} "${request.target}" lúc ${clock}`,
+    );
+
+    await this.sendCommand({
+      deviceId: device.deviceId,
+      type: 'RESOLVE_APPROVAL',
+      requestId: request.requestId,
+      decision,
+      fileSha256: request.fileSha256 || undefined,
+      target: request.target,
+    });
+  }
+
+  async toggleBlockedService(serviceId: string, blocked: boolean): Promise<void> {
+    const clean = serviceId.trim().toLowerCase();
+    if (!clean) return;
+    if (blocked) {
+      await setDoc(
+        this.globalConfigRef,
+        { blockedServices: arrayUnion(clean) },
+        { merge: true },
+      );
+    } else {
+      await setDoc(
+        this.globalConfigRef,
+        { blockedServices: arrayRemove(clean) },
+        { merge: true },
+      );
+    }
+  }
+
+  async updateRequireOneTimeCodeOnPc(requireOneTimeCode: boolean): Promise<void> {
+    await setDoc(
+      this.globalConfigRef,
+      { requireOneTimeCodeOnPc: requireOneTimeCode },
+      { merge: true },
+    );
   }
 
   async renameDevice(deviceId: string, newName: string): Promise<void> {
@@ -804,6 +1164,8 @@ class FirestoreService {
       customBlockedDomains: [],
       monitoredGames: DEFAULT_MONITORED_GAMES,
       monitoredWebKeywords: DEFAULT_MONITORED_WEB_KEYWORDS,
+      alwaysAllowedApps: DEFAULT_ALWAYS_ALLOWED_APPS,
+      examAllowedDomains: DEFAULT_EXAM_ALLOWED_DOMAINS,
     };
     await setDoc(
       this.globalConfigRef,

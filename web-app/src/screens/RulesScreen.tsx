@@ -6,11 +6,14 @@ import {
   ChevronUp,
   Gamepad2,
   Globe,
+  GraduationCap,
+  Laptop,
   Loader2,
   Plus,
   RotateCcw,
   Search,
   Shield,
+  ShieldBan,
   ShieldCheck,
   Sparkles,
   Tag,
@@ -19,6 +22,7 @@ import {
 
 import { firestoreService } from '../services/firestoreService';
 import type { GlobalConfig, RuleFieldKey } from '../types/models';
+import { BLOCKED_SERVICE_CATALOG } from '../utils/defaults';
 import { formatFirebaseError } from '../utils/firebaseErrorFormatter';
 
 interface RulesScreenProps {
@@ -40,7 +44,7 @@ interface RuleSectionDef {
   id: string;
   title: string;
   description: string;
-  icon: 'ban' | 'tag' | 'safe' | 'sparkle' | 'edu' | 'gamepad';
+  icon: 'ban' | 'tag' | 'safe' | 'sparkle' | 'edu' | 'gamepad' | 'studyApp' | 'exam';
   groups: RuleGroupDef[];
 }
 
@@ -166,6 +170,42 @@ const RULE_SECTIONS: readonly RuleSectionDef[] = [
       },
     ],
   },
+  {
+    id: 'alwaysAllowedApps',
+    title: '7. Ứng dụng học tập — Luôn cho phép',
+    description:
+      'Các ứng dụng học tập/văn phòng không bao giờ bị chặn hay tính vào thời gian giải trí.',
+    icon: 'studyApp',
+    groups: [
+      {
+        field: 'alwaysAllowedApps',
+        title: 'Ứng dụng học tập luôn cho phép',
+        subtitle: 'Tên tiến trình .exe (VD: winword, excel, zoom, teams, code, scratch...).',
+        placeholder: 'Nhập tên tiến trình ứng dụng học tập...',
+        stripPath: false,
+        canRestoreDefaults: true,
+        chipTone: 'safe',
+      },
+    ],
+  },
+  {
+    id: 'examAllowedDomains',
+    title: '8. Trang học tập cho Chế độ Mùa thi',
+    description:
+      'Danh sách tên miền duy nhất được phép truy cập khi phụ huynh bật Chế độ Mùa thi.',
+    icon: 'exam',
+    groups: [
+      {
+        field: 'examAllowedDomains',
+        title: 'Tên miền được phép trong Mùa thi',
+        subtitle: 'Tự động chuẩn hóa bỏ https:// và đường dẫn (VD: olm.vn, azota.vn).',
+        placeholder: 'Nhập tên miền học tập/thi cử...',
+        stripPath: true,
+        canRestoreDefaults: true,
+        chipTone: 'edu',
+      },
+    ],
+  },
 ];
 
 function renderSectionIcon(icon: RuleSectionDef['icon']) {
@@ -182,6 +222,10 @@ function renderSectionIcon(icon: RuleSectionDef['icon']) {
       return <BookOpen className="h-5 w-5 text-indigo-500" />;
     case 'gamepad':
       return <Gamepad2 className="h-5 w-5 text-kg-accent dark:text-kg-accentDark" />;
+    case 'studyApp':
+      return <Laptop className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />;
+    case 'exam':
+      return <GraduationCap className="h-5 w-5 text-teal-600 dark:text-teal-400" />;
   }
 }
 
@@ -207,15 +251,32 @@ export function RulesScreen({ globalConfig, onShowToast }: RulesScreenProps) {
     whitelistTitleKeywords: false,
     educationalYoutubeKeywords: false,
     customAndEntertainment: true,
+    alwaysAllowedApps: false,
+    examAllowedDomains: false,
   });
   const [draftInputs, setDraftInputs] = useState<Partial<Record<RuleFieldKey, string>>>({});
   const [busyField, setBusyField] = useState<RuleFieldKey | null>(null);
+  const [busyServiceId, setBusyServiceId] = useState<string | null>(null);
   const [confirmRestore, setConfirmRestore] = useState<{
     field: RuleFieldKey;
     title: string;
   } | null>(null);
 
   const normalizedSearch = searchQuery.trim().toLowerCase();
+
+  const handleToggleService = async (serviceId: string, label: string, nextBlocked: boolean) => {
+    setBusyServiceId(serviceId);
+    try {
+      await firestoreService.toggleBlockedService(serviceId, nextBlocked);
+      onShowToast(
+        nextBlocked ? `Đã bật chặn nhanh ${label}.` : `Đã bỏ chặn dịch vụ ${label}.`,
+      );
+    } catch (err) {
+      onShowToast(formatFirebaseError(err, 'Không thể cập nhật trạng thái chặn dịch vụ.'));
+    } finally {
+      setBusyServiceId(null);
+    }
+  };
 
   const toggleSection = (sectionId: string) => {
     setExpandedSections((prev) => ({
@@ -283,7 +344,10 @@ export function RulesScreen({ globalConfig, onShowToast }: RulesScreenProps) {
     globalConfig.educationalYoutubeKeywords.length +
     globalConfig.customBlockedDomains.length +
     globalConfig.monitoredGames.length +
-    globalConfig.monitoredWebKeywords.length;
+    globalConfig.monitoredWebKeywords.length +
+    globalConfig.alwaysAllowedApps.length +
+    globalConfig.examAllowedDomains.length +
+    globalConfig.blockedServices.length;
 
   return (
     <div className="min-h-screen bg-kg-lightBg pb-28 text-slate-900 dark:bg-kg-darkBg dark:text-slate-100">
@@ -328,6 +392,68 @@ export function RulesScreen({ globalConfig, onShowToast }: RulesScreenProps) {
       </header>
 
       <main className="mx-auto max-w-2xl space-y-3.5 px-4 pt-4">
+        {/* Top 1-Tap Quick Service Block Grid (7 Services) */}
+        <section className="rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400">
+                <ShieldBan className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold sm:text-base">
+                  Chặn nhanh theo Dịch vụ (1 chạm)
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Bật để chặn toàn bộ tên miền & CDN của dịch vụ trên tất cả PC
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700 tabular-nums dark:bg-rose-500/15 dark:text-rose-300">
+              {globalConfig.blockedServices.length}/{BLOCKED_SERVICE_CATALOG.length}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            {BLOCKED_SERVICE_CATALOG.map((service) => {
+              const isBlocked = globalConfig.blockedServices.includes(service.id);
+              const isBusy = busyServiceId === service.id;
+              return (
+                <button
+                  key={service.id}
+                  type="button"
+                  role="switch"
+                  aria-checked={isBlocked}
+                  disabled={isBusy}
+                  onClick={() => void handleToggleService(service.id, service.label, !isBlocked)}
+                  className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-3 text-left transition disabled:opacity-60 ${
+                    isBlocked
+                      ? 'border-rose-300 bg-rose-50/90 text-rose-900 shadow-sm dark:border-rose-500/50 dark:bg-rose-500/15 dark:text-rose-100'
+                      : 'border-kg-lightBorder bg-kg-lightBg/80 text-slate-800 hover:border-indigo-300 dark:border-kg-darkBorder dark:bg-kg-darkSubtle/60 dark:text-slate-100'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold">{service.label}</p>
+                    <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                      {isBlocked ? 'Đang chặn' : service.subtitle}
+                    </p>
+                  </div>
+                  <span
+                    className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors ${
+                      isBlocked ? 'bg-rose-600' : 'bg-slate-300 dark:bg-slate-600'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                        isBlocked ? 'translate-x-5' : 'translate-x-1'
+                      }`}
+                    />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
         {RULE_SECTIONS.map((section) => {
           const sectionTotal = section.groups.reduce(
             (sum, g) => sum + globalConfig[g.field].length,

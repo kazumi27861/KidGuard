@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 
 import { QrScannerModal } from '../components/QrScannerModal';
+import { TotpCodeDisplay } from '../components/TotpCodeModal';
 import { isCloudDefaultsConfigured } from '../config/cloudDefaults';
 import { firebaseClient } from '../services/firebaseClient';
 import { firestoreService } from '../services/firestoreService';
@@ -70,8 +71,8 @@ const PROTECTION_TOGGLES: ReadonlyArray<{
 }> = [
   {
     key: 'enforceSafeSearch',
-    label: 'Bắt buộc SafeSearch',
-    description: 'Ép chế độ Tìm kiếm An toàn trên Google, Bing và DuckDuckGo.',
+    label: 'Ép tìm kiếm an toàn (SafeSearch — Google/Bing/DuckDuckGo)',
+    description: 'Bắt buộc chế độ Tìm kiếm An toàn trên Google, Bing và DuckDuckGo ở cấp DNS.',
   },
   {
     key: 'enforceYoutubeRestrictedMode',
@@ -188,10 +189,11 @@ export function SettingsScreen({
   // 5. Protection toggles
   const [busyToggle, setBusyToggle] = useState<ProtectionToggleKey | null>(null);
 
-  // 6. PC Parent PIN
+  // 6. PC Parent PIN & One-Time TOTP
   const [pcPinNew, setPcPinNew] = useState('');
   const [pcPinConfirm, setPcPinConfirm] = useState('');
   const [savingPcPin, setSavingPcPin] = useState(false);
+  const [busyTotpOnlyToggle, setBusyTotpOnlyToggle] = useState(false);
 
   // 7. Backup & Restore
   const [restoreJson, setRestoreJson] = useState('');
@@ -439,6 +441,23 @@ export function SettingsScreen({
     }
   };
 
+  const handleToggleRequireOneTimeCode = async () => {
+    const nextValue = !globalConfig.requireOneTimeCodeOnPc;
+    setBusyTotpOnlyToggle(true);
+    try {
+      await firestoreService.updateRequireOneTimeCodeOnPc(nextValue);
+      onShowToast(
+        nextValue
+          ? 'Đã bật chế độ chỉ dùng mã 1 lần trên PC (tắt PIN tĩnh).'
+          : 'Đã cho phép dùng lại cả mã PIN tĩnh và mã 1 lần trên PC.',
+      );
+    } catch (err) {
+      onShowToast(formatFirebaseError(err, 'Không thể cập nhật tùy chọn mã 1 lần.'));
+    } finally {
+      setBusyTotpOnlyToggle(false);
+    }
+  };
+
   const handleUpdatePcPin = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = pcPinNew.trim();
@@ -556,7 +575,7 @@ export function SettingsScreen({
             </div>
           </div>
           <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-kg-accent dark:bg-indigo-950/60 dark:text-kg-accentDark">
-            v3.0.3
+            v3.1.0
           </span>
         </div>
       </header>
@@ -990,6 +1009,56 @@ export function SettingsScreen({
           </div>
         </section>
 
+        {/* 5.5. One-Time Access Code (Anti-Shoulder-Surfing TOTP) */}
+        <section className="space-y-3.5 rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+          <div className="flex items-center gap-2.5">
+            <KeyRound className="h-5 w-5 text-kg-accent dark:text-kg-accentDark" />
+            <div>
+              <h2 className="text-sm font-bold sm:text-base">
+                Mã truy cập 1 lần (Chống nhìn trộm PIN)
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Mã 6 số đổi tự động mỗi 15 phút, dùng mở khóa PC ngay cả khi ngoại tuyến
+              </p>
+            </div>
+          </div>
+
+          <TotpCodeDisplay
+            secretFromConfig={globalConfig.parentTotpSecret}
+            onShowToast={onShowToast}
+            compact
+          />
+
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-kg-lightBorder bg-kg-lightSubtle/60 p-3 dark:border-kg-darkBorder dark:bg-kg-darkSubtle/50">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold">
+                Chỉ dùng mã 1 lần trên PC (Tắt PIN tĩnh)
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Khi bật, PC chỉ chấp nhận mã 6 số tạm thời ở trên, vô hiệu hóa mã PIN cố định
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={globalConfig.requireOneTimeCodeOnPc}
+              disabled={busyTotpOnlyToggle}
+              onClick={() => void handleToggleRequireOneTimeCode()}
+              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition disabled:opacity-60 ${
+                globalConfig.requireOneTimeCodeOnPc
+                  ? 'bg-kg-accent dark:bg-kg-accentDark'
+                  : 'bg-slate-300 dark:bg-slate-600'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                  globalConfig.requireOneTimeCodeOnPc ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+        </section>
+
         {/* 6. Change PC Parent PIN */}
         <section className="rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
           <div className="mb-3 flex items-center gap-2.5">
@@ -1098,7 +1167,8 @@ export function SettingsScreen({
             />
 
             <p className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
-              An toàn: <strong>Mã PIN phụ huynh PC</strong> và{' '}
+              An toàn: <strong>Mã bí mật truy cập 1 lần (TOTP)</strong>,{' '}
+              <strong>Mã PIN phụ huynh PC</strong> và{' '}
               <strong>danh sách token thông báo đẩy (FCM)</strong> luôn được giữ nguyên, không bao
               giờ bị ghi đè khi khôi phục.
             </p>
@@ -1335,7 +1405,8 @@ export function SettingsScreen({
             <h2 className="text-base font-bold">Xác nhận khôi phục cấu hình?</h2>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
               Các giới hạn thời gian, tùy chọn bảo vệ và danh sách từ khóa trong tệp JSON sẽ ghi đè
-              cấu hình hiện tại. Mã PIN PC và token thông báo đẩy (FCM) vẫn được giữ nguyên.
+              cấu hình hiện tại. Mã bí mật TOTP 1 lần, Mã PIN PC và token thông báo đẩy (FCM) vẫn
+              được giữ nguyên.
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button

@@ -12,7 +12,9 @@ import 'services/fcm_service.dart';
 import 'services/firebase_config_service.dart';
 import 'services/firestore_service.dart';
 import 'services/parent_role_service.dart';
+import 'services/shutdown_registry.dart';
 import 'services/theme_service.dart';
+import 'services/totp_generator.dart';
 import 'theme/app_theme.dart';
 import 'widgets/app_lock_gate.dart';
 
@@ -21,6 +23,8 @@ Future<void> main() async {
   await ThemeService.instance.initialize();
   await AppLockService.instance.initialize();
   await ParentRoleService.instance.initialize();
+  await ShutdownRegistry.instance.load();
+  await TotpGenerator.loadCachedSecret();
 
   final firebaseReady = await FirebaseConfigService.instance
       .initializeOnStartup();

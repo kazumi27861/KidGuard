@@ -4,6 +4,7 @@ import type {
   DeviceStatus,
   FocusScheduleItem,
   GlobalConfig,
+  TodayOverride,
 } from '../types/models';
 
 export const DEFAULT_MONITORED_GAMES: readonly string[] = [
@@ -185,6 +186,47 @@ export const DEFAULT_EDUCATIONAL_YOUTUBE_KEYWORDS: readonly string[] = [
   'scratch',
 ];
 
+export const DEFAULT_ALWAYS_ALLOWED_APPS: readonly string[] = [
+  'winword',
+  'excel',
+  'powerpnt',
+  'onenote',
+  'zoom',
+  'teams',
+  'code',
+  'scratch',
+  'mspaint',
+  'calc',
+  'notepad',
+];
+
+export const DEFAULT_EXAM_ALLOWED_DOMAINS: readonly string[] = [
+  'olm.vn',
+  'azota.vn',
+  'ioe.vn',
+  'violympic.vn',
+  'meet.google.com',
+  'classroom.google.com',
+  'docs.google.com',
+  'drive.google.com',
+];
+
+export interface BlockedServiceDefinition {
+  id: string;
+  label: string;
+  subtitle: string;
+}
+
+export const BLOCKED_SERVICE_CATALOG: readonly BlockedServiceDefinition[] = [
+  { id: 'tiktok', label: 'TikTok', subtitle: 'Video ngắn & livestream' },
+  { id: 'roblox', label: 'Roblox', subtitle: 'Nền tảng game trực tuyến' },
+  { id: 'discord', label: 'Discord', subtitle: 'Trò chuyện & thoại game' },
+  { id: 'steam', label: 'Steam', subtitle: 'Kho trò chơi PC' },
+  { id: 'twitch', label: 'Twitch', subtitle: 'Livestream game' },
+  { id: 'facebook', label: 'Facebook', subtitle: 'Mạng xã hội & Messenger' },
+  { id: 'ai_chat', label: 'AI / ChatGPT', subtitle: 'ChatGPT, Claude, Poe, Character.ai' },
+];
+
 export const DEFAULT_PIN_SHA256 =
   '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4'; // SHA-256("1234")
 
@@ -204,6 +246,11 @@ export function createDefaultGlobalConfig(): GlobalConfig {
     whitelistTitleKeywords: [...DEFAULT_WHITELIST_TITLE_KEYWORDS],
     educationalYoutubeKeywords: [...DEFAULT_EDUCATIONAL_YOUTUBE_KEYWORDS],
     parentFcmTokens: [],
+    parentTotpSecret: '',
+    requireOneTimeCodeOnPc: false,
+    alwaysAllowedApps: [...DEFAULT_ALWAYS_ALLOWED_APPS],
+    blockedServices: [],
+    examAllowedDomains: [...DEFAULT_EXAM_ALLOWED_DOMAINS],
     blockIncognito: true,
     blockVpn: true,
     blockVpnAndProxy: true,
@@ -238,6 +285,10 @@ export function buildMissingGlobalConfigDefaults(
     whitelistTitleKeywords: defaults.whitelistTitleKeywords,
     educationalYoutubeKeywords: defaults.educationalYoutubeKeywords,
     parentFcmTokens: defaults.parentFcmTokens,
+    requireOneTimeCodeOnPc: defaults.requireOneTimeCodeOnPc,
+    alwaysAllowedApps: defaults.alwaysAllowedApps,
+    blockedServices: defaults.blockedServices,
+    examAllowedDomains: defaults.examAllowedDomains,
     blockIncognito: defaults.blockIncognito,
     blockVpn: defaults.blockVpn,
     blockVpnAndProxy: defaults.blockVpnAndProxy,
@@ -460,6 +511,38 @@ export function isInParentMode(
   return device.parentModeUntil !== null && now.getTime() < device.parentModeUntil.getTime();
 }
 
+export function isInternetPaused(
+  device: Pick<DeviceStatus, 'pauseInternet' | 'pauseInternetUntilUtc'>,
+  now: Date = new Date(),
+): boolean {
+  if (!device.pauseInternet) return false;
+  if (!device.pauseInternetUntilUtc) return true;
+  return now.getTime() < device.pauseInternetUntilUtc.getTime();
+}
+
+export function isExamModeActive(
+  device: Pick<DeviceStatus, 'examAllowlistMode' | 'examModeUntilUtc'>,
+  now: Date = new Date(),
+): boolean {
+  if (!device.examAllowlistMode) return false;
+  if (!device.examModeUntilUtc) return true;
+  return now.getTime() < device.examModeUntilUtc.getTime();
+}
+
+export function isTodayOverrideActive(
+  todayOverride: TodayOverride | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  if (!todayOverride || !todayOverride.date) return false;
+  return todayOverride.date === toLocalDateKey(now);
+}
+
+export function normalizeAppProcessName(raw: string): string {
+  const cleaned = raw.trim().toLowerCase();
+  if (!cleaned) return '';
+  return cleaned.endsWith('.exe') ? cleaned.slice(0, -4).trim() : cleaned;
+}
+
 export interface DayUsagePoint {
   dateKey: string;
   label: string;
@@ -567,6 +650,9 @@ export function buildBackupJson(config: GlobalConfig): Record<string, unknown> {
     whitelistDomainKeywords: config.whitelistDomainKeywords,
     whitelistTitleKeywords: config.whitelistTitleKeywords,
     educationalYoutubeKeywords: config.educationalYoutubeKeywords,
+    alwaysAllowedApps: config.alwaysAllowedApps,
+    blockedServices: config.blockedServices,
+    examAllowedDomains: config.examAllowedDomains,
     blockIncognito: config.blockIncognito,
     blockVpn: config.blockVpnAndProxy,
     blockVpnAndProxy: config.blockVpnAndProxy,
@@ -591,6 +677,9 @@ const BACKUP_LIST_KEYS = [
   'whitelistDomainKeywords',
   'whitelistTitleKeywords',
   'educationalYoutubeKeywords',
+  'alwaysAllowedApps',
+  'blockedServices',
+  'examAllowedDomains',
 ] as const;
 
 const BACKUP_BOOL_KEYS = [
@@ -675,8 +764,9 @@ export function parseAndValidateBackupJson(rawText: string): Record<string, unkn
   syncAliasPair('weekendDailyQuotaMinutes', 'weekendDailyLimitMinutes');
   syncAliasPair('blockVpnAndProxy', 'blockVpn');
 
-  // Strictly guarantee PIN hash and FCM tokens are NEVER overwritten on restore
+  // Strictly guarantee PIN hash, TOTP secret, and FCM tokens are NEVER overwritten on restore
   delete sanitized.parentPinHash;
+  delete sanitized.parentTotpSecret;
   delete sanitized.parentFcmTokens;
 
   return sanitized;

@@ -1,4 +1,156 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:intl/intl.dart';
+
+/// One-day temporary exception stored under "devices/{deviceId}.todayOverride" (auto-expires after 00:00).
+class TodayOverride {
+  const TodayOverride({
+    required this.date,
+    this.extraQuotaMinutes = 0,
+    this.bedtimeExtensionMinutes = 0,
+    this.disableBedtimeToday = false,
+    this.updatedBy = '',
+  });
+
+  final String date;
+  final int extraQuotaMinutes;
+  final int bedtimeExtensionMinutes;
+  final bool disableBedtimeToday;
+  final String updatedBy;
+
+  bool get hasAnyChange =>
+      extraQuotaMinutes > 0 ||
+      bedtimeExtensionMinutes > 0 ||
+      disableBedtimeToday;
+
+  bool isActiveForDate(DateTime localNow) {
+    if (!hasAnyChange) {
+      return false;
+    }
+    final todayStr = DateFormat('yyyy-MM-dd').format(localNow);
+    return date.trim() == todayStr;
+  }
+
+  factory TodayOverride.fromMap(Map<dynamic, dynamic> map) {
+    final rawDate = map['date'];
+    final rawExtra = map['extraQuotaMinutes'];
+    final rawBedtimeExt = map['bedtimeExtensionMinutes'];
+    final rawUpdatedBy = map['updatedBy'];
+    return TodayOverride(
+      date: rawDate is String ? rawDate.trim() : '',
+      extraQuotaMinutes: rawExtra is num ? rawExtra.toInt().clamp(0, 720) : 0,
+      bedtimeExtensionMinutes: rawBedtimeExt is num
+          ? rawBedtimeExt.toInt().clamp(0, 360)
+          : 0,
+      disableBedtimeToday: map['disableBedtimeToday'] == true,
+      updatedBy: rawUpdatedBy is String ? rawUpdatedBy.trim() : '',
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{
+      'date': date,
+      'extraQuotaMinutes': extraQuotaMinutes,
+      'bedtimeExtensionMinutes': bedtimeExtensionMinutes,
+      'disableBedtimeToday': disableBedtimeToday,
+      'updatedBy': updatedBy,
+    };
+  }
+}
+
+/// Child approval request stored under "devices/{deviceId}.pendingApprovalRequests".
+class ApprovalRequest {
+  const ApprovalRequest({
+    required this.requestId,
+    required this.type,
+    required this.target,
+    this.fileSha256,
+    this.reason = '',
+    this.createdAtUtc,
+    this.status = 'PENDING',
+    this.resolvedBy,
+    this.resolvedAtUtc,
+  });
+
+  final String requestId;
+  final String type; // FILE_EXEC | WEB_DOMAIN
+  final String target;
+  final String? fileSha256;
+  final String reason;
+  final DateTime? createdAtUtc;
+  final String status; // PENDING | APPROVED_ONCE | APPROVED_ALWAYS | DENIED
+  final String? resolvedBy;
+  final DateTime? resolvedAtUtc;
+
+  bool get isPending => status.trim().toUpperCase() == 'PENDING';
+  bool get isFileExec => type.trim().toUpperCase() == 'FILE_EXEC';
+  bool get isWebDomain => type.trim().toUpperCase() == 'WEB_DOMAIN';
+
+  ApprovalRequest copyWith({
+    String? status,
+    String? resolvedBy,
+    DateTime? resolvedAtUtc,
+  }) {
+    return ApprovalRequest(
+      requestId: requestId,
+      type: type,
+      target: target,
+      fileSha256: fileSha256,
+      reason: reason,
+      createdAtUtc: createdAtUtc,
+      status: status ?? this.status,
+      resolvedBy: resolvedBy ?? this.resolvedBy,
+      resolvedAtUtc: resolvedAtUtc ?? this.resolvedAtUtc,
+    );
+  }
+
+  factory ApprovalRequest.fromMap(Map<dynamic, dynamic> map) {
+    final rawId = map['requestId'];
+    final rawType = map['type'];
+    final rawTarget = map['target'];
+    final rawSha = map['fileSha256'];
+    final rawReason = map['reason'];
+    final rawStatus = map['status'];
+    final rawResolvedBy = map['resolvedBy'];
+
+    return ApprovalRequest(
+      requestId: rawId is String ? rawId.trim() : '',
+      type: rawType is String && rawType.trim().isNotEmpty
+          ? rawType.trim().toUpperCase()
+          : 'FILE_EXEC',
+      target: rawTarget is String ? rawTarget.trim() : '',
+      fileSha256: rawSha is String && rawSha.trim().isNotEmpty
+          ? rawSha.trim()
+          : null,
+      reason: rawReason is String ? rawReason.trim() : '',
+      createdAtUtc: DeviceStatus._readTimestamp(map['createdAtUtc']),
+      status: rawStatus is String && rawStatus.trim().isNotEmpty
+          ? rawStatus.trim().toUpperCase()
+          : 'PENDING',
+      resolvedBy: rawResolvedBy is String && rawResolvedBy.trim().isNotEmpty
+          ? rawResolvedBy.trim()
+          : null,
+      resolvedAtUtc: DeviceStatus._readTimestamp(map['resolvedAtUtc']),
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{
+      'requestId': requestId,
+      'type': type,
+      'target': target,
+      if (fileSha256 != null && fileSha256!.isNotEmpty)
+        'fileSha256': fileSha256,
+      'reason': reason,
+      if (createdAtUtc != null)
+        'createdAtUtc': Timestamp.fromDate(createdAtUtc!.toUtc()),
+      'status': status,
+      if (resolvedBy != null && resolvedBy!.isNotEmpty)
+        'resolvedBy': resolvedBy,
+      if (resolvedAtUtc != null)
+        'resolvedAtUtc': Timestamp.fromDate(resolvedAtUtc!.toUtc()),
+    };
+  }
+}
 
 /// Per-day summary entry stored under "devices/{deviceId}.weeklyHistory[yyyy-MM-dd]".
 class DailyHistoryEntry {
@@ -263,6 +415,13 @@ class DeviceStatus {
     this.parentModeUntil,
     this.rewardBankMinutes = 0,
     this.lastActionSummary = '',
+    this.perAppLimits = const <String, int>{},
+    this.todayOverride,
+    this.pauseInternet = false,
+    this.pauseInternetUntilUtc,
+    this.examAllowlistMode = false,
+    this.examModeUntilUtc,
+    this.pendingApprovalRequests = const <ApprovalRequest>[],
   });
 
   final String deviceId;
@@ -302,14 +461,28 @@ class DeviceStatus {
   final DateTime? parentModeUntil;
   final int rewardBankMinutes;
   final String lastActionSummary;
+  final Map<String, int> perAppLimits;
+  final TodayOverride? todayOverride;
+  final bool pauseInternet;
+  final DateTime? pauseInternetUntilUtc;
+  final bool examAllowlistMode;
+  final DateTime? examModeUntilUtc;
+  final List<ApprovalRequest> pendingApprovalRequests;
 
   factory DeviceStatus.fromFirestore(
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
     final data = doc.data() ?? const <String, dynamic>{};
+    return DeviceStatus.fromMap(data, fallbackId: doc.id);
+  }
+
+  factory DeviceStatus.fromMap(
+    Map<String, dynamic> data, {
+    String fallbackId = '',
+  }) {
     return DeviceStatus(
-      deviceId: _readString(data['deviceId'], fallback: doc.id),
-      deviceName: _readString(data['deviceName'], fallback: doc.id),
+      deviceId: _readString(data['deviceId'], fallback: fallbackId),
+      deviceName: _readString(data['deviceName'], fallback: fallbackId),
       isOnline: data['isOnline'] == true,
       lastHeartbeat: _readTimestamp(data['lastHeartbeat']),
       currentApp: _readString(data['currentApp']),
@@ -364,7 +537,70 @@ class DeviceStatus {
       parentModeUntil: _readTimestamp(data['parentModeUntil']),
       rewardBankMinutes: _readInt(data['rewardBankMinutes']).clamp(0, 99999),
       lastActionSummary: _readString(data['lastActionSummary']),
+      perAppLimits: _readIntMap(data['perAppLimits']),
+      todayOverride: data['todayOverride'] is Map
+          ? TodayOverride.fromMap(
+              data['todayOverride'] as Map<dynamic, dynamic>,
+            )
+          : null,
+      pauseInternet: data['pauseInternet'] == true,
+      pauseInternetUntilUtc: _readTimestamp(data['pauseInternetUntilUtc']),
+      examAllowlistMode: data['examAllowlistMode'] == true,
+      examModeUntilUtc: _readTimestamp(data['examModeUntilUtc']),
+      pendingApprovalRequests: _readApprovalRequests(
+        data['pendingApprovalRequests'],
+      ),
     );
+  }
+
+  bool isInternetPaused(DateTime now) {
+    if (!pauseInternet) {
+      return false;
+    }
+    if (pauseInternetUntilUtc == null) {
+      return true;
+    }
+    return pauseInternetUntilUtc!.isAfter(now);
+  }
+
+  int remainingPauseInternetMinutes(DateTime now) {
+    if (!isInternetPaused(now) || pauseInternetUntilUtc == null) {
+      return 0;
+    }
+    final sec = pauseInternetUntilUtc!.difference(now).inSeconds;
+    return sec <= 0 ? 0 : (sec / 60).ceil().clamp(1, 9999);
+  }
+
+  bool isInExamMode(DateTime now) {
+    if (!examAllowlistMode) {
+      return false;
+    }
+    if (examModeUntilUtc == null) {
+      return true;
+    }
+    return examModeUntilUtc!.isAfter(now);
+  }
+
+  int remainingExamModeMinutes(DateTime now) {
+    if (!isInExamMode(now) || examModeUntilUtc == null) {
+      return 0;
+    }
+    final sec = examModeUntilUtc!.difference(now).inSeconds;
+    return sec <= 0 ? 0 : (sec / 60).ceil().clamp(1, 9999);
+  }
+
+  TodayOverride? activeTodayOverride(DateTime localNow) {
+    final ov = todayOverride;
+    if (ov == null || !ov.isActiveForDate(localNow)) {
+      return null;
+    }
+    return ov;
+  }
+
+  List<ApprovalRequest> get activePendingApprovalRequests {
+    return pendingApprovalRequests
+        .where((req) => req.isPending && req.requestId.isNotEmpty)
+        .toList(growable: false);
   }
 
   bool isAutoFocusScheduleActive(DateTime localNow) {
@@ -522,9 +758,26 @@ class DeviceStatus {
         .toList(growable: false);
   }
 
+  static List<ApprovalRequest> _readApprovalRequests(Object? value) {
+    if (value is! List) {
+      return const <ApprovalRequest>[];
+    }
+    return value
+        .whereType<Map<dynamic, dynamic>>()
+        .map(ApprovalRequest.fromMap)
+        .where((req) => req.requestId.isNotEmpty)
+        .toList(growable: false);
+  }
+
   static DateTime? _readTimestamp(Object? value) {
     if (value is Timestamp) {
       return value.toDate();
+    }
+    if (value is DateTime) {
+      return value;
+    }
+    if (value is String && value.trim().isNotEmpty) {
+      return DateTime.tryParse(value.trim());
     }
     return null;
   }

@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/device_status.dart';
+import '../models/global_config.dart';
 import '../services/firestore_service.dart';
 import '../services/parent_role_service.dart';
+import '../services/shutdown_registry.dart';
+import '../services/totp_generator.dart';
 import '../theme/app_theme.dart';
 
 /// Shared dialogs, bottom sheets, and command senders for controlling a child PC.
@@ -604,15 +609,21 @@ class DeviceCommandSheets {
     );
   }
 
-  static Future<({int delaySeconds, String message})?> showShutdownDialog(
+  static Future<({bool cancel, int delaySeconds, String message})?>
+  showShutdownDialog(
     BuildContext context,
     DeviceStatus device,
   ) async {
     int delaySeconds = 60;
     const defaultMessage = 'Bố/mẹ đã hẹn tắt máy. Con hãy lưu bài ngay nhé!';
     final messageController = TextEditingController(text: defaultMessage);
+    final isAlreadyPending = ShutdownRegistry.instance.isPending(device.deviceId);
+    final pendingRemaining = ShutdownRegistry.instance.remainingSeconds(
+      device.deviceId,
+    );
 
-    final result = await showDialog<({int delaySeconds, String message})>(
+    final result =
+        await showDialog<({bool cancel, int delaySeconds, String message})>(
       context: context,
       builder: (dialogContext) {
         return StatefulBuilder(
@@ -630,6 +641,63 @@ class DeviceCommandSheets {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (isAlreadyPending) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.coral.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: AppColors.coral.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.timer_rounded,
+                                  color: AppColors.coral,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Máy đang đếm ngược tắt máy (${pendingRemaining}s).',
+                                    style: AppTheme.tabular(
+                                      const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.coral,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            FilledButton.icon(
+                              onPressed: () {
+                                Navigator.of(dialogContext).pop((
+                                  cancel: true,
+                                  delaySeconds: 0,
+                                  message: '',
+                                ));
+                              },
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.coral,
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size.fromHeight(44),
+                              ),
+                              icon: const Icon(Icons.cancel_rounded),
+                              label: const Text('Hủy hẹn tắt máy'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     const Text(
                       'Chọn thời gian đếm ngược trên màn hình PC:',
                       style: TextStyle(fontWeight: FontWeight.w600),
@@ -674,7 +742,7 @@ class DeviceCommandSheets {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: const Text('Hủy'),
+                  child: const Text('Đóng'),
                 ),
                 FilledButton(
                   style: FilledButton.styleFrom(
@@ -684,6 +752,7 @@ class DeviceCommandSheets {
                   onPressed: () {
                     final text = messageController.text.trim();
                     Navigator.of(dialogContext).pop((
+                      cancel: false,
                       delaySeconds: delaySeconds,
                       message: text.isEmpty ? defaultMessage : text,
                     ));
@@ -725,6 +794,7 @@ class DeviceCommandSheets {
             '$role vừa hẹn tắt máy (${delaySeconds}s) lúc ${_clockNow()}',
       );
       final deadline = DateTime.now().add(Duration(seconds: delaySeconds));
+      await ShutdownRegistry.instance.set(device.deviceId, deadline);
       if (context.mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -764,7 +834,11 @@ class DeviceCommandSheets {
     BuildContext context, {
     required DeviceStatus device,
     ValueChanged<bool>? onSendingChanged,
-  }) {
+  }) async {
+    await ShutdownRegistry.instance.clear(device.deviceId);
+    if (!context.mounted) {
+      return false;
+    }
     final role = _currentRole();
     return sendCommand(
       context,
@@ -1047,6 +1121,467 @@ class DeviceCommandSheets {
     }
   }
 
+  static Future<bool> resolveApprovalRequest(
+    BuildContext context, {
+    required DeviceStatus device,
+    required ApprovalRequest request,
+    required String decision,
+    ValueChanged<bool>? onSendingChanged,
+  }) async {
+    HapticFeedback.lightImpact();
+    onSendingChanged?.call(true);
+    try {
+      await FirestoreService.instance.resolveApprovalRequest(
+        device: device,
+        request: request,
+        decision: decision,
+        actedBy: _currentRole(),
+      );
+      if (!context.mounted) {
+        return true;
+      }
+      final msg = switch (decision.trim().toUpperCase()) {
+        'APPROVED_ONCE' => 'Đã cho phép 1 lần: ${request.target}',
+        'APPROVED_ALWAYS' => request.isWebDomain
+            ? 'Đã mở khóa trang: ${request.target}'
+            : 'Đã luôn cho phép tệp: ${request.target}',
+        _ => 'Đã từ chối yêu cầu: ${request.target}',
+      };
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      return true;
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể xử lý yêu cầu: $e')),
+        );
+      }
+      return false;
+    } finally {
+      onSendingChanged?.call(false);
+    }
+  }
+
+  /// Opens the "Cắt mạng" (Pause Internet) bottom sheet: 30p / 60p / Cho đến khi bật lại / Mở lại mạng.
+  static Future<bool> showPauseInternetSheet(
+    BuildContext context,
+    DeviceStatus device, {
+    ValueChanged<bool>? onSendingChanged,
+  }) async {
+    final now = DateTime.now();
+    final isPaused = device.isInternetPaused(now);
+    final untilText = device.pauseInternetUntilUtc != null
+        ? DateFormat('HH:mm').format(device.pauseInternetUntilUtc!.toLocal())
+        : null;
+
+    // -1 = resume, 0 = indefinite, >0 = minutes
+    final choice = await showModalBottomSheet<int>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetContext) {
+        final appColors = AppColors.of(sheetContext);
+        const accentOrange = Color(0xFFEA580C);
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: accentOrange.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      isPaused ? Icons.wifi_off_rounded : Icons.wifi_tethering_off_rounded,
+                      color: accentOrange,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Cắt mạng — ${device.deviceName}',
+                          style: Theme.of(sheetContext).textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          isPaused
+                              ? (untilText != null
+                                    ? 'Đang cắt mạng đến $untilText'
+                                    : 'Đang cắt mạng cho đến khi bật lại')
+                              : 'Chặn toàn bộ Internet nhưng vẫn mở máy học offline (Word, Excel...)',
+                          style: Theme.of(sheetContext).textTheme.bodySmall
+                              ?.copyWith(color: appColors.secondaryText),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (isPaused) ...[
+                FilledButton.icon(
+                  onPressed: () {
+                    HapticFeedback.mediumImpact();
+                    Navigator.of(sheetContext).pop(-1);
+                  },
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    backgroundColor: AppColors.emerald,
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.wifi_rounded),
+                  label: const Text('Mở lại mạng ngay'),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Hoặc đặt lại thời gian cắt mạng:',
+                  style: Theme.of(sheetContext).textTheme.labelLarge?.copyWith(
+                    color: appColors.secondaryText,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.tonal(
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        Navigator.of(sheetContext).pop(30);
+                      },
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50),
+                        backgroundColor: accentOrange.withValues(
+                          alpha: appColors.isDark ? 0.25 : 0.12,
+                        ),
+                        foregroundColor: accentOrange,
+                      ),
+                      child: const Text(
+                        '30 phút',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.tonal(
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        Navigator.of(sheetContext).pop(60);
+                      },
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50),
+                        backgroundColor: accentOrange.withValues(
+                          alpha: appColors.isDark ? 0.25 : 0.12,
+                        ),
+                        foregroundColor: accentOrange,
+                      ),
+                      child: const Text(
+                        '60 phút',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () {
+                  HapticFeedback.mediumImpact();
+                  Navigator.of(sheetContext).pop(0);
+                },
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  foregroundColor: accentOrange,
+                  side: BorderSide(color: accentOrange.withValues(alpha: 0.6)),
+                ),
+                icon: const Icon(Icons.wifi_off_rounded, size: 18),
+                label: const Text('Cho đến khi bật lại'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (choice == null || !context.mounted) {
+      return false;
+    }
+
+    onSendingChanged?.call(true);
+    try {
+      final paused = choice >= 0;
+      final untilUtc = choice > 0
+          ? DateTime.now().toUtc().add(Duration(minutes: choice))
+          : null;
+      await FirestoreService.instance.setPauseInternet(
+        deviceId: device.deviceId,
+        paused: paused,
+        untilUtc: untilUtc,
+        actedBy: _currentRole(),
+      );
+      if (!context.mounted) {
+        return true;
+      }
+      final msg = !paused
+          ? 'Đã mở lại mạng Internet trên ${device.deviceName}'
+          : (choice == 0
+                ? 'Đã cắt mạng ${device.deviceName} cho đến khi bật lại'
+                : 'Đã cắt mạng ${device.deviceName} trong $choice phút');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      return true;
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể cập nhật trạng thái mạng: $e')),
+        );
+      }
+      return false;
+    } finally {
+      onSendingChanged?.call(false);
+    }
+  }
+
+  /// Opens the "Mùa thi — Chỉ cho phép" bottom sheet: 30p / 60p / 90p / Không giới hạn / Tắt.
+  static Future<bool> showExamModeSheet(
+    BuildContext context,
+    DeviceStatus device,
+    GlobalConfig config, {
+    ValueChanged<bool>? onSendingChanged,
+  }) async {
+    final now = DateTime.now();
+    final isExam = device.isInExamMode(now);
+    final untilText = device.examModeUntilUtc != null
+        ? DateFormat('HH:mm').format(device.examModeUntilUtc!.toLocal())
+        : null;
+
+    // -2 = manage domains, -1 = disable, 0 = unlimited, >0 = minutes
+    final choice = await showModalBottomSheet<int>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetContext) {
+        final appColors = AppColors.of(sheetContext);
+        const examTeal = Color(0xFF0D9488);
+        const durations = <int>[30, 60, 90];
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: examTeal.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.workspace_premium_rounded,
+                      color: examTeal,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Mùa thi — Chỉ cho phép',
+                          style: Theme.of(sheetContext).textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          isExam
+                              ? (untilText != null
+                                    ? 'Đang bật đến $untilText'
+                                    : 'Đang bật (không giới hạn thời gian)')
+                              : 'Chặn mọi web khác, chỉ mở ${config.examAllowedDomains.length} trang học tập đã duyệt.',
+                          style: Theme.of(sheetContext).textTheme.bodySmall
+                              ?.copyWith(color: appColors.secondaryText),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (isExam) ...[
+                FilledButton.icon(
+                  onPressed: () {
+                    HapticFeedback.mediumImpact();
+                    Navigator.of(sheetContext).pop(-1);
+                  },
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    backgroundColor: AppColors.coral,
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.stop_circle_rounded),
+                  label: const Text('Tắt Chế độ Mùa thi'),
+                ),
+                const SizedBox(height: 12),
+              ],
+              Row(
+                children: durations
+                    .asMap()
+                    .entries
+                    .map((entry) {
+                      final idx = entry.key;
+                      final mins = entry.value;
+                      return Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            right: idx == durations.length - 1 ? 0 : 8,
+                          ),
+                          child: FilledButton.tonal(
+                            onPressed: () {
+                              HapticFeedback.lightImpact();
+                              Navigator.of(sheetContext).pop(mins);
+                            },
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(50),
+                              backgroundColor: examTeal.withValues(
+                                alpha: appColors.isDark ? 0.25 : 0.12,
+                              ),
+                              foregroundColor: examTeal,
+                            ),
+                            child: Text(
+                              '${mins}p',
+                              style: AppTheme.tabular(
+                                const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    })
+                    .toList(growable: false),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  Navigator.of(sheetContext).pop(0);
+                },
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46),
+                  foregroundColor: examTeal,
+                  side: BorderSide(color: examTeal.withValues(alpha: 0.6)),
+                ),
+                icon: const Icon(Icons.all_inclusive_rounded, size: 18),
+                label: const Text('Không giới hạn (đến khi tắt)'),
+              ),
+              const SizedBox(height: 6),
+              TextButton.icon(
+                onPressed: () => Navigator.of(sheetContext).pop(-2),
+                icon: const Icon(Icons.language_rounded, size: 18),
+                label: Text(
+                  'Xem / sửa danh sách trang Mùa thi (${config.examAllowedDomains.length})',
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (choice == null || !context.mounted) {
+      return false;
+    }
+    if (choice == -2) {
+      await showExamAllowedDomainsSheet(context, config);
+      return false;
+    }
+
+    onSendingChanged?.call(true);
+    try {
+      final enabled = choice >= 0;
+      final untilUtc = choice > 0
+          ? DateTime.now().toUtc().add(Duration(minutes: choice))
+          : null;
+      await FirestoreService.instance.setExamAllowlistMode(
+        deviceId: device.deviceId,
+        enabled: enabled,
+        untilUtc: untilUtc,
+        actedBy: _currentRole(),
+      );
+      if (!context.mounted) {
+        return true;
+      }
+      final msg = !enabled
+          ? 'Đã tắt Chế độ Mùa thi trên ${device.deviceName}'
+          : (choice == 0
+                ? 'Đã bật Chế độ Mùa thi (không giới hạn) trên ${device.deviceName}'
+                : 'Đã bật Chế độ Mùa thi $choice phút trên ${device.deviceName}');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      return true;
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể cập nhật Chế độ Mùa thi: $e')),
+        );
+      }
+      return false;
+    } finally {
+      onSendingChanged?.call(false);
+    }
+  }
+
+  /// Opens a modal bottom sheet to view, add, remove, or restore `examAllowedDomains`.
+  static Future<void> showExamAllowedDomainsSheet(
+    BuildContext context,
+    GlobalConfig initialConfig,
+  ) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (_) => _ExamAllowedDomainsSheet(initialConfig: initialConfig),
+    );
+  }
+
+  /// Opens the offline-capable 6-digit One-Time Access Code bottom sheet.
+  static Future<void> showOneTimeCodeSheet(BuildContext context) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (_) => const _OneTimeCodeSheet(),
+    );
+  }
+
   static String formatDuration(int totalSeconds) {
     final safe = totalSeconds < 0 ? 0 : totalSeconds;
     final mins = safe ~/ 60;
@@ -1058,5 +1593,728 @@ class DeviceCommandSheets {
       return '$mins phút';
     }
     return '$mins phút ${secs}s';
+  }
+}
+
+class _ExamAllowedDomainsSheet extends StatefulWidget {
+  const _ExamAllowedDomainsSheet({required this.initialConfig});
+
+  final GlobalConfig initialConfig;
+
+  @override
+  State<_ExamAllowedDomainsSheet> createState() =>
+      _ExamAllowedDomainsSheetState();
+}
+
+class _ExamAllowedDomainsSheetState extends State<_ExamAllowedDomainsSheet> {
+  final _domainController = TextEditingController();
+  bool _isMutating = false;
+  String? _errorText;
+  String? _statusMessage;
+
+  @override
+  void dispose() {
+    _domainController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addDomain() async {
+    final raw = _domainController.text;
+    setState(() {
+      _isMutating = true;
+      _errorText = null;
+      _statusMessage = null;
+    });
+    try {
+      HapticFeedback.lightImpact();
+      await FirestoreService.instance.addExamAllowedDomain(raw);
+      _domainController.clear();
+      if (mounted) {
+        setState(() {
+          _statusMessage = 'Đã thêm trang học tập cho Chế độ Mùa thi.';
+        });
+      }
+    } on FormatException catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorText = e.message;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorText = 'Không thể thêm tên miền: $e';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isMutating = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _removeDomain(String domain) async {
+    setState(() {
+      _isMutating = true;
+      _errorText = null;
+      _statusMessage = null;
+    });
+    try {
+      HapticFeedback.lightImpact();
+      await FirestoreService.instance.removeExamAllowedDomain(domain);
+      if (mounted) {
+        setState(() {
+          _statusMessage = 'Đã xóa "$domain".';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorText = 'Không thể xóa tên miền: $e';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isMutating = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _restoreDefaults() async {
+    setState(() {
+      _isMutating = true;
+      _errorText = null;
+      _statusMessage = null;
+    });
+    try {
+      HapticFeedback.lightImpact();
+      await FirestoreService.instance.restoreDefaultExamAllowedDomains();
+      if (mounted) {
+        setState(() {
+          _statusMessage = 'Đã nạp lại danh sách trang Mùa thi mặc định.';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorText = 'Không thể nạp mặc định: $e';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isMutating = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return StreamBuilder<GlobalConfig>(
+      stream: FirestoreService.instance.watchGlobalConfig(),
+      initialData: widget.initialConfig,
+      builder: (context, snapshot) {
+        final config = snapshot.data ?? widget.initialConfig;
+        final domains = config.examAllowedDomains;
+
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 4, 20, 24 + bottomInset),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.72,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Trang học tập Chế độ Mùa thi',
+                  style: textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Khi bật Mùa thi, PC chỉ mở được các tên miền trong danh sách này.',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: appColors.secondaryText,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _domainController,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _isMutating ? null : _addDomain(),
+                        decoration: InputDecoration(
+                          hintText: 'VD: olm.vn, azota.vn...',
+                          isDense: true,
+                          errorText: _errorText,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: _isMutating ? null : _addDomain,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(84, 48),
+                      ),
+                      child: const Text('Thêm'),
+                    ),
+                  ],
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _isMutating ? null : _restoreDefaults,
+                    icon: const Icon(Icons.restore_rounded, size: 18),
+                    label: const Text('Nạp mặc định'),
+                  ),
+                ),
+                if (_statusMessage != null) ...[
+                  Text(
+                    _statusMessage!,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.emerald,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: domains.isEmpty
+                        ? Text(
+                            'Chưa có tên miền học tập nào.',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: appColors.secondaryText,
+                            ),
+                          )
+                        : Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: domains
+                                .map(
+                                  (d) => InputChip(
+                                    label: Text(
+                                      d,
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                    materialTapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    visualDensity: VisualDensity.compact,
+                                    onDeleted: _isMutating
+                                        ? null
+                                        : () => _removeDomain(d),
+                                  ),
+                                )
+                                .toList(growable: false),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Prominent 1-tap approval request card for child `FILE_EXEC` or `WEB_DOMAIN` requests.
+class ApprovalRequestCard extends StatelessWidget {
+  const ApprovalRequestCard({
+    super.key,
+    required this.request,
+    required this.enabled,
+    required this.onDecision,
+  });
+
+  final ApprovalRequest request;
+  final bool enabled;
+  final ValueChanged<String> onDecision;
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final isFile = request.isFileExec;
+    final accent = isFile ? AppColors.amber : const Color(0xFF2563EB);
+    final createdLabel = request.createdAtUtc != null
+        ? DateFormat('HH:mm').format(request.createdAtUtc!.toLocal())
+        : null;
+    final shaShort =
+        (request.fileSha256 != null && request.fileSha256!.length >= 12)
+        ? '${request.fileSha256!.substring(0, 12)}…'
+        : request.fileSha256;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: appColors.isDark ? 0.16 : 0.10),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accent.withValues(alpha: 0.45), width: 1.3),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  isFile
+                      ? Icons.install_desktop_rounded
+                      : Icons.public_rounded,
+                  color: accent,
+                  size: 19,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isFile
+                          ? 'Con xin phép mở tệp cài đặt'
+                          : 'Con xin phép mở trang web',
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    if (createdLabel != null)
+                      Text(
+                        'Gửi lúc $createdLabel',
+                        style: textTheme.labelSmall?.copyWith(
+                          color: appColors.secondaryText,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: appColors.cardSurface.withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: appColors.cardBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  request.target,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (request.reason.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    request.reason,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: appColors.secondaryText,
+                    ),
+                  ),
+                ],
+                if (isFile && shaShort != null && shaShort.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    'SHA-256: $shaShort',
+                    style: AppTheme.tabular(
+                      textTheme.labelSmall?.copyWith(
+                        color: appColors.secondaryText,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (isFile) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton(
+                    onPressed: enabled
+                        ? () => onDecision('APPROVED_ONCE')
+                        : null,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(42),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    child: const Text(
+                      'Cho phép 1 lần',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.tonal(
+                    onPressed: enabled
+                        ? () => onDecision('APPROVED_ALWAYS')
+                        : null,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(42),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      backgroundColor: AppColors.emerald.withValues(
+                        alpha: appColors.isDark ? 0.28 : 0.16,
+                      ),
+                      foregroundColor: appColors.isDark
+                          ? const Color(0xFF34D399)
+                          : const Color(0xFF047857),
+                    ),
+                    child: const Text(
+                      'Luôn cho phép tệp này',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: enabled ? () => onDecision('DENIED') : null,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(40),
+                  foregroundColor: AppColors.coral,
+                  side: const BorderSide(color: AppColors.coral),
+                ),
+                child: const Text('Từ chối'),
+              ),
+            ),
+          ] else ...[
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: enabled
+                        ? () => onDecision('APPROVED_ALWAYS')
+                        : null,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(42),
+                      backgroundColor: AppColors.emerald,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: const Icon(Icons.check_rounded, size: 18),
+                    label: const Text('Cho phép trang này'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: enabled ? () => onDecision('DENIED') : null,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(42),
+                      foregroundColor: AppColors.coral,
+                      side: const BorderSide(color: AppColors.coral),
+                    ),
+                    child: const Text('Từ chối'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _OneTimeCodeSheet extends StatefulWidget {
+  const _OneTimeCodeSheet();
+
+  @override
+  State<_OneTimeCodeSheet> createState() => _OneTimeCodeSheetState();
+}
+
+class _OneTimeCodeSheetState extends State<_OneTimeCodeSheet> {
+  Timer? _tick;
+  bool _isInitializing = false;
+  String? _initError;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
+    _ensureSecretReady();
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _ensureSecretReady() async {
+    final cached = await TotpGenerator.loadCachedSecret();
+    if (cached != null && cached.isNotEmpty) {
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _isInitializing = true;
+      _initError = null;
+    });
+    try {
+      await FirestoreService.instance.ensureTotpSecretIfMissing();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _initError =
+              'Cần kết nối mạng lần đầu để đồng bộ khóa bí mật với PC ($e).';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isInitializing = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final utcNow = DateTime.now().toUtc();
+    final remainingSec = TotpGenerator.remainingSecondsInStep(utcNow);
+    final mins = (remainingSec ~/ 60).toString().padLeft(2, '0');
+    final secs = (remainingSec % 60).toString().padLeft(2, '0');
+    final progress = (remainingSec / TotpGenerator.defaultStepSeconds).clamp(
+      0.0,
+      1.0,
+    );
+
+    return ValueListenableBuilder<String?>(
+      valueListenable: TotpGenerator.cachedSecretNotifier,
+      builder: (context, cachedSecret, _) {
+        String? rawCode;
+        if (cachedSecret != null && cachedSecret.isNotEmpty) {
+          try {
+            rawCode = TotpGenerator.generateCode(cachedSecret, utcNow);
+          } catch (_) {
+            rawCode = null;
+          }
+        }
+        final formattedCode = rawCode != null
+            ? TotpGenerator.formatDisplayCode(rawCode)
+            : '--- ---';
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      gradient: AppColors.heroGradient,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(
+                      Icons.vpn_key_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Mã truy cập 1 lần',
+                          style: textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          'Chống nhìn trộm PIN — đổi tự động mỗi 15 phút (hoạt động offline)',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: appColors.secondaryText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 20,
+                ),
+                decoration: BoxDecoration(
+                  color: appColors.subtleSurface,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: appColors.accent.withValues(alpha: 0.35),
+                    width: 1.5,
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    if (_isInitializing && rawCode == null)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: CircularProgressIndicator(),
+                      )
+                    else
+                      SelectableText(
+                        formattedCode,
+                        textAlign: TextAlign.center,
+                        style: AppTheme.tabular(
+                          textTheme.displaySmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 4,
+                            color: appColors.accent,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 7,
+                        backgroundColor: appColors.cardBorder,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.offline_pin_rounded,
+                              size: 16,
+                              color: rawCode != null
+                                  ? AppColors.emerald
+                                  : appColors.secondaryText,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              rawCode != null
+                                  ? 'Hoạt động 100% offline'
+                                  : 'Chưa có khóa bí mật',
+                              style: textTheme.labelMedium?.copyWith(
+                                color: rawCode != null
+                                    ? AppColors.emerald
+                                    : appColors.secondaryText,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          'Đổi mã sau $mins:$secs',
+                          style: AppTheme.tabular(
+                            textTheme.labelMedium?.copyWith(
+                              color: appColors.secondaryText,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (_initError != null && rawCode == null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _initError!,
+                  style: textTheme.bodySmall?.copyWith(color: AppColors.coral),
+                ),
+              ],
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: rawCode == null
+                          ? null
+                          : () async {
+                              await Clipboard.setData(
+                                ClipboardData(text: rawCode!),
+                              );
+                              if (!context.mounted) {
+                                return;
+                              }
+                              HapticFeedback.lightImpact();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Đã sao chép mã $formattedCode vào bộ nhớ tạm',
+                                  ),
+                                ),
+                              );
+                            },
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      icon: const Icon(Icons.copy_rounded, size: 18),
+                      label: const Text('Sao chép mã'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 }

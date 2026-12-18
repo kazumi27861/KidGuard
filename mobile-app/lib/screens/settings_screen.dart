@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,6 +15,7 @@ import '../services/firebase_config_service.dart';
 import '../services/firestore_service.dart';
 import '../services/parent_role_service.dart';
 import '../services/theme_service.dart';
+import '../services/totp_generator.dart';
 import '../services/update_check_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/firebase_error_formatter.dart';
@@ -48,16 +50,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isUpdatingAppLock = false;
   bool _isBackingUpOrRestoring = false;
   bool _isSigningOut = false;
+  bool _isUpdatingOneTimeCode = false;
+  bool _totpAutoInitAttempted = false;
   bool _obscurePin = true;
+  Timer? _totpTickTimer;
 
   @override
   void initState() {
     super.initState();
     _customRoleController.text = ParentRoleService.instance.role;
+    unawaited(TotpGenerator.loadCachedSecret());
+    _totpTickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
   }
 
   @override
   void dispose() {
+    _totpTickTimer?.cancel();
     _maxMinutesController.dispose();
     _breakMinutesController.dispose();
     _weekdayDailyLimitController.dispose();
@@ -142,6 +154,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _toggleProtectionSetting({
+    bool? enforceSafeSearch,
     bool? enforceYoutubeRestrictedMode,
     bool? blockIncognito,
     bool? blockVpnAndProxy,
@@ -160,6 +173,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     try {
       await FirestoreService.instance.updateGlobalProtectionSettings(
+        enforceSafeSearch: enforceSafeSearch,
         enforceYoutubeRestrictedMode: enforceYoutubeRestrictedMode,
         blockIncognito: blockIncognito,
         blockVpnAndProxy: blockVpnAndProxy,
@@ -172,7 +186,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return;
       }
       String label;
-      if (enforceYoutubeRestrictedMode != null) {
+      if (enforceSafeSearch != null) {
+        label = enforceSafeSearch
+            ? 'Đã bật ép tìm kiếm an toàn (SafeSearch — Google/Bing/DuckDuckGo).'
+            : 'Đã tắt ép tìm kiếm an toàn (SafeSearch).';
+      } else if (enforceYoutubeRestrictedMode != null) {
         label = enforceYoutubeRestrictedMode
             ? 'Đã bật ép YouTube Restricted Mode (Ẩn video 18+) trên PC.'
             : 'Đã tắt ép YouTube Restricted Mode trên PC.';
@@ -635,6 +653,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     try {
       await FcmService.instance.unregisterCurrentToken();
+      await TotpGenerator.clearCachedSecret();
       await FirebaseAuth.instance.signOut();
       await FirebaseConfigService.instance.clearRuntimeConfig();
     } finally {
@@ -675,11 +694,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     try {
       await FcmService.instance.unregisterCurrentToken();
+      await TotpGenerator.clearCachedSecret();
       await FirebaseAuth.instance.signOut();
     } finally {
       if (mounted) {
         setState(() {
           _isSigningOut = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _toggleRequireOneTimeCodeOnPc(bool enabled) async {
+    if (_isUpdatingOneTimeCode) {
+      return;
+    }
+    setState(() {
+      _isUpdatingOneTimeCode = true;
+    });
+    try {
+      await FirestoreService.instance.updateRequireOneTimeCodeOnPc(enabled);
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            enabled
+                ? 'Đã bật chỉ dùng Mã truy cập 1 lần trên PC (tắt PIN tĩnh).'
+                : 'Đã cho phép dùng lại cả PIN tĩnh và Mã truy cập 1 lần trên PC.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Cập nhật thất bại: ${FirebaseErrorFormatter.format(e)}',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUpdatingOneTimeCode = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _initializeTotpSecret() async {
+    if (_isUpdatingOneTimeCode) {
+      return;
+    }
+    setState(() {
+      _isUpdatingOneTimeCode = true;
+    });
+    try {
+      await FirestoreService.instance.ensureTotpSecretIfMissing();
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Đã khởi tạo và đồng bộ khóa Mã truy cập 1 lần.'),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Không thể khởi tạo mã 1 lần: ${FirebaseErrorFormatter.format(e)}',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUpdatingOneTimeCode = false;
         });
       }
     }
@@ -750,6 +846,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           }
           if (config.parentPinHash.isNotEmpty) {
             AppLockService.instance.cacheParentPinHash(config.parentPinHash);
+          }
+          if ((config.parentTotpSecret == null ||
+                  config.parentTotpSecret!.isEmpty) &&
+              !_totpAutoInitAttempted) {
+            _totpAutoInitAttempted = true;
+            unawaited(
+              FirestoreService.instance.ensureTotpSecretIfMissing().catchError(
+                (_) => '',
+              ),
+            );
           }
         }
         final activeConfig = config ?? GlobalConfig.defaults();
@@ -978,7 +1084,204 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 14),
 
-            // Khối 3: Bảo mật Vân tay / PIN & Đổi PIN PC
+            // Khối 3: Mã truy cập 1 lần (Chống nhìn trộm PIN)
+            ValueListenableBuilder<String?>(
+              valueListenable: TotpGenerator.cachedSecretNotifier,
+              builder: (context, cachedSecret, _) {
+                final effectiveSecret =
+                    (activeConfig.parentTotpSecret != null &&
+                        activeConfig.parentTotpSecret!.isNotEmpty)
+                    ? activeConfig.parentTotpSecret!
+                    : cachedSecret;
+                final utcNow = DateTime.now().toUtc();
+                final remainingSec = TotpGenerator.remainingSecondsInStep(
+                  utcNow,
+                );
+                final mins = (remainingSec ~/ 60).toString().padLeft(2, '0');
+                final secs = (remainingSec % 60).toString().padLeft(2, '0');
+                final progress =
+                    (remainingSec / TotpGenerator.defaultStepSeconds).clamp(
+                      0.0,
+                      1.0,
+                    );
+                String? rawCode;
+                if (effectiveSecret != null && effectiveSecret.isNotEmpty) {
+                  try {
+                    rawCode = TotpGenerator.generateCode(
+                      effectiveSecret,
+                      utcNow,
+                    );
+                  } catch (_) {
+                    rawCode = null;
+                  }
+                }
+                final displayCode = rawCode != null
+                    ? TotpGenerator.formatDisplayCode(rawCode)
+                    : '--- ---';
+
+                return Container(
+                  decoration: appColors.cardDecoration(),
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.vpn_key_rounded,
+                            color: appColors.accent,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Mã truy cập 1 lần (Chống nhìn trộm PIN)',
+                              style: textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Mã 6 số tự đổi mỗi 15 phút (hoạt động ngay cả khi điện thoại offline). Dùng để mở khóa/thoát KidGuard trên PC mà không sợ con nhìn trộm PIN.',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: appColors.secondaryText,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: appColors.subtleSurface,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: appColors.accent.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                SelectableText(
+                                  displayCode,
+                                  style: AppTheme.tabular(
+                                    textTheme.headlineMedium?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 3,
+                                      color: appColors.accent,
+                                    ),
+                                  ),
+                                ),
+                                if (rawCode != null) ...[
+                                  const SizedBox(width: 8),
+                                  IconButton(
+                                    tooltip: 'Sao chép mã',
+                                    icon: Icon(
+                                      Icons.copy_rounded,
+                                      color: appColors.accent,
+                                    ),
+                                    onPressed: () async {
+                                      await Clipboard.setData(
+                                        ClipboardData(text: rawCode!),
+                                      );
+                                      if (!context.mounted) {
+                                        return;
+                                      }
+                                      HapticFeedback.lightImpact();
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Đã sao chép mã $displayCode',
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: LinearProgressIndicator(
+                                value: progress,
+                                minHeight: 6,
+                                backgroundColor: appColors.cardBorder,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  rawCode != null
+                                      ? 'Sẵn sàng offline'
+                                      : 'Chưa đồng bộ khóa bí mật',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: rawCode != null
+                                        ? AppColors.emerald
+                                        : appColors.secondaryText,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  'Đổi mã sau $mins:$secs',
+                                  style: AppTheme.tabular(
+                                    textTheme.labelSmall?.copyWith(
+                                      color: appColors.secondaryText,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (rawCode == null) ...[
+                              const SizedBox(height: 10),
+                              FilledButton.tonalIcon(
+                                onPressed: _isUpdatingOneTimeCode
+                                    ? null
+                                    : _initializeTotpSecret,
+                                icon: const Icon(Icons.sync_rounded, size: 18),
+                                label: const Text('Khởi tạo mã truy cập 1 lần'),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        secondary: Icon(
+                          Icons.phonelink_lock_rounded,
+                          color: colorScheme.primary,
+                        ),
+                        title: const Text(
+                          'Chỉ dùng mã 1 lần trên PC (Tắt PIN tĩnh)',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: const Text(
+                          'Khi bật, PC chỉ chấp nhận mã 6 số thay đổi mỗi 15 phút và từ chối PIN cố định.',
+                        ),
+                        value: activeConfig.requireOneTimeCodeOnPc,
+                        onChanged: _isUpdatingOneTimeCode
+                            ? null
+                            : (val) {
+                                HapticFeedback.lightImpact();
+                                _toggleRequireOneTimeCodeOnPc(val);
+                              },
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 14),
+
+            // Khối 3.5: Bảo mật Vân tay / PIN & Đổi PIN PC
             Container(
               decoration: appColors.cardDecoration(),
               padding: const EdgeInsets.all(16),
@@ -1135,6 +1438,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                   ),
                   const SizedBox(height: 6),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: Icon(
+                      Icons.search_rounded,
+                      color: colorScheme.primary,
+                    ),
+                    title: const Text(
+                      'Ép tìm kiếm an toàn (SafeSearch — Google/Bing/DuckDuckGo)',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Tự động lọc hình ảnh và kết quả tìm kiếm nhạy cảm trên Google, Bing và DuckDuckGo ở tầng DNS.',
+                    ),
+                    value: activeConfig.enforceSafeSearch,
+                    onChanged: _isUpdatingAntiBypass
+                        ? null
+                        : (val) {
+                            HapticFeedback.lightImpact();
+                            _toggleProtectionSetting(enforceSafeSearch: val);
+                          },
+                  ),
+                  const Divider(height: 16),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     secondary: Icon(

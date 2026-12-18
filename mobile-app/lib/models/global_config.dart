@@ -29,7 +29,49 @@ class GlobalConfig {
     this.weekendDailyLimitMinutes = 120,
     this.weekdayDailyQuotaMinutes = 60,
     this.weekendDailyQuotaMinutes = 120,
+    this.parentTotpSecret,
+    this.requireOneTimeCodeOnPc = false,
+    this.alwaysAllowedApps = defaultAlwaysAllowedApps,
+    this.blockedServices = const <String>[],
+    this.examAllowedDomains = defaultExamAllowedDomains,
   });
+
+  static const List<String> defaultAlwaysAllowedApps = <String>[
+    'winword',
+    'excel',
+    'powerpnt',
+    'onenote',
+    'zoom',
+    'teams',
+    'code',
+    'scratch',
+    'mspaint',
+    'calc',
+    'notepad',
+  ];
+
+  static const List<String> defaultExamAllowedDomains = <String>[
+    'olm.vn',
+    'azota.vn',
+    'ioe.vn',
+    'violympic.vn',
+    'meet.google.com',
+    'classroom.google.com',
+    'docs.google.com',
+    'drive.google.com',
+  ];
+
+  /// Ordered catalog of the 7 1-tap quick-block services matching PC Agent's `ServiceBlockCatalog`.
+  static const List<({String id, String label, String subtitle})>
+      quickBlockServices = <({String id, String label, String subtitle})>[
+    (id: 'tiktok', label: 'TikTok', subtitle: 'Video ngắn'),
+    (id: 'roblox', label: 'Roblox', subtitle: 'Game trực tuyến'),
+    (id: 'discord', label: 'Discord', subtitle: 'Chat & Voice'),
+    (id: 'steam', label: 'Steam', subtitle: 'Kho game PC'),
+    (id: 'twitch', label: 'Twitch', subtitle: 'Livestream game'),
+    (id: 'facebook', label: 'Facebook', subtitle: 'Mạng xã hội'),
+    (id: 'ai_chat', label: 'AI / ChatGPT', subtitle: 'ChatGPT, Claude...'),
+  ];
 
   static const List<String> defaultBlockedDomainKeywords = <String>[
     // Người lớn quốc tế & VN
@@ -187,6 +229,11 @@ class GlobalConfig {
   final int weekendDailyLimitMinutes;
   final int weekdayDailyQuotaMinutes;
   final int weekendDailyQuotaMinutes;
+  final String? parentTotpSecret;
+  final bool requireOneTimeCodeOnPc;
+  final List<String> alwaysAllowedApps;
+  final List<String> blockedServices;
+  final List<String> examAllowedDomains;
 
   factory GlobalConfig.defaults() {
     return const GlobalConfig(
@@ -216,6 +263,11 @@ class GlobalConfig {
       weekendDailyLimitMinutes: 120,
       weekdayDailyQuotaMinutes: 60,
       weekendDailyQuotaMinutes: 120,
+      parentTotpSecret: null,
+      requireOneTimeCodeOnPc: false,
+      alwaysAllowedApps: defaultAlwaysAllowedApps,
+      blockedServices: <String>[],
+      examAllowedDomains: defaultExamAllowedDomains,
     );
   }
 
@@ -309,10 +361,24 @@ class GlobalConfig {
         data['weekendDailyQuotaMinutes'] ?? data['weekendDailyLimitMinutes'],
         fallback: 120,
       ),
+      parentTotpSecret: _readNullableString(data['parentTotpSecret']),
+      requireOneTimeCodeOnPc: data['requireOneTimeCodeOnPc'] is bool
+          ? data['requireOneTimeCodeOnPc'] as bool
+          : false,
+      alwaysAllowedApps: _readStringListOrDefault(
+        data['alwaysAllowedApps'],
+        defaultAlwaysAllowedApps,
+      ),
+      blockedServices: _readStringList(data['blockedServices']),
+      examAllowedDomains: _readStringListOrDefault(
+        data['examAllowedDomains'],
+        defaultExamAllowedDomains,
+      ),
     );
   }
 
   Map<String, dynamic> toFirestore() {
+    final trimmedTotp = parentTotpSecret?.trim();
     return <String, dynamic>{
       'maxContinuousMinutes': maxContinuousMinutes,
       'resetBreakMinutes': resetBreakMinutes,
@@ -340,10 +406,17 @@ class GlobalConfig {
       'weekendDailyLimitMinutes': weekendDailyQuotaMinutes,
       'weekdayDailyQuotaMinutes': weekdayDailyQuotaMinutes,
       'weekendDailyQuotaMinutes': weekendDailyQuotaMinutes,
+      if (trimmedTotp != null && trimmedTotp.isNotEmpty)
+        'parentTotpSecret': trimmedTotp,
+      'requireOneTimeCodeOnPc': requireOneTimeCodeOnPc,
+      'alwaysAllowedApps': alwaysAllowedApps,
+      'blockedServices': blockedServices,
+      'examAllowedDomains': examAllowedDomains,
     };
   }
 
-  /// Serializes shareable configuration settings/lists, excluding FCM tokens and PIN hash.
+  /// Serializes shareable configuration settings/lists, strictly excluding
+  /// `parentTotpSecret`, `parentPinHash`, and `parentFcmTokens`.
   Map<String, dynamic> toBackupJson() {
     return <String, dynamic>{
       'maxContinuousMinutes': maxContinuousMinutes,
@@ -358,6 +431,9 @@ class GlobalConfig {
       'whitelistDomainKeywords': whitelistDomainKeywords,
       'whitelistTitleKeywords': whitelistTitleKeywords,
       'educationalYoutubeKeywords': educationalYoutubeKeywords,
+      'alwaysAllowedApps': alwaysAllowedApps,
+      'blockedServices': blockedServices,
+      'examAllowedDomains': examAllowedDomains,
       'blockIncognito': blockIncognito,
       'blockVpn': blockVpnAndProxy,
       'blockVpnAndProxy': blockVpnAndProxy,
@@ -371,6 +447,104 @@ class GlobalConfig {
       'weekdayDailyQuotaMinutes': weekdayDailyQuotaMinutes,
       'weekendDailyQuotaMinutes': weekendDailyQuotaMinutes,
     };
+  }
+
+  /// Sanitizes an imported backup `globalConfig` map.
+  /// Preserves all v3.1.0 shareable settings (`alwaysAllowedApps`, `enforceSafeSearch`,
+  /// `blockedServices`, `examAllowedDomains`, etc.) and STRICTLY EXCLUDES sensitive secrets
+  /// (`parentTotpSecret`, `parentPinHash`, `parentFcmTokens`) so imports never overwrite them.
+  static Map<String, dynamic> parseBackupJson(Map<dynamic, dynamic> raw) {
+    final payload = <String, dynamic>{};
+
+    const boolKeys = <String>[
+      'enforceSafeSearch',
+      'enforceYoutubeRestrictedMode',
+      'blockIncognito',
+      'blockVpn',
+      'blockVpnAndProxy',
+      'blockExtraBrowsers',
+      'blockUntrustedDownloadsExe',
+      'eyeCareEnabled',
+      'autoUpdatePc',
+      'dailyQuotaEnabled',
+    ];
+    for (final key in boolKeys) {
+      final val = raw[key];
+      if (val is bool) {
+        payload[key] = val;
+      }
+    }
+    if (payload.containsKey('blockVpnAndProxy')) {
+      payload['blockVpn'] = payload['blockVpnAndProxy'];
+    } else if (payload.containsKey('blockVpn')) {
+      payload['blockVpnAndProxy'] = payload['blockVpn'];
+    }
+
+    const intKeys = <String>[
+      'maxContinuousMinutes',
+      'resetBreakMinutes',
+      'weekdayDailyLimitMinutes',
+      'weekendDailyLimitMinutes',
+      'weekdayDailyQuotaMinutes',
+      'weekendDailyQuotaMinutes',
+    ];
+    for (final key in intKeys) {
+      final val = raw[key];
+      if (val is num && val.toInt() > 0) {
+        payload[key] = val.toInt();
+      }
+    }
+    final weekday =
+        payload['weekdayDailyQuotaMinutes'] ??
+        payload['weekdayDailyLimitMinutes'];
+    if (weekday is int) {
+      payload['weekdayDailyLimitMinutes'] = weekday;
+      payload['weekdayDailyQuotaMinutes'] = weekday;
+    }
+    final weekend =
+        payload['weekendDailyQuotaMinutes'] ??
+        payload['weekendDailyLimitMinutes'];
+    if (weekend is int) {
+      payload['weekendDailyLimitMinutes'] = weekend;
+      payload['weekendDailyQuotaMinutes'] = weekend;
+    }
+
+    const listKeys = <String>[
+      'monitoredGames',
+      'monitoredWebKeywords',
+      'customBlockedDomains',
+      'blockedDomainKeywords',
+      'blockedTitleKeywords',
+      'whitelistDomainKeywords',
+      'whitelistTitleKeywords',
+      'educationalYoutubeKeywords',
+      'alwaysAllowedApps',
+      'blockedServices',
+      'examAllowedDomains',
+    ];
+    for (final key in listKeys) {
+      final val = raw[key];
+      if (val is List) {
+        payload[key] = val
+            .whereType<String>()
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList(growable: false);
+      }
+    }
+
+    // Strictly exclude secrets/tokens so restore never overwrites them.
+    payload.remove('parentTotpSecret');
+    payload.remove('parentFcmTokens');
+    payload.remove('parentPinHash');
+    return payload;
+  }
+
+  static String? _readNullableString(Object? value) {
+    if (value is String && value.trim().isNotEmpty) {
+      return value.trim();
+    }
+    return null;
   }
 
   static int _readInt(Object? value, {required int fallback}) {

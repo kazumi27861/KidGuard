@@ -9,6 +9,7 @@ import '../models/device_status.dart';
 import '../models/global_config.dart';
 import '../services/firestore_service.dart';
 import '../services/parent_role_service.dart';
+import '../services/shutdown_registry.dart';
 import '../theme/app_theme.dart';
 import '../widgets/device_command_sheets.dart';
 import '../widgets/pro_ui_widgets.dart';
@@ -31,7 +32,6 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
   final _weekendDailyLimitController = TextEditingController();
 
   Timer? _uiTickTimer;
-  DateTime? _shutdownDeadline;
   bool _isSendingCommand = false;
   bool _isSavingSettings = false;
   bool _isSavingFocus = false;
@@ -51,6 +51,7 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
   @override
   void initState() {
     super.initState();
+    ShutdownRegistry.instance.addListener(_onShutdownRegistryChanged);
     _uiTickTimer = Timer.periodic(
       const Duration(seconds: 1),
       (_) => _handleUiTick(),
@@ -59,6 +60,7 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
 
   @override
   void dispose() {
+    ShutdownRegistry.instance.removeListener(_onShutdownRegistryChanged);
     _uiTickTimer?.cancel();
     _customMaxMinutesController.dispose();
     _customBreakMinutesController.dispose();
@@ -67,15 +69,18 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
     super.dispose();
   }
 
+  void _onShutdownRegistryChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
   void _handleUiTick() {
     final now = DateTime.now();
-    var deadlineCleared = false;
-    if (_shutdownDeadline != null && !_shutdownDeadline!.isAfter(now)) {
-      _shutdownDeadline = null;
-      deadlineCleared = true;
-    }
+    unawaited(ShutdownRegistry.instance.pruneExpired());
 
-    if (deadlineCleared || _shutdownDeadline != null || now.second % 15 == 0) {
+    if (ShutdownRegistry.instance.isPending(widget.deviceId) ||
+        now.second % 15 == 0) {
       if (mounted) {
         setState(() {});
       }
@@ -513,7 +518,12 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
       return;
     }
 
-    final deadline = await DeviceCommandSheets.sendShutdownCommand(
+    if (result.cancel) {
+      await _handleCancelShutdown(device);
+      return;
+    }
+
+    await DeviceCommandSheets.sendShutdownCommand(
       context,
       device: device,
       delaySeconds: result.delaySeconds,
@@ -521,25 +531,284 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
       onSendingChanged: _setSending,
       onCancelPressed: () => _handleCancelShutdown(device),
     );
-
-    if (deadline != null && mounted) {
-      setState(() {
-        _shutdownDeadline = deadline;
-      });
-    }
   }
 
   Future<void> _handleCancelShutdown(DeviceStatus device) async {
-    if (mounted) {
-      setState(() {
-        _shutdownDeadline = null;
-      });
-    }
     await DeviceCommandSheets.cancelShutdown(
       context,
       device: device,
       onSendingChanged: _setSending,
     );
+  }
+
+  Future<void> _applyTodayOverride(
+    DeviceStatus device, {
+    int addExtraQuotaMinutes = 0,
+    int addBedtimeExtensionMinutes = 0,
+    bool? disableBedtimeToday,
+    bool resetAll = false,
+  }) async {
+    if (_isSendingCommand) {
+      return;
+    }
+    HapticFeedback.lightImpact();
+    _setSending(true);
+    try {
+      final now = DateTime.now();
+      final todayStr = DateFormat('yyyy-MM-dd').format(now);
+      final role = ParentRoleService.instance.role;
+      final existing = device.activeTodayOverride(now);
+
+      final TodayOverride? nextOverride;
+      if (resetAll) {
+        nextOverride = null;
+      } else {
+        final nextExtra = ((existing?.extraQuotaMinutes ?? 0) + addExtraQuotaMinutes)
+            .clamp(0, 720);
+        final nextBedtimeExt =
+            ((existing?.bedtimeExtensionMinutes ?? 0) + addBedtimeExtensionMinutes)
+                .clamp(0, 360);
+        final nextDisableBedtime =
+            disableBedtimeToday ?? (existing?.disableBedtimeToday ?? false);
+        nextOverride = TodayOverride(
+          date: todayStr,
+          extraQuotaMinutes: nextExtra,
+          bedtimeExtensionMinutes: nextBedtimeExt,
+          disableBedtimeToday: nextDisableBedtime,
+          updatedBy: role,
+        );
+      }
+
+      await FirestoreService.instance.setTodayOverride(
+        deviceId: device.deviceId,
+        override: nextOverride,
+        actedBy: role,
+      );
+      if (!mounted) {
+        return;
+      }
+      final msg = resetAll
+          ? 'Đã đặt lại lịch gốc cho ${device.deviceName}.'
+          : 'Đã áp dụng ngoại lệ "Chỉ hôm nay thôi" cho ${device.deviceName}.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể cập nhật ngoại lệ hôm nay: $e')),
+        );
+      }
+    } finally {
+      _setSending(false);
+    }
+  }
+
+  Future<void> _showPerAppLimitDialog(
+    DeviceStatus device, {
+    String? initialAppName,
+    int? initialMinutes,
+  }) async {
+    final appController = TextEditingController(text: initialAppName ?? '');
+    final minutesController = TextEditingController(
+      text: (initialMinutes ?? 30).toString(),
+    );
+    String? errorText;
+
+    final usedTodayApps = device.dailyAppUsage.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    final result = await showDialog<({String appName, int minutes})>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              icon: Icon(
+                Icons.app_blocking_rounded,
+                color: Theme.of(context).colorScheme.primary,
+                size: 32,
+              ),
+              title: Text(
+                initialAppName == null
+                    ? 'Thêm hạn mức ứng dụng'
+                    : 'Sửa hạn mức — $initialAppName',
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (initialAppName == null && usedTodayApps.isNotEmpty) ...[
+                      const Text(
+                        'Chọn nhanh ứng dụng dùng hôm nay:',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: usedTodayApps
+                            .take(8)
+                            .map((entry) {
+                              final normalized = entry.key
+                                  .trim()
+                                  .toLowerCase()
+                                  .replaceAll(RegExp(r'\.exe$'), '');
+                              return ActionChip(
+                                label: Text(
+                                  '$normalized (${entry.value ~/ 60}p)',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                onPressed: () {
+                                  setDialogState(() {
+                                    appController.text = normalized;
+                                    errorText = null;
+                                  });
+                                },
+                              );
+                            })
+                            .toList(growable: false),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    TextField(
+                      controller: appController,
+                      readOnly: initialAppName != null,
+                      decoration: const InputDecoration(
+                        labelText: 'Tên tiến trình ứng dụng',
+                        hintText: 'VD: robloxplayerbeta, chrome, minecraft',
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (_) {
+                        if (errorText != null) {
+                          setDialogState(() => errorText = null);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: minutesController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                        labelText: 'Giới hạn tối đa mỗi ngày (phút)',
+                        suffixText: 'phút/ngày',
+                        border: const OutlineInputBorder(),
+                        errorText: errorText,
+                      ),
+                      onChanged: (_) {
+                        if (errorText != null) {
+                          setDialogState(() => errorText = null);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      children: const <int>[15, 30, 45, 60, 90]
+                          .map(
+                            (preset) => ActionChip(
+                              label: Text('${preset}p'),
+                              onPressed: () {
+                                setDialogState(() {
+                                  minutesController.text = preset.toString();
+                                  errorText = null;
+                                });
+                              },
+                            ),
+                          )
+                          .toList(growable: false),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Hủy'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    var appName = appController.text.trim().toLowerCase();
+                    if (appName.endsWith('.exe')) {
+                      appName = appName.substring(0, appName.length - 4).trim();
+                    }
+                    final mins = int.tryParse(minutesController.text.trim());
+                    if (appName.isEmpty) {
+                      setDialogState(() {
+                        errorText = 'Vui lòng nhập tên tiến trình ứng dụng.';
+                      });
+                      return;
+                    }
+                    if (mins == null || mins < 1 || mins > 1440) {
+                      setDialogState(() {
+                        errorText = 'Nhập số phút từ 1 đến 1440.';
+                      });
+                      return;
+                    }
+                    Navigator.of(dialogContext).pop((
+                      appName: appName,
+                      minutes: mins,
+                    ));
+                  },
+                  child: const Text('Lưu hạn mức'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    appController.dispose();
+    minutesController.dispose();
+
+    if (result == null || !mounted) {
+      return;
+    }
+
+    final updated = Map<String, int>.from(device.perAppLimits)
+      ..[result.appName] = result.minutes;
+    await _savePerAppLimits(
+      device,
+      updated,
+      'Đã đặt hạn mức ${result.appName}: ${result.minutes} phút/ngày.',
+    );
+  }
+
+  Future<void> _savePerAppLimits(
+    DeviceStatus device,
+    Map<String, int> nextLimits,
+    String successMessage,
+  ) async {
+    if (_isSendingCommand) {
+      return;
+    }
+    HapticFeedback.lightImpact();
+    _setSending(true);
+    try {
+      await FirestoreService.instance.setPerAppLimits(
+        deviceId: device.deviceId,
+        perAppLimits: nextLimits,
+        actedBy: ParentRoleService.instance.role,
+      );
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(successMessage)));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể lưu hạn mức ứng dụng: $e')),
+        );
+      }
+    } finally {
+      _setSending(false);
+    }
   }
 
   Future<void> _pickCurfewTime({
@@ -830,8 +1099,8 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
 
             final now = DateTime.now();
             final remainingShutdownSeconds =
-                _shutdownDeadline != null && _shutdownDeadline!.isAfter(now)
-                ? _shutdownDeadline!.difference(now).inSeconds.clamp(0, 180)
+                ShutdownRegistry.instance.isPending(device.deviceId)
+                ? ShutdownRegistry.instance.remainingSeconds(device.deviceId)
                 : null;
 
             return Scaffold(
@@ -858,9 +1127,16 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
                             _buildQuickControlsBlock(
                               context: context,
                               device: device,
+                              config: config,
                               now: now,
                               remainingShutdownSeconds:
                                   remainingShutdownSeconds,
+                            ),
+                            const SizedBox(height: 14),
+                            _buildTodayOnlyBlock(
+                              context: context,
+                              device: device,
+                              now: now,
                             ),
                             const SizedBox(height: 14),
                             _buildRewardBankBlock(
@@ -889,6 +1165,11 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
                         ListView(
                           padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
                           children: [
+                            _buildPerAppLimitsBlock(
+                              context: context,
+                              device: device,
+                            ),
+                            const SizedBox(height: 14),
                             _buildFocusSchedulesBlock(
                               context: context,
                               device: device,
@@ -1038,6 +1319,84 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
                       style: textTheme.labelMedium?.copyWith(
                         color: colorScheme.onSecondaryContainer,
                         fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (device.isInternetPaused(now)) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEA580C).withValues(
+                    alpha: appColors.isDark ? 0.24 : 0.12,
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.wifi_off_rounded,
+                      size: 16,
+                      color: Color(0xFFEA580C),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        device.pauseInternetUntilUtc != null
+                            ? 'Đang cắt mạng — Mở máy offline (đến ${DateFormat('HH:mm').format(device.pauseInternetUntilUtc!.toLocal())})'
+                            : 'Đang cắt mạng — Mở máy offline',
+                        style: AppTheme.tabular(
+                          textTheme.labelMedium?.copyWith(
+                            color: const Color(0xFFEA580C),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (device.isInExamMode(now)) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0D9488).withValues(
+                    alpha: appColors.isDark ? 0.24 : 0.12,
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.workspace_premium_rounded,
+                      size: 16,
+                      color: Color(0xFF0D9488),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        device.examModeUntilUtc != null
+                            ? 'Đang ở Chế độ Mùa thi — còn ${device.remainingExamModeMinutes(now)} phút'
+                            : 'Đang ở Chế độ Mùa thi (không giới hạn)',
+                        style: AppTheme.tabular(
+                          textTheme.labelMedium?.copyWith(
+                            color: const Color(0xFF0D9488),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -1212,6 +1571,26 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
                 textTheme.bodySmall?.copyWith(color: appColors.secondaryText),
               ),
             ),
+            if (device.activePendingApprovalRequests.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              ...device.activePendingApprovalRequests.map(
+                (req) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: ApprovalRequestCard(
+                    request: req,
+                    enabled: !_isSendingCommand,
+                    onDecision: (decision) =>
+                        DeviceCommandSheets.resolveApprovalRequest(
+                          context,
+                          device: device,
+                          request: req,
+                          decision: decision,
+                          onSendingChanged: _setSending,
+                        ),
+                  ),
+                ),
+              ),
+            ],
             if (online && needsAttention) ...[
               const SizedBox(height: 14),
               Container(
@@ -1297,6 +1676,7 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
   Widget _buildQuickControlsBlock({
     required BuildContext context,
     required DeviceStatus device,
+    required GlobalConfig config,
     required DateTime now,
     required int? remainingShutdownSeconds,
   }) {
@@ -1304,6 +1684,8 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
     final textTheme = Theme.of(context).textTheme;
     final online = device.isEffectivelyOnline(now);
     final isLocked = device.isLockedByParent;
+    final isExamMode = device.isInExamMode(now);
+    final isInternetPaused = device.isInternetPaused(now);
 
     return Container(
       decoration: appColors.cardDecoration(),
@@ -1377,6 +1759,106 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
               enabled: !_isSendingCommand,
               fullWidth: true,
               onTap: () => _handleFocusModeTap(device, now),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFF0D9488).withValues(
+                  alpha: appColors.isDark ? 0.16 : 0.08,
+                ),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: const Color(0xFF0D9488).withValues(
+                    alpha: isExamMode ? 0.65 : 0.28,
+                  ),
+                  width: isExamMode ? 1.5 : 1.0,
+                ),
+              ),
+              child: Column(
+                children: [
+                  _BentoControlTile(
+                    icon: isExamMode
+                        ? Icons.stop_circle_rounded
+                        : Icons.workspace_premium_rounded,
+                    label: isExamMode
+                        ? 'Mùa thi — Đang bật (chạm để chỉnh / tắt)'
+                        : 'Mùa thi — Chỉ cho phép',
+                    subtitle: isExamMode
+                        ? (device.examModeUntilUtc != null
+                              ? 'Chỉ mở ${config.examAllowedDomains.length} trang học tập — còn ${device.remainingExamModeMinutes(now)} phút'
+                              : 'Chỉ mở ${config.examAllowedDomains.length} trang học tập (không giới hạn)')
+                        : 'Chặn toàn bộ web khác, chỉ mở ${config.examAllowedDomains.length} trang thi/học',
+                    accentColor: const Color(0xFF0D9488),
+                    enabled: !_isSendingCommand,
+                    fullWidth: true,
+                    onTap: () => DeviceCommandSheets.showExamModeSheet(
+                      context,
+                      device,
+                      config,
+                      onSendingChanged: _setSending,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            config.examAllowedDomains.take(3).join(', ') +
+                                (config.examAllowedDomains.length > 3
+                                    ? ' +${config.examAllowedDomains.length - 3}'
+                                    : ''),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.labelSmall?.copyWith(
+                              color: appColors.secondaryText,
+                            ),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: _isSendingCommand
+                              ? null
+                              : () => DeviceCommandSheets
+                                    .showExamAllowedDomainsSheet(
+                                      context,
+                                      config,
+                                    ),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            foregroundColor: const Color(0xFF0D9488),
+                          ),
+                          icon: const Icon(Icons.edit_note_rounded, size: 18),
+                          label: const Text('Trang cho phép'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            _BentoControlTile(
+              icon: isInternetPaused
+                  ? Icons.wifi_rounded
+                  : Icons.wifi_off_rounded,
+              label: isInternetPaused
+                  ? 'Đang cắt mạng — Mở lại mạng'
+                  : 'Cắt mạng (Giữ máy mở offline)',
+              subtitle: isInternetPaused
+                  ? (device.pauseInternetUntilUtc != null
+                        ? 'Đang cắt đến ${DateFormat('HH:mm').format(device.pauseInternetUntilUtc!.toLocal())} (chạm để mở lại)'
+                        : 'Đang cắt đến khi bật lại (chạm để mở lại)')
+                  : 'Ngắt Internet 30p / 60p / vô thời hạn, vẫn làm bài offline',
+              accentColor: isInternetPaused
+                  ? AppColors.emerald
+                  : const Color(0xFFEA580C),
+              enabled: !_isSendingCommand,
+              fullWidth: true,
+              onTap: () => DeviceCommandSheets.showPauseInternetSheet(
+                context,
+                device,
+                onSendingChanged: _setSending,
+              ),
             ),
             const SizedBox(height: 10),
             _BentoControlTile(
@@ -1459,17 +1941,375 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
             const SizedBox(height: 10),
             _BentoControlTile(
               icon: Icons.power_settings_new_rounded,
-              label: 'Tắt máy từ xa',
-              subtitle: online
-                  ? 'Đếm ngược 60s / 10s rồi tự động tắt máy'
-                  : 'Chỉ khả dụng khi máy đang Trực tuyến',
+              label: remainingShutdownSeconds != null
+                  ? 'Tắt máy từ xa (Đang đếm ngược ${remainingShutdownSeconds}s)'
+                  : 'Tắt máy từ xa',
+              subtitle: remainingShutdownSeconds != null
+                  ? 'Chạm để hủy hẹn tắt máy hoặc đặt lại thời gian'
+                  : (online
+                        ? 'Đếm ngược 60s / 10s rồi tự động tắt máy'
+                        : 'Chỉ khả dụng khi máy đang Trực tuyến'),
               accentColor: AppColors.coral,
-              enabled: online && !_isSendingCommand,
+              enabled: (online || remainingShutdownSeconds != null) &&
+                  !_isSendingCommand,
               fullWidth: true,
               onTap: () => _handleShutdown(device),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildTodayOnlyBlock({
+    required BuildContext context,
+    required DeviceStatus device,
+    required DateTime now,
+  }) {
+    final appColors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final active = device.activeTodayOverride(now);
+    const todayBlue = Color(0xFF0284C7);
+
+    final activeSummaryParts = <String>[];
+    if (active != null) {
+      if (active.extraQuotaMinutes > 0) {
+        activeSummaryParts.add('+${active.extraQuotaMinutes}p hạn mức ngày');
+      }
+      if (active.disableBedtimeToday) {
+        activeSummaryParts.add('Miễn giờ ngủ tối nay');
+      } else if (active.bedtimeExtensionMinutes > 0) {
+        activeSummaryParts.add('Nới giờ ngủ +${active.bedtimeExtensionMinutes}p');
+      }
+    }
+
+    return Container(
+      decoration: appColors.cardDecoration(
+        borderColor: active != null
+            ? todayBlue.withValues(alpha: 0.55)
+            : appColors.cardBorder,
+        borderWidth: active != null ? 1.5 : 1.0,
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: todayBlue.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.today_rounded,
+                  color: todayBlue,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Chỉ hôm nay thôi',
+                      style: textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      'Tự hết hạn sau 00:00 — không làm thay đổi lịch gốc.',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: appColors.secondaryText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (activeSummaryParts.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: todayBlue.withValues(
+                  alpha: appColors.isDark ? 0.22 : 0.10,
+                ),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                'Đang áp dụng hôm nay: ${activeSummaryParts.join(' • ')}',
+                style: textTheme.labelMedium?.copyWith(
+                  color: todayBlue,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ActionChip(
+                avatar: const Icon(Icons.add_alarm_rounded, size: 17),
+                label: const Text('+30p hôm nay'),
+                onPressed: _isSendingCommand
+                    ? null
+                    : () => _applyTodayOverride(
+                        device,
+                        addExtraQuotaMinutes: 30,
+                      ),
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.more_time_rounded, size: 17),
+                label: const Text('+60p hôm nay'),
+                onPressed: _isSendingCommand
+                    ? null
+                    : () => _applyTodayOverride(
+                        device,
+                        addExtraQuotaMinutes: 60,
+                      ),
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.bedtime_rounded, size: 17),
+                label: const Text('Nới giờ ngủ +30p'),
+                onPressed: _isSendingCommand
+                    ? null
+                    : () => _applyTodayOverride(
+                        device,
+                        addBedtimeExtensionMinutes: 30,
+                        disableBedtimeToday: false,
+                      ),
+              ),
+              FilterChip(
+                avatar: const Icon(Icons.nights_stay_outlined, size: 17),
+                label: const Text('Miễn giờ ngủ tối nay'),
+                selected: active?.disableBedtimeToday == true,
+                onSelected: _isSendingCommand
+                    ? null
+                    : (val) => _applyTodayOverride(
+                        device,
+                        disableBedtimeToday: val,
+                      ),
+              ),
+              if (active != null)
+                ActionChip(
+                  avatar: const Icon(
+                    Icons.restart_alt_rounded,
+                    size: 17,
+                    color: AppColors.coral,
+                  ),
+                  label: const Text(
+                    'Đặt lại về lịch gốc',
+                    style: TextStyle(color: AppColors.coral),
+                  ),
+                  onPressed: _isSendingCommand
+                      ? null
+                      : () => _applyTodayOverride(device, resetAll: true),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPerAppLimitsBlock({
+    required BuildContext context,
+    required DeviceStatus device,
+  }) {
+    final appColors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final limits = device.perAppLimits.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+
+    // Case-insensitive lookup for today's app usage seconds.
+    final usageLower = <String, int>{};
+    device.dailyAppUsage.forEach((rawKey, seconds) {
+      final norm = rawKey
+          .trim()
+          .toLowerCase()
+          .replaceAll(RegExp(r'\.exe$'), '');
+      usageLower[norm] = (usageLower[norm] ?? 0) + seconds;
+    });
+
+    return Container(
+      decoration: appColors.cardDecoration(),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: appColors.accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  Icons.app_blocking_rounded,
+                  color: appColors.accent,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Hạn mức riêng từng ứng dụng',
+                      style: textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      'Đặt giới hạn phút/ngày riêng cho game hoặc app (VD: Roblox 30p).',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: appColors.secondaryText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: _isSendingCommand
+                    ? null
+                    : () => _showPerAppLimitDialog(device),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Thêm'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (limits.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: appColors.subtleSurface.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                'Chưa có hạn mức riêng cho ứng dụng nào. Nhấn "Thêm" để chọn ứng dụng từ danh sách hôm nay hoặc nhập tên tiến trình.',
+                style: textTheme.bodySmall?.copyWith(
+                  color: appColors.secondaryText,
+                ),
+              ),
+            )
+          else
+            Column(
+              children: limits
+                  .map((entry) {
+                    final appKey = entry.key;
+                    final limitMinutes = entry.value;
+                    final usedSec = usageLower[appKey.toLowerCase()] ?? 0;
+                    final usedMins = usedSec ~/ 60;
+                    final ratio = limitMinutes > 0
+                        ? (usedSec / (limitMinutes * 60)).clamp(0.0, 1.0)
+                        : 0.0;
+                    final barColor = ratio >= 1.0
+                        ? AppColors.coral
+                        : ratio >= 0.8
+                        ? AppColors.amber
+                        : AppColors.emerald;
+
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: appColors.subtleSurface.withValues(alpha: 0.6),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: appColors.cardBorder),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    appKey,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '$usedMins / $limitMinutes phút',
+                                  style: AppTheme.tabular(
+                                    textTheme.labelMedium?.copyWith(
+                                      color: barColor,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Sửa hạn mức',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.edit_rounded, size: 18),
+                                  onPressed: _isSendingCommand
+                                      ? null
+                                      : () => _showPerAppLimitDialog(
+                                          device,
+                                          initialAppName: appKey,
+                                          initialMinutes: limitMinutes,
+                                        ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Xóa hạn mức',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 18,
+                                    color: AppColors.coral,
+                                  ),
+                                  onPressed: _isSendingCommand
+                                      ? null
+                                      : () {
+                                          final next = Map<String, int>.from(
+                                            device.perAppLimits,
+                                          )..remove(appKey);
+                                          _savePerAppLimits(
+                                            device,
+                                            next,
+                                            'Đã xóa hạn mức riêng của "$appKey".',
+                                          );
+                                        },
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: LinearProgressIndicator(
+                                value: ratio,
+                                minHeight: 7,
+                                backgroundColor: appColors.cardBorder,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  barColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  })
+                  .toList(growable: false),
+            ),
+        ],
       ),
     );
   }

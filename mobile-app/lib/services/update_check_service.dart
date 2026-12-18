@@ -40,8 +40,8 @@ class UpdateCheckService {
   UpdateCheckService._();
 
   static const String githubRepo = 'kazumi27861/KidGuard';
-  static const String currentVersion = '3.0.3';
-  static const String currentBuildVersion = '3.0.3+10';
+  static const String currentVersion = '3.1.0';
+  static const String currentBuildVersion = '3.1.0+12';
 
   static const MethodChannel _updaterChannel = MethodChannel(
     'com.kidguard.parent/updater',

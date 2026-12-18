@@ -113,6 +113,12 @@ export function App() {
       return;
     }
 
+    if (type === 'APPROVAL_REQUEST') {
+      setSelectedDeviceId(null);
+      setActiveTab('devices');
+      return;
+    }
+
     if (type === 'TIME_LIMIT' || type === 'EXTRA_TIME_REQUEST') {
       setActiveTab('devices');
       setSelectedDeviceId(deviceId || null);

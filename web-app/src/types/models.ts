@@ -27,6 +27,11 @@ export interface GlobalConfig {
   whitelistTitleKeywords: string[];
   educationalYoutubeKeywords: string[];
   parentFcmTokens: string[];
+  parentTotpSecret: string;
+  requireOneTimeCodeOnPc: boolean;
+  alwaysAllowedApps: string[];
+  blockedServices: string[];
+  examAllowedDomains: string[];
   blockIncognito: boolean;
   blockVpn: boolean;
   blockVpnAndProxy: boolean;
@@ -63,6 +68,36 @@ export interface WeeklyDigest {
   blockedCount: number;
   securityAlertCount: number;
   generatedAt: Date | null;
+}
+
+export interface TodayOverride {
+  date: string; // yyyy-MM-dd (local)
+  extraQuotaMinutes: number;
+  bedtimeExtensionMinutes: number;
+  disableBedtimeToday: boolean;
+  updatedBy: string;
+}
+
+export type ApprovalRequestType = 'FILE_EXEC' | 'WEB_DOMAIN';
+
+export type ApprovalRequestStatus =
+  | 'PENDING'
+  | 'APPROVED_ONCE'
+  | 'APPROVED_ALWAYS'
+  | 'DENIED';
+
+export type ApprovalDecision = 'APPROVED_ONCE' | 'APPROVED_ALWAYS' | 'DENIED';
+
+export interface ApprovalRequest {
+  requestId: string;
+  type: ApprovalRequestType;
+  target: string;
+  fileSha256: string;
+  reason: string;
+  createdAtUtc: Date | null;
+  status: ApprovalRequestStatus;
+  resolvedBy: string;
+  resolvedAtUtc: Date | null;
 }
 
 export interface DeviceStatus {
@@ -103,6 +138,13 @@ export interface DeviceStatus {
   parentModeUntil: Date | null;
   rewardBankMinutes: number;
   lastActionSummary: string;
+  perAppLimits: Record<string, number>;
+  todayOverride: TodayOverride | null;
+  pauseInternet: boolean;
+  pauseInternetUntilUtc: Date | null;
+  examAllowlistMode: boolean;
+  examModeUntilUtc: Date | null;
+  pendingApprovalRequests: ApprovalRequest[];
 }
 
 export type BlockedCategoryFilter =
@@ -142,7 +184,8 @@ export type CommandType =
   | 'LOCK_NOW'
   | 'UNLOCK_NOW'
   | 'REFRESH_CONFIG'
-  | 'SET_PARENT_MODE';
+  | 'SET_PARENT_MODE'
+  | 'RESOLVE_APPROVAL';
 
 export type RuleFieldKey =
   | 'blockedDomainKeywords'
@@ -152,4 +195,6 @@ export type RuleFieldKey =
   | 'educationalYoutubeKeywords'
   | 'customBlockedDomains'
   | 'monitoredGames'
-  | 'monitoredWebKeywords';
+  | 'monitoredWebKeywords'
+  | 'alwaysAllowedApps'
+  | 'examAllowedDomains';

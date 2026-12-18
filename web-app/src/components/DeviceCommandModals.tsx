@@ -8,13 +8,17 @@ import {
   Power,
   Send,
   Trash2,
+  Wifi,
+  WifiOff,
   X,
   XCircle,
 } from 'lucide-react';
 
 import { firestoreService } from '../services/firestoreService';
 import { preferencesService } from '../services/preferencesService';
+import { shutdownRegistry } from '../services/shutdownRegistry';
 import type { DeviceStatus } from '../types/models';
+import { isInternetPaused } from '../utils/defaults';
 import { formatFirebaseError } from '../utils/firebaseErrorFormatter';
 
 function formatClockHHmm(date: Date = new Date()): string {
@@ -624,18 +628,58 @@ export function SendMessageModal({
 
 export function ShutdownModal({
   device,
+  pendingDeadlineMs,
   onClose,
   onScheduled,
+  onCancelled,
 }: {
   device: DeviceStatus;
+  pendingDeadlineMs?: number | null;
   onClose: () => void;
   onScheduled: (delaySeconds: number, msg: string) => void;
+  onCancelled?: (msg: string) => void;
 }) {
   const [step, setStep] = useState<1 | 2>(1);
   const [delaySeconds, setDelaySeconds] = useState<60 | 10>(60);
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState('');
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  const activeDeadlineMs = pendingDeadlineMs ?? shutdownRegistry.get(device.deviceId, nowMs);
+  const remainingSec =
+    activeDeadlineMs !== null && activeDeadlineMs > nowMs
+      ? Math.max(0, Math.ceil((activeDeadlineMs - nowMs) / 1000))
+      : 0;
+
+  useEffect(() => {
+    if (remainingSec <= 0) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [remainingSec]);
+
+  const handleCancelPendingShutdown = async () => {
+    const actedBy = preferencesService.getParentRole();
+    const clock = formatClockHHmm();
+    setCancelling(true);
+    setError('');
+    try {
+      await firestoreService.sendCommand({
+        deviceId: device.deviceId,
+        type: 'CANCEL_SHUTDOWN',
+        lastActionSummary: `${actedBy} vừa hủy lệnh tắt máy lúc ${clock}`,
+      });
+      shutdownRegistry.clear(device.deviceId);
+      const msg = `Đã hủy hẹn tắt máy cho ${device.deviceName}.`;
+      onCancelled?.(msg);
+      onClose();
+    } catch (err) {
+      setError(formatFirebaseError(err, 'Không thể hủy lệnh tắt máy.'));
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   const handleConfirmShutdown = async () => {
     const actedBy = preferencesService.getParentRole();
@@ -652,6 +696,7 @@ export function ShutdownModal({
         message: cleanMsg || undefined,
         lastActionSummary: `${actedBy} đã hẹn tắt máy (${delaySeconds}s) lúc ${clock}`,
       });
+      shutdownRegistry.set(device.deviceId, Date.now() + Math.max(1, delaySeconds) * 1000);
       onScheduled(
         delaySeconds,
         `Đã hẹn tắt ${device.deviceName} sau ${delaySeconds} giây.`,
@@ -670,9 +715,31 @@ export function ShutdownModal({
       subtitle={device.deviceName}
       icon={<Power className="h-5 w-5" />}
       iconBgClass="bg-red-50 text-kg-coral dark:bg-red-500/15"
-      busy={submitting}
+      busy={submitting || cancelling}
       onClose={onClose}
     >
+      {remainingSec > 0 && (
+        <div className="mb-4 rounded-2xl border border-rose-300 bg-rose-50 p-3.5 dark:border-rose-500/40 dark:bg-rose-500/15">
+          <div className="flex items-center gap-2 text-sm font-bold text-rose-700 dark:text-rose-200">
+            <Power className="h-4 w-4 shrink-0 animate-pulse text-rose-600 dark:text-rose-300" />
+            <span className="tabular-nums">
+              Đang hẹn tắt máy sau {remainingSec} giây
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-rose-600/90 dark:text-rose-300/90">
+            Bấm nút bên dưới để hủy lệnh tắt máy ngay lập tức trên {device.deviceName}.
+          </p>
+          <button
+            type="button"
+            disabled={cancelling || submitting}
+            onClick={() => void handleCancelPendingShutdown()}
+            className="mt-3 w-full rounded-xl bg-rose-600 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-50"
+          >
+            {cancelling ? 'Đang gửi lệnh hủy...' : 'Hủy hẹn tắt máy'}
+          </button>
+        </div>
+      )}
+
       {step === 1 ? (
         <div className="space-y-4">
           <div>
@@ -729,6 +796,15 @@ export function ShutdownModal({
             />
           </div>
 
+          {error && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-kg-coral dark:border-red-500/30 dark:bg-red-500/10"
+            >
+              {error}
+            </div>
+          )}
+
           <div className="flex gap-2.5 pt-1">
             <button
               type="button"
@@ -768,6 +844,15 @@ export function ShutdownModal({
               </div>
             </div>
           </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-kg-coral dark:border-red-500/30 dark:bg-red-500/10"
+            >
+              {error}
+            </div>
+          )}
 
           {error && (
             <div
@@ -1016,6 +1101,115 @@ export function DeleteDevicesModal({
             {submitting ? 'Đang gỡ & xóa...' : 'Xác nhận xóa'}
           </button>
         </div>
+      </div>
+    </BottomSheet>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 7. PauseInternetModal                                                      */
+/* -------------------------------------------------------------------------- */
+
+export function PauseInternetModal({
+  device,
+  onClose,
+  onSuccess,
+}: {
+  device: DeviceStatus;
+  onClose: () => void;
+  onSuccess: (msg: string) => void;
+}) {
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const paused = isInternetPaused(device);
+
+  const handleApply = async (options: { paused: boolean; durationMinutes?: number | null }) => {
+    setSubmitting(true);
+    setError('');
+    try {
+      await firestoreService.setPauseInternet(device.deviceId, options);
+      const msg = options.paused
+        ? options.durationMinutes
+          ? `Đã cắt mạng ${device.deviceName} trong ${options.durationMinutes} phút.`
+          : `Đã cắt mạng ${device.deviceName} cho đến khi bạn mở lại.`
+        : `Đã mở lại mạng Internet cho ${device.deviceName}.`;
+      onSuccess(msg);
+      onClose();
+    } catch (err) {
+      setError(formatFirebaseError(err, 'Không thể thay đổi trạng thái mạng.'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <BottomSheet
+      title={paused ? 'Quản lý Cắt mạng' : 'Cắt mạng tạm thời'}
+      subtitle={device.deviceName}
+      icon={paused ? <Wifi className="h-5 w-5" /> : <WifiOff className="h-5 w-5" />}
+      iconBgClass={
+        paused
+          ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400'
+          : 'bg-rose-50 text-kg-coral dark:bg-rose-500/15'
+      }
+      busy={submitting}
+      onClose={onClose}
+    >
+      <div className="space-y-4">
+        <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+          Chặn toàn bộ kết nối web/game trực tuyến trên PC nhưng vẫn giữ máy mở để bé làm việc
+          offline (Word, PowerPoint, Paint...) và giữ kết nối điều khiển của phụ huynh.
+        </p>
+
+        {paused && (
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => void handleApply({ paused: false, durationMinutes: null })}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+          >
+            <Wifi className="h-4 w-4" />
+            <span>{submitting ? 'Đang xử lý...' : 'Mở lại mạng ngay'}</span>
+          </button>
+        )}
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => void handleApply({ paused: true, durationMinutes: 30 })}
+            className="rounded-2xl border border-kg-lightBorder bg-kg-lightBg py-3.5 text-sm font-bold text-slate-800 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-white dark:hover:border-rose-500/50 dark:hover:bg-rose-500/15"
+          >
+            Cắt mạng 30 phút
+          </button>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => void handleApply({ paused: true, durationMinutes: 60 })}
+            className="rounded-2xl border border-kg-lightBorder bg-kg-lightBg py-3.5 text-sm font-bold text-slate-800 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-white dark:hover:border-rose-500/50 dark:hover:bg-rose-500/15"
+          >
+            Cắt mạng 60 phút
+          </button>
+        </div>
+
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => void handleApply({ paused: true, durationMinutes: null })}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-rose-300 bg-rose-50 py-3 text-sm font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
+        >
+          <WifiOff className="h-4 w-4" />
+          <span>Cắt mạng cho đến khi bật lại</span>
+        </button>
+
+        {error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-kg-coral dark:border-red-500/30 dark:bg-red-500/10"
+          >
+            {error}
+          </div>
+        )}
       </div>
     </BottomSheet>
   );

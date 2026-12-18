@@ -21,6 +21,8 @@ class _RulesScreenState extends State<RulesScreen> {
   final _whitelistKeywordController = TextEditingController();
   final _whitelistTitleController = TextEditingController();
   final _educationalYoutubeController = TextEditingController();
+  final _alwaysAllowedAppController = TextEditingController();
+  final _examAllowedDomainController = TextEditingController();
   final _customDomainController = TextEditingController();
   final _gameController = TextEditingController();
   final _monitoredWebController = TextEditingController();
@@ -36,6 +38,8 @@ class _RulesScreenState extends State<RulesScreen> {
     _whitelistKeywordController.dispose();
     _whitelistTitleController.dispose();
     _educationalYoutubeController.dispose();
+    _alwaysAllowedAppController.dispose();
+    _examAllowedDomainController.dispose();
     _customDomainController.dispose();
     _gameController.dispose();
     _monitoredWebController.dispose();
@@ -118,6 +122,23 @@ class _RulesScreenState extends State<RulesScreen> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
           children: [
+            // 0. Chặn nhanh theo Dịch vụ (1 chạm)
+            _QuickServiceBlockCard(
+              blockedServices: config.blockedServices,
+              isBusy: _isMutating,
+              onToggle: (serviceId, label, nextBlocked) => _runMutation(
+                () => FirestoreService.instance.toggleBlockedService(
+                  serviceId,
+                  nextBlocked,
+                ),
+                null,
+                nextBlocked
+                    ? 'Đã chặn nhanh dịch vụ $label.'
+                    : 'Đã bỏ chặn dịch vụ $label.',
+              ),
+            ),
+            const SizedBox(height: 12),
+
             // 1. Từ khóa chặn tên miền (blockedDomainKeywords)
             _SectionCard(
               initiallyExpanded: true,
@@ -429,6 +450,110 @@ class _RulesScreenState extends State<RulesScreen> {
             ),
             const SizedBox(height: 12),
 
+            // 5.5 Ứng dụng học tập — Luôn cho phép (alwaysAllowedApps)
+            _SectionCard(
+              initiallyExpanded: false,
+              icon: Icons.verified_rounded,
+              title: 'Ứng dụng học tập — Luôn cho phép',
+              subtitle:
+                  '${config.alwaysAllowedApps.length} ứng dụng không bị tính vào hạn mức giải trí',
+              children: [
+                _AddRow(
+                  controller: _alwaysAllowedAppController,
+                  hintText: 'VD: winword, scratch, code...',
+                  buttonLabel: 'Thêm',
+                  isBusy: _isMutating,
+                  onAdd: () => _runMutation(
+                    () => FirestoreService.instance.addAlwaysAllowedApp(
+                      _alwaysAllowedAppController.text,
+                    ),
+                    _alwaysAllowedAppController,
+                    'Đã thêm ứng dụng học tập luôn cho phép.',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _isMutating
+                        ? null
+                        : () => _runMutation(
+                            () => FirestoreService.instance
+                                .restoreDefaultAlwaysAllowedApps(),
+                            null,
+                            'Đã nạp bổ sung danh sách ứng dụng học tập mặc định.',
+                          ),
+                    icon: const Icon(Icons.restore_rounded, size: 18),
+                    label: const Text('Nạp lại mặc định'),
+                  ),
+                ),
+                _ChipList(
+                  items: config.alwaysAllowedApps,
+                  emptyText: 'Chưa có ứng dụng học tập nào.',
+                  isBusy: _isMutating,
+                  onRemove: (app) => _runMutation(
+                    () => FirestoreService.instance.removeAlwaysAllowedApp(app),
+                    null,
+                    'Đã xóa "$app"',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // 5.6 Trang học tập cho Chế độ Mùa thi (examAllowedDomains)
+            _SectionCard(
+              initiallyExpanded: false,
+              icon: Icons.workspace_premium_rounded,
+              title: 'Trang học tập cho Chế độ Mùa thi',
+              subtitle:
+                  '${config.examAllowedDomains.length} tên miền duy nhất được mở khi bật Chế độ Mùa thi',
+              children: [
+                _AddRow(
+                  controller: _examAllowedDomainController,
+                  hintText: 'VD: olm.vn, azota.vn...',
+                  buttonLabel: 'Thêm',
+                  isBusy: _isMutating,
+                  onAdd: () => _runMutation(
+                    () => FirestoreService.instance.addExamAllowedDomain(
+                      _examAllowedDomainController.text,
+                    ),
+                    _examAllowedDomainController,
+                    'Đã thêm trang học tập cho Chế độ Mùa thi.',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _isMutating
+                        ? null
+                        : () => _runMutation(
+                            () => FirestoreService.instance
+                                .restoreDefaultExamAllowedDomains(),
+                            null,
+                            'Đã nạp bổ sung danh sách trang Mùa thi mặc định.',
+                          ),
+                    icon: const Icon(Icons.restore_rounded, size: 18),
+                    label: const Text('Nạp lại mặc định'),
+                  ),
+                ),
+                _ChipList(
+                  items: config.examAllowedDomains,
+                  emptyText: 'Chưa có trang học tập nào cho Chế độ Mùa thi.',
+                  isBusy: _isMutating,
+                  onRemove: (domain) => _runMutation(
+                    () => FirestoreService.instance.removeExamAllowedDomain(
+                      domain,
+                    ),
+                    null,
+                    'Đã xóa "$domain"',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
             // 6. Tên miền chặn riêng & Game
             _SectionCard(
               initiallyExpanded: false,
@@ -559,6 +684,226 @@ class _RulesScreenState extends State<RulesScreen> {
           ],
         );
       },
+    );
+  }
+}
+
+class _QuickServiceBlockCard extends StatelessWidget {
+  const _QuickServiceBlockCard({
+    required this.blockedServices,
+    required this.isBusy,
+    required this.onToggle,
+  });
+
+  final List<String> blockedServices;
+  final bool isBusy;
+  final void Function(String serviceId, String label, bool nextBlocked) onToggle;
+
+  static IconData _iconForService(String id) {
+    return switch (id) {
+      'tiktok' => Icons.music_note_rounded,
+      'roblox' => Icons.sports_esports_rounded,
+      'discord' => Icons.headset_mic_rounded,
+      'steam' => Icons.videogame_asset_rounded,
+      'twitch' => Icons.live_tv_rounded,
+      'facebook' => Icons.public_rounded,
+      'ai_chat' => Icons.auto_awesome_rounded,
+      _ => Icons.block_rounded,
+    };
+  }
+
+  static Color _colorForService(String id) {
+    return switch (id) {
+      'tiktok' => const Color(0xFFE11D48),
+      'roblox' => const Color(0xFFEA580C),
+      'discord' => const Color(0xFF5865F2),
+      'steam' => const Color(0xFF0284C7),
+      'twitch' => const Color(0xFF7C3AED),
+      'facebook' => const Color(0xFF2563EB),
+      'ai_chat' => const Color(0xFF0D9488),
+      _ => AppColors.coral,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final blockedSet = blockedServices.map((e) => e.toLowerCase()).toSet();
+    final activeCount = GlobalConfig.quickBlockServices
+        .where((svc) => blockedSet.contains(svc.id))
+        .length;
+
+    return Container(
+      decoration: appColors.cardDecoration(),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.coral.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.flash_on_rounded,
+                  color: AppColors.coral,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Chặn nhanh theo Dịch vụ (1 chạm)',
+                      style: textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      activeCount > 0
+                          ? 'Đang chặn $activeCount/${GlobalConfig.quickBlockServices.length} dịch vụ ở tầng DNS'
+                          : 'Bật công tắc để chặn ngay toàn bộ tên miền của dịch vụ',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: appColors.secondaryText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const spacing = 10.0;
+              final tileWidth = (constraints.maxWidth - spacing) / 2;
+              return Wrap(
+                spacing: spacing,
+                runSpacing: spacing,
+                children: GlobalConfig.quickBlockServices
+                    .map((service) {
+                      final isBlocked = blockedSet.contains(service.id);
+                      final brandColor = _colorForService(service.id);
+                      return SizedBox(
+                        width: tileWidth,
+                        child: InkWell(
+                          onTap: isBusy
+                              ? null
+                              : () => onToggle(
+                                  service.id,
+                                  service.label,
+                                  !isBlocked,
+                                ),
+                          borderRadius: BorderRadius.circular(16),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isBlocked
+                                  ? AppColors.coral.withValues(
+                                      alpha: appColors.isDark ? 0.20 : 0.10,
+                                    )
+                                  : appColors.subtleSurface.withValues(
+                                      alpha: 0.65,
+                                    ),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: isBlocked
+                                    ? AppColors.coral.withValues(alpha: 0.55)
+                                    : appColors.cardBorder,
+                                width: isBlocked ? 1.4 : 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: (isBlocked
+                                            ? AppColors.coral
+                                            : brandColor)
+                                        .withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Icon(
+                                    _iconForService(service.id),
+                                    size: 18,
+                                    color: isBlocked
+                                        ? AppColors.coral
+                                        : brandColor,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        service.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: textTheme.titleSmall?.copyWith(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      Text(
+                                        isBlocked ? 'Đang chặn' : service.subtitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: textTheme.labelSmall?.copyWith(
+                                          color: isBlocked
+                                              ? AppColors.coral
+                                              : appColors.secondaryText,
+                                          fontWeight: isBlocked
+                                              ? FontWeight.w700
+                                              : FontWeight.normal,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Transform.scale(
+                                  scale: 0.82,
+                                  alignment: Alignment.centerRight,
+                                  child: Switch(
+                                    value: isBlocked,
+                                    activeThumbColor: AppColors.coral,
+                                    materialTapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    onChanged: isBusy
+                                        ? null
+                                        : (val) => onToggle(
+                                            service.id,
+                                            service.label,
+                                            val,
+                                          ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    })
+                    .toList(growable: false),
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 }

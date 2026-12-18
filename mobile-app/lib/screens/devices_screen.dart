@@ -8,6 +8,7 @@ import '../models/blocked_log.dart';
 import '../models/device_status.dart';
 import '../models/global_config.dart';
 import '../services/firestore_service.dart';
+import '../services/shutdown_registry.dart';
 import '../theme/app_theme.dart';
 import '../utils/firebase_error_formatter.dart';
 import '../widgets/device_command_sheets.dart';
@@ -27,8 +28,6 @@ class DevicesScreen extends StatefulWidget {
 class DevicesScreenState extends State<DevicesScreen> {
   final Set<String> _sendingDeviceIds = <String>{};
   final Set<String> _selectedDeviceIds = <String>{};
-  final Map<String, DateTime> _shutdownDeadlineByDeviceId =
-      <String, DateTime>{};
 
   List<DeviceStatus> _latestDevices = const <DeviceStatus>[];
   Timer? _uiTickTimer;
@@ -38,6 +37,7 @@ class DevicesScreenState extends State<DevicesScreen> {
   @override
   void initState() {
     super.initState();
+    ShutdownRegistry.instance.addListener(_onShutdownRegistryChanged);
     // Refresh every second to keep the 90s online check and any active shutdown countdown accurate.
     _uiTickTimer = Timer.periodic(
       const Duration(seconds: 1),
@@ -47,15 +47,22 @@ class DevicesScreenState extends State<DevicesScreen> {
 
   @override
   void dispose() {
+    ShutdownRegistry.instance.removeListener(_onShutdownRegistryChanged);
     _uiTickTimer?.cancel();
     super.dispose();
   }
 
+  void _onShutdownRegistryChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
   void _handleUiTick() {
     final now = DateTime.now();
-    _shutdownDeadlineByDeviceId.removeWhere((_, deadline) => !deadline.isAfter(now));
+    unawaited(ShutdownRegistry.instance.pruneExpired());
 
-    if (_shutdownDeadlineByDeviceId.isNotEmpty || now.second % 15 == 0) {
+    if (ShutdownRegistry.instance.hasAnyPending || now.second % 15 == 0) {
       if (mounted) {
         setState(() {});
       }
@@ -315,9 +322,14 @@ class DevicesScreenState extends State<DevicesScreen> {
       if (!mounted) {
         return;
       }
+      for (final id in targetIds) {
+        await ShutdownRegistry.instance.clear(id);
+      }
+      if (!mounted) {
+        return;
+      }
       setState(() {
         for (final id in targetIds) {
-          _shutdownDeadlineByDeviceId.remove(id);
           _selectedDeviceIds.remove(id);
         }
       });
@@ -378,13 +390,40 @@ class DevicesScreenState extends State<DevicesScreen> {
     );
   }
 
+  Future<void> _handlePauseInternet(DeviceStatus device) {
+    return DeviceCommandSheets.showPauseInternetSheet(
+      context,
+      device,
+      onSendingChanged: (sending) => _setDeviceSending(device.deviceId, sending),
+    );
+  }
+
+  Future<void> _handleResolveApproval(
+    DeviceStatus device,
+    ApprovalRequest request,
+    String decision,
+  ) {
+    return DeviceCommandSheets.resolveApprovalRequest(
+      context,
+      device: device,
+      request: request,
+      decision: decision,
+      onSendingChanged: (sending) => _setDeviceSending(device.deviceId, sending),
+    );
+  }
+
   Future<void> _showShutdownDialog(DeviceStatus device) async {
     final result = await DeviceCommandSheets.showShutdownDialog(context, device);
     if (result == null || !mounted) {
       return;
     }
 
-    final deadline = await DeviceCommandSheets.sendShutdownCommand(
+    if (result.cancel) {
+      await _cancelShutdown(device);
+      return;
+    }
+
+    await DeviceCommandSheets.sendShutdownCommand(
       context,
       device: device,
       delaySeconds: result.delaySeconds,
@@ -392,19 +431,9 @@ class DevicesScreenState extends State<DevicesScreen> {
       onSendingChanged: (sending) => _setDeviceSending(device.deviceId, sending),
       onCancelPressed: () => _cancelShutdown(device),
     );
-
-    if (deadline != null && mounted) {
-      setState(() {
-        _shutdownDeadlineByDeviceId[device.deviceId] = deadline;
-      });
-    }
   }
 
   Future<void> _cancelShutdown(DeviceStatus device) async {
-    setState(() {
-      _shutdownDeadlineByDeviceId.remove(device.deviceId);
-    });
-
     await DeviceCommandSheets.cancelShutdown(
       context,
       device: device,
@@ -581,11 +610,13 @@ class DevicesScreenState extends State<DevicesScreen> {
                             }
 
                             final device = visibleDevices[index - 1];
-                            final deadline =
-                                _shutdownDeadlineByDeviceId[device.deviceId];
-                            final remainingShutdownSeconds = deadline != null
-                                ? deadline.difference(now).inSeconds.clamp(0, 180)
-                                : 0;
+                            final shutdownRemaining =
+                                ShutdownRegistry.instance.isPending(
+                                      device.deviceId,
+                                    )
+                                    ? ShutdownRegistry.instance
+                                          .remainingSeconds(device.deviceId)
+                                    : null;
                             final isSelected = _selectedDeviceIds.contains(
                               device.deviceId,
                             );
@@ -612,10 +643,7 @@ class DevicesScreenState extends State<DevicesScreen> {
                                         ),
                                       );
                                     },
-                              shutdownRemainingSeconds:
-                                  deadline != null && deadline.isAfter(now)
-                                  ? remainingShutdownSeconds
-                                  : null,
+                              shutdownRemainingSeconds: shutdownRemaining,
                               onRename: () => _showRenameDialog(device),
                               onDelete: () {
                                 HapticFeedback.mediumImpact();
@@ -624,9 +652,13 @@ class DevicesScreenState extends State<DevicesScreen> {
                               onGrantTime: () => _showGrantTimeSheet(device),
                               onDeny: () => _showDenyDialog(device),
                               onSendMessage: () => _showSendMessageSheet(device),
+                              onTogglePauseInternet: () =>
+                                  _handlePauseInternet(device),
                               onToggleLock: () => _handleLockToggle(device),
                               onShutdown: () => _showShutdownDialog(device),
                               onCancelShutdown: () => _cancelShutdown(device),
+                              onResolveApproval: (req, decision) =>
+                                  _handleResolveApproval(device, req, decision),
                             );
                           },
                         ),
@@ -659,9 +691,11 @@ class _DeviceCard extends StatelessWidget {
     required this.onGrantTime,
     required this.onDeny,
     required this.onSendMessage,
+    required this.onTogglePauseInternet,
     required this.onToggleLock,
     required this.onShutdown,
     required this.onCancelShutdown,
+    required this.onResolveApproval,
   });
 
   final DeviceStatus device;
@@ -678,9 +712,12 @@ class _DeviceCard extends StatelessWidget {
   final VoidCallback onGrantTime;
   final VoidCallback onDeny;
   final VoidCallback onSendMessage;
+  final VoidCallback onTogglePauseInternet;
   final VoidCallback onToggleLock;
   final VoidCallback onShutdown;
   final VoidCallback onCancelShutdown;
+  final void Function(ApprovalRequest request, String decision)
+      onResolveApproval;
 
   @override
   Widget build(BuildContext context) {
@@ -864,12 +901,101 @@ class _DeviceCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                if (device.isInFocusMode(now) || device.isInParentMode(now)) ...[
+                if (device.isInFocusMode(now) ||
+                    device.isInParentMode(now) ||
+                    device.isInternetPaused(now) ||
+                    device.isInExamMode(now)) ...[
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
+                      if (device.isInternetPaused(now))
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEA580C).withValues(
+                              alpha: appColors.isDark ? 0.24 : 0.12,
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFFEA580C).withValues(
+                                alpha: 0.48,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.wifi_off_rounded,
+                                size: 16,
+                                color: Color(0xFFEA580C),
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  device.pauseInternetUntilUtc != null
+                                      ? 'Đang cắt mạng — Mở máy offline (đến ${DateFormat('HH:mm').format(device.pauseInternetUntilUtc!.toLocal())})'
+                                      : 'Đang cắt mạng — Mở máy offline',
+                                  style: AppTheme.tabular(
+                                    const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFFEA580C),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (device.isInExamMode(now))
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0D9488).withValues(
+                              alpha: appColors.isDark ? 0.24 : 0.12,
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFF0D9488).withValues(
+                                alpha: 0.48,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.workspace_premium_rounded,
+                                size: 16,
+                                color: Color(0xFF0D9488),
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  device.examModeUntilUtc != null
+                                      ? 'Đang ở Chế độ Mùa thi — còn ${device.remainingExamModeMinutes(now)} phút'
+                                      : 'Đang ở Chế độ Mùa thi',
+                                  style: AppTheme.tabular(
+                                    const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF0D9488),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       if (device.isInFocusMode(now))
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -1084,6 +1210,20 @@ class _DeviceCard extends StatelessWidget {
                     ),
                   ),
                 ],
+                if (device.activePendingApprovalRequests.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  ...device.activePendingApprovalRequests.map(
+                    (req) => Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: ApprovalRequestCard(
+                        request: req,
+                        enabled: !isSendingCommand && !isSelectionMode,
+                        onDecision: (decision) =>
+                            onResolveApproval(req, decision),
+                      ),
+                    ),
+                  ),
+                ],
                 if (isAlertHighlight) ...[
                   const SizedBox(height: 14),
                   Container(
@@ -1202,6 +1342,22 @@ class _DeviceCard extends StatelessWidget {
                       ),
                       Expanded(
                         child: _QuickDockActionTile(
+                          icon: device.isInternetPaused(now)
+                              ? Icons.wifi_rounded
+                              : Icons.wifi_off_rounded,
+                          label: device.isInternetPaused(now)
+                              ? 'Mở mạng'
+                              : 'Cắt mạng',
+                          accentColor: device.isInternetPaused(now)
+                              ? AppColors.emerald
+                              : const Color(0xFFEA580C),
+                          emphasized: device.isInternetPaused(now),
+                          enabled: !isSendingCommand && !isSelectionMode,
+                          onPressed: onTogglePauseInternet,
+                        ),
+                      ),
+                      Expanded(
+                        child: _QuickDockActionTile(
                           icon: device.isLockedByParent
                               ? Icons.lock_open_rounded
                               : Icons.lock_rounded,
@@ -1222,7 +1378,9 @@ class _DeviceCard extends StatelessWidget {
                           label: 'Tắt máy',
                           accentColor: AppColors.coral,
                           enabled:
-                              online && !isSendingCommand && !isSelectionMode,
+                              (online || shutdownRemainingSeconds != null) &&
+                              !isSendingCommand &&
+                              !isSelectionMode,
                           onPressed: onShutdown,
                         ),
                       ),

@@ -78,6 +78,7 @@ class FcmService {
         return 1; // Tab 2 — Lịch sử chặn
       case 'TIME_LIMIT':
       case 'EXTRA_TIME_REQUEST':
+      case 'APPROVAL_REQUEST':
       case 'CURFEW_SHUTDOWN':
       case 'WEEKLY_DIGEST':
         return 0; // Tab 1 — Tổng quan

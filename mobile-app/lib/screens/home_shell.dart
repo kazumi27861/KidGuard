@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/fcm_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/device_command_sheets.dart';
 import 'blocked_logs_screen.dart';
 import 'device_detail_screen.dart';
 import 'devices_screen.dart';
@@ -187,6 +188,14 @@ class _HomeShellState extends State<HomeShell> {
       return AppBar(
         title: _buildBrandedTitle(safeIndex),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.vpn_key_rounded),
+            tooltip: 'Mã truy cập 1 lần',
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              DeviceCommandSheets.showOneTimeCodeSheet(context);
+            },
+          ),
           PopupMenuButton<String>(
             tooltip: 'Quản lý thiết bị',
             onSelected: (value) {

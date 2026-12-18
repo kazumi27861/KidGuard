@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model — KidGuard (Self-Hosted & Cloud Shared v3.0.0)
+// Assumed Data Model — KidGuard (Self-Hosted & Cloud Shared v3.1.0)
 // ===============================================================
 //
 // Architecture:
@@ -49,9 +49,18 @@ rules_version = '2';
 //   - weekdayDailyQuotaMinutes: int (0..1440) - Mon-Fri daily screen-time quota
 //   - weekendDailyQuotaMinutes: int (0..1440) - Sat-Sun daily screen-time quota
 //   - autoUpdatePc: bool - enable silent SHA256-verified PC OTA auto-update (default true)
+//   - parentTotpSecret: string or null (empty or Base32 ^[A-Z2-7=]{8,128}$) - 2FA TOTP secret
+//   - requireOneTimeCodeOnPc: bool - require one-time TOTP/code on PC Parent Mode unlock
+//   - alwaysAllowedApps: list<string> (max 200 items) - apps excluded from quota/limits
+//   - blockedServices: list<string> (max 50 items) - quick-toggle blocked service IDs
+//   - examAllowedDomains: list<string> (max 500 items) - domains allowed during exam allowlist mode
 //
 // Collection: devices (root) or families/{familyUid}/devices
 // Document ID: {deviceId} (Admin SDK in self_hosted; familyUid auth in cloud_shared)
+// NOTE (self_hosted): the PC Agent (Admin SDK) writes nullable settings (weekendCurfewStart/End,
+// dailyQuotaEnabled, *DailyLimitMinutes, custom*Minutes, focusModeUntil, ...) and request.resource.data on
+// every parent update is the WHOLE merged document, so isValidDeviceUpdate accepts null for every
+// PC-writable nullable field, exactly like the cloud_shared validator isValidCloudDeviceWrite.
 // Telemetry fields (immutable from client in self_hosted; writable by familyUid in cloud_shared):
 //   - deviceId: string (1..128 chars)
 //   - isOnline: bool
@@ -92,11 +101,18 @@ rules_version = '2';
 //   - customWeekdayQuotaMinutes: int (0..1440) or null
 //   - customWeekendQuotaMinutes: int (0..1440) or null
 //   - lastActionSummary: string (0..300 chars)
+//   - perAppLimits: map (max 200 entries, nullable) - per-app daily limit overrides
+//   - todayOverride: map (max 10 entries, nullable) - same-day quota/bedtime override
+//   - pauseInternet: bool - immediate internet pause toggle
+//   - pauseInternetUntilUtc: timestamp or null - timed internet pause expiration
+//   - examAllowlistMode: bool - restrict web browsing to examAllowedDomains only
+//   - examModeUntilUtc: timestamp or null - timed exam allowlist expiration
+//   - pendingApprovalRequests: list<map> (max 10 items, nullable) - app/domain approval queue
 //
 // Subcollection: devices/{deviceId}/commands (or families/{familyUid}/devices/{deviceId}/commands)
 // Document ID: {commandId} (auto-ID)
 // Fields (immutable once created in self_hosted; status/processedAt updatable in cloud_shared):
-//   - type: string (required, immutable, enum of 13 valid remote commands)
+//   - type: string (required, immutable, enum of 14 valid remote commands)
 //   - status: string (required, 'PENDING' on create; 'DONE' or keep 'PENDING' on cloud_shared update)
 //   - createdAt: timestamp (required, immutable, must equal request.time on create)
 //   - processedAt: timestamp or null (optional, cloud_shared update only)
@@ -106,6 +122,10 @@ rules_version = '2';
 //   - delaySeconds: int (optional, 0..3600) - used by SHUTDOWN
 //   - actedBy: string (optional, 0..100 chars) - parent role label ('Bố', 'Mẹ', etc.)
 //   - useRewardBank: bool (optional) - whether GRANT_TIME deducted from rewardBankMinutes
+//   - requestId: string (optional, 0..128 chars) - used by RESOLVE_APPROVAL
+//   - decision: string (optional, 0..40 chars) - used by RESOLVE_APPROVAL
+//   - fileSha256: string (optional, 0..64 chars) - used by RESOLVE_APPROVAL
+//   - target: string (optional, 0..300 chars) - used by RESOLVE_APPROVAL
 //
 // Collection: blocked_logs (or families/{familyUid}/blocked_logs)
 // Document ID: {logId} (Admin SDK in self_hosted; familyUid auth in cloud_shared; immutable)
@@ -227,11 +247,38 @@ service cloud.firestore {
               data[field].size() <= maxLen);
     }
 
+    // Validate an optional nullable string field within [minLen, maxLen]
+    function isValidOptionalNullableString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string &&
+              data[field].size() >= minLen &&
+              data[field].size() <= maxLen);
+    }
+
     // Validate an optional nullable timestamp field
     function isValidOptionalNullableTimestamp(data, field) {
       return !(field in data) ||
              data[field] == null ||
              data[field] is timestamp;
+    }
+
+    // Validate an optional nullable timestamp or ISO string field (for nested list maps)
+    function isValidOptionalNullableTimestampOrIso(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] is timestamp ||
+             (data[field] is string && data[field].size() <= 64);
+    }
+
+    // Validate optional nullable Base32 TOTP secret
+    function isValidOptionalNullableTotpSecret(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string &&
+              data[field].size() <= 128 &&
+              (data[field].size() == 0 ||
+               data[field].matches('^[A-Z2-7=]{8,128}$')));
     }
 
     // Validate optional SHA-256 hex PIN hash (or empty string if unset)
@@ -300,6 +347,61 @@ service cloud.firestore {
               data[field].size() <= 30 &&
               (data[field].size() == 0 || isValidFocusScheduleItem(data[field][0])) &&
               (data[field].size() <= 1 || isValidFocusScheduleItem(data[field][data[field].size() - 1])));
+    }
+
+    // Validate optional nullable todayOverride map on devices/{deviceId}
+    function isValidOptionalNullableTodayOverride(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is map &&
+              data[field].size() <= 10 &&
+              data[field].keys().hasOnly([
+                'date',
+                'extraQuotaMinutes',
+                'bedtimeExtensionMinutes',
+                'disableBedtimeToday',
+                'updatedBy'
+              ]) &&
+              isValidOptionalNullableString(data[field], 'date', 0, 20) &&
+              isValidOptionalNullableInt(data[field], 'extraQuotaMinutes', -1440, 1440) &&
+              isValidOptionalNullableInt(data[field], 'bedtimeExtensionMinutes', -1440, 1440) &&
+              isValidOptionalNullableBool(data[field], 'disableBedtimeToday') &&
+              isValidOptionalNullableString(data[field], 'updatedBy', 0, 100));
+    }
+
+    // Validate a single pending approval request map item
+    function isValidApprovalRequestItem(item) {
+      return item is map &&
+             item.keys().hasOnly([
+               'requestId',
+               'type',
+               'target',
+               'fileSha256',
+               'reason',
+               'createdAtUtc',
+               'status',
+               'resolvedBy',
+               'resolvedAtUtc'
+             ]) &&
+             isValidOptionalNullableString(item, 'requestId', 0, 128) &&
+             isValidOptionalNullableString(item, 'type', 0, 40) &&
+             isValidOptionalNullableString(item, 'target', 0, 500) &&
+             isValidOptionalNullableString(item, 'fileSha256', 0, 64) &&
+             isValidOptionalNullableString(item, 'reason', 0, 500) &&
+             isValidOptionalNullableTimestampOrIso(item, 'createdAtUtc') &&
+             isValidOptionalNullableString(item, 'status', 0, 40) &&
+             isValidOptionalNullableString(item, 'resolvedBy', 0, 100) &&
+             isValidOptionalNullableTimestampOrIso(item, 'resolvedAtUtc');
+    }
+
+    // Validate optional nullable pendingApprovalRequests list (bounded <= 10; checks boundary items)
+    function isValidOptionalNullablePendingApprovals(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is list &&
+              data[field].size() <= 10 &&
+              (data[field].size() == 0 || isValidApprovalRequestItem(data[field][0])) &&
+              (data[field].size() <= 1 || isValidApprovalRequestItem(data[field][data[field].size() - 1])));
     }
 
     // Validate latestWeeklyDigest map structure
@@ -377,7 +479,12 @@ service cloud.firestore {
                'weekendDailyLimitMinutes',
                'weekdayDailyQuotaMinutes',
                'weekendDailyQuotaMinutes',
-               'autoUpdatePc'
+               'autoUpdatePc',
+               'parentTotpSecret',
+               'requireOneTimeCodeOnPc',
+               'alwaysAllowedApps',
+               'blockedServices',
+               'examAllowedDomains'
              ]) &&
              isValidOptionalInt(data, 'maxContinuousMinutes', 1, 1440) &&
              isValidOptionalInt(data, 'resetBreakMinutes', 1, 1440) &&
@@ -405,7 +512,12 @@ service cloud.firestore {
              isValidOptionalInt(data, 'weekendDailyLimitMinutes', 0, 1440) &&
              isValidOptionalInt(data, 'weekdayDailyQuotaMinutes', 0, 1440) &&
              isValidOptionalInt(data, 'weekendDailyQuotaMinutes', 0, 1440) &&
-             isValidOptionalBool(data, 'autoUpdatePc');
+             isValidOptionalBool(data, 'autoUpdatePc') &&
+             isValidOptionalNullableTotpSecret(data, 'parentTotpSecret') &&
+             isValidOptionalBool(data, 'requireOneTimeCodeOnPc') &&
+             isValidOptionalList(data, 'alwaysAllowedApps', 200) &&
+             isValidOptionalList(data, 'blockedServices', 50) &&
+             isValidOptionalList(data, 'examAllowedDomains', 500);
     }
 
     // Validate devices/{deviceId} document on parent update
@@ -425,6 +537,7 @@ service cloud.firestore {
                'dailyDate',
                'dailyTotalActiveSeconds',
                'dailyAppUsage',
+               'dailyHistory',
                'weeklyUsage',
                'weeklyHistory',
                'latestWeeklyDigest',
@@ -449,7 +562,14 @@ service cloud.firestore {
                'weekendDailyLimitMinutes',
                'customWeekdayQuotaMinutes',
                'customWeekendQuotaMinutes',
-               'lastActionSummary'
+               'lastActionSummary',
+               'perAppLimits',
+               'todayOverride',
+               'pauseInternet',
+               'pauseInternetUntilUtc',
+               'examAllowlistMode',
+               'examModeUntilUtc',
+               'pendingApprovalRequests'
              ]) &&
              // Protect PC Agent telemetry fields from client tampering
              areImmutableFieldsUnchanged([
@@ -466,11 +586,13 @@ service cloud.firestore {
                'dailyDate',
                'dailyTotalActiveSeconds',
                'dailyAppUsage',
+               'dailyHistory',
                'weeklyUsage',
                'weeklyHistory',
                'latestWeeklyDigest',
                'isLockedByParent'
              ]) &&
+             isValidOptionalNullableMap(data, 'dailyHistory', 100) &&
              (!('weeklyHistory' in data) ||
               data.weeklyHistory == null ||
               data.weeklyHistory is map) &&
@@ -481,23 +603,30 @@ service cloud.firestore {
              isValidOptionalNullableInt(data, 'customMaxContinuousMinutes', 1, 1440) &&
              isValidOptionalNullableInt(data, 'customResetBreakMinutes', 1, 1440) &&
              isValidOptionalBool(data, 'curfewEnabled') &&
-             isValidOptionalCurfewTime(data, 'curfewStart') &&
-             isValidOptionalCurfewTime(data, 'curfewEnd') &&
-             isValidOptionalCurfewTime(data, 'weekendCurfewStart') &&
-             isValidOptionalCurfewTime(data, 'weekendCurfewEnd') &&
+             isValidOptionalNullableCurfewTime(data, 'curfewStart') &&
+             isValidOptionalNullableCurfewTime(data, 'curfewEnd') &&
+             isValidOptionalNullableCurfewTime(data, 'weekendCurfewStart') &&
+             isValidOptionalNullableCurfewTime(data, 'weekendCurfewEnd') &&
              (!('curfewAction' in data) ||
               data.curfewAction in ['LOCK_SCREEN', 'SHUTDOWN']) &&
              isValidOptionalNullableTimestamp(data, 'focusModeUntil') &&
              isValidOptionalFocusSchedules(data, 'focusSchedules') &&
              isValidOptionalBool(data, 'allowEducationalYoutubeInFocus') &&
              isValidOptionalNullableTimestamp(data, 'parentModeUntil') &&
-             isValidOptionalInt(data, 'rewardBankMinutes', 0, 10000) &&
-             isValidOptionalBool(data, 'dailyQuotaEnabled') &&
+             isValidOptionalInt(data, 'rewardBankMinutes', 0, 100000) &&
+             isValidOptionalNullableBool(data, 'dailyQuotaEnabled') &&
              isValidOptionalNullableInt(data, 'weekdayDailyLimitMinutes', 0, 1440) &&
              isValidOptionalNullableInt(data, 'weekendDailyLimitMinutes', 0, 1440) &&
              isValidOptionalNullableInt(data, 'customWeekdayQuotaMinutes', 0, 1440) &&
              isValidOptionalNullableInt(data, 'customWeekendQuotaMinutes', 0, 1440) &&
-             isValidOptionalString(data, 'lastActionSummary', 0, 300);
+             isValidOptionalString(data, 'lastActionSummary', 0, 300) &&
+             isValidOptionalNullableMap(data, 'perAppLimits', 200) &&
+             isValidOptionalNullableTodayOverride(data, 'todayOverride') &&
+             isValidOptionalBool(data, 'pauseInternet') &&
+             isValidOptionalNullableTimestamp(data, 'pauseInternetUntilUtc') &&
+             isValidOptionalBool(data, 'examAllowlistMode') &&
+             isValidOptionalNullableTimestamp(data, 'examModeUntilUtc') &&
+             isValidOptionalNullablePendingApprovals(data, 'pendingApprovalRequests');
     }
 
     // Validate devices/{deviceId}/commands/{commandId} on parent create
@@ -515,7 +644,8 @@ service cloud.firestore {
         'LOCK_NOW',
         'UNLOCK_NOW',
         'REFRESH_CONFIG',
-        'SET_PARENT_MODE'
+        'SET_PARENT_MODE',
+        'RESOLVE_APPROVAL'
       ];
 
       return hasOnlyAllowedFields([
@@ -527,7 +657,11 @@ service cloud.firestore {
                'requireClose',
                'delaySeconds',
                'actedBy',
-               'useRewardBank'
+               'useRewardBank',
+               'requestId',
+               'decision',
+               'fileSha256',
+               'target'
              ]) &&
              hasRequiredFields(['type', 'status', 'createdAt']) &&
              data.type is string &&
@@ -542,7 +676,11 @@ service cloud.firestore {
              isValidOptionalBool(data, 'requireClose') &&
              isValidOptionalInt(data, 'delaySeconds', 0, 3600) &&
              isValidOptionalString(data, 'actedBy', 0, 100) &&
-             isValidOptionalBool(data, 'useRewardBank');
+             isValidOptionalBool(data, 'useRewardBank') &&
+             isValidOptionalString(data, 'requestId', 0, 128) &&
+             isValidOptionalString(data, 'decision', 0, 40) &&
+             isValidOptionalString(data, 'fileSha256', 0, 64) &&
+             isValidOptionalString(data, 'target', 0, 300);
     }
 
     // Validate families/{familyUid}/devices/{deviceId} on create/update in cloud_shared mode
@@ -588,7 +726,14 @@ service cloud.firestore {
                'weekendDailyLimitMinutes',
                'customWeekdayQuotaMinutes',
                'customWeekendQuotaMinutes',
-               'lastActionSummary'
+               'lastActionSummary',
+               'perAppLimits',
+               'todayOverride',
+               'pauseInternet',
+               'pauseInternetUntilUtc',
+               'examAllowlistMode',
+               'examModeUntilUtc',
+               'pendingApprovalRequests'
              ]) &&
              data.size() > 0 &&
              isValidOptionalString(data, 'deviceId', 1, 128) &&
@@ -631,7 +776,14 @@ service cloud.firestore {
              isValidOptionalNullableInt(data, 'weekendDailyLimitMinutes', 0, 1440) &&
              isValidOptionalNullableInt(data, 'customWeekdayQuotaMinutes', 0, 1440) &&
              isValidOptionalNullableInt(data, 'customWeekendQuotaMinutes', 0, 1440) &&
-             isValidOptionalString(data, 'lastActionSummary', 0, 300);
+             isValidOptionalString(data, 'lastActionSummary', 0, 300) &&
+             isValidOptionalNullableMap(data, 'perAppLimits', 200) &&
+             isValidOptionalNullableTodayOverride(data, 'todayOverride') &&
+             isValidOptionalBool(data, 'pauseInternet') &&
+             isValidOptionalNullableTimestamp(data, 'pauseInternetUntilUtc') &&
+             isValidOptionalBool(data, 'examAllowlistMode') &&
+             isValidOptionalNullableTimestamp(data, 'examModeUntilUtc') &&
+             isValidOptionalNullablePendingApprovals(data, 'pendingApprovalRequests');
     }
 
     // Validate families/{familyUid}/devices/{deviceId}/commands/{commandId} on cloud_shared update
@@ -646,6 +798,10 @@ service cloud.firestore {
                'delaySeconds',
                'actedBy',
                'useRewardBank',
+               'requestId',
+               'decision',
+               'fileSha256',
+               'target',
                'processedAt'
              ]) &&
              hasRequiredFields(['type', 'status', 'createdAt']) &&
@@ -657,7 +813,11 @@ service cloud.firestore {
                'requireClose',
                'delaySeconds',
                'actedBy',
-               'useRewardBank'
+               'useRewardBank',
+               'requestId',
+               'decision',
+               'fileSha256',
+               'target'
              ]) &&
              data.diff(resource.data).affectedKeys().hasOnly(['status', 'processedAt']) &&
              data.type is string &&
