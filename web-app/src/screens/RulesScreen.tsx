@@ -425,29 +425,29 @@ export function RulesScreen({ globalConfig, onShowToast }: RulesScreenProps) {
                   aria-checked={isBlocked}
                   disabled={isBusy}
                   onClick={() => void handleToggleService(service.id, service.label, !isBlocked)}
-                  className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-3 text-left transition disabled:opacity-60 ${
+                  className={`flex flex-col gap-1.5 rounded-2xl border p-3 text-left transition disabled:opacity-60 ${
                     isBlocked
                       ? 'border-rose-300 bg-rose-50/90 text-rose-900 shadow-sm dark:border-rose-500/50 dark:bg-rose-500/15 dark:text-rose-100'
                       : 'border-kg-lightBorder bg-kg-lightBg/80 text-slate-800 hover:border-indigo-300 dark:border-kg-darkBorder dark:bg-kg-darkSubtle/60 dark:text-slate-100'
                   }`}
                 >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold">{service.label}</p>
-                    <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                      {isBlocked ? 'Đang chặn' : service.subtitle}
-                    </p>
-                  </div>
-                  <span
-                    className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors ${
-                      isBlocked ? 'bg-rose-600' : 'bg-slate-300 dark:bg-slate-600'
-                    }`}
-                  >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <p className="text-sm font-bold leading-snug">{service.label}</p>
                     <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                        isBlocked ? 'translate-x-5' : 'translate-x-1'
+                      className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors ${
+                        isBlocked ? 'bg-rose-600' : 'bg-slate-300 dark:bg-slate-600'
                       }`}
-                    />
-                  </span>
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                          isBlocked ? 'translate-x-5' : 'translate-x-1'
+                        }`}
+                      />
+                    </span>
+                  </div>
+                  <p className="text-xs leading-snug text-slate-500 dark:text-slate-400">
+                    {isBlocked ? 'Đang chặn' : service.subtitle}
+                  </p>
                 </button>
               );
             })}

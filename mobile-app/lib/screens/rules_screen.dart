@@ -161,68 +161,65 @@ class _RulesScreenState extends State<RulesScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _domainKeywordFilterController,
-                        onChanged: (value) {
-                          setState(() {
-                            _domainKeywordFilter = value.trim().toLowerCase();
-                          });
-                        },
-                        decoration: InputDecoration(
-                          hintText: 'Lọc nhanh trong danh sách...',
-                          prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                          suffixIcon: _domainKeywordFilter.isEmpty
-                              ? null
-                              : IconButton(
-                                  icon: const Icon(Icons.clear_rounded, size: 18),
-                                  onPressed: () {
-                                    _domainKeywordFilterController.clear();
-                                    setState(() {
-                                      _domainKeywordFilter = '';
-                                    });
-                                  },
-                                ),
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
+                TextField(
+                  controller: _domainKeywordFilterController,
+                  onChanged: (value) {
+                    setState(() {
+                      _domainKeywordFilter = value.trim().toLowerCase();
+                    });
+                  },
+                  decoration: InputDecoration(
+                    hintText: 'Lọc nhanh trong danh sách...',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: _domainKeywordFilter.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.clear_rounded, size: 18),
+                            onPressed: () {
+                              _domainKeywordFilterController.clear();
+                              setState(() {
+                                _domainKeywordFilter = '';
+                              });
+                            },
                           ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(999),
-                            borderSide: BorderSide(
-                              color: AppColors.of(context).cardBorder,
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(999),
-                            borderSide: BorderSide(
-                              color: AppColors.of(context).accent,
-                              width: 1.6,
-                            ),
-                          ),
-                        ),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(
+                        color: AppColors.of(context).cardBorder,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      onPressed: _isMutating
-                          ? null
-                          : () => _runMutation(
-                              () => FirestoreService.instance
-                                  .restoreDefaultBlockedDomainKeywords(),
-                              null,
-                              'Đã nạp bổ sung từ khóa chặn tên miền mặc định.',
-                            ),
-                      icon: const Icon(Icons.restore_rounded, size: 18),
-                      label: const Text('Nạp mặc định'),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(
+                        color: AppColors.of(context).accent,
+                        width: 1.6,
+                      ),
                     ),
-                  ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _isMutating
+                        ? null
+                        : () => _runMutation(
+                            () => FirestoreService.instance
+                                .restoreDefaultBlockedDomainKeywords(),
+                            null,
+                            'Đã nạp bổ sung từ khóa chặn tên miền mặc định.',
+                          ),
+                    icon: const Icon(Icons.restore_rounded, size: 18),
+                    label: const Text('Nạp lại từ khóa mặc định'),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 _ChipList(
@@ -783,7 +780,10 @@ class _QuickServiceBlockCard extends StatelessWidget {
           LayoutBuilder(
             builder: (context, constraints) {
               const spacing = 10.0;
-              final tileWidth = (constraints.maxWidth - spacing) / 2;
+              final columns = constraints.maxWidth >= 260 ? 2 : 1;
+              final tileWidth = columns == 2
+                  ? (constraints.maxWidth - spacing) / 2
+                  : constraints.maxWidth;
               return Wrap(
                 spacing: spacing,
                 runSpacing: spacing,
@@ -804,10 +804,7 @@ class _QuickServiceBlockCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(16),
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 180),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
+                            padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
                               color: isBlocked
                                   ? AppColors.coral.withValues(
@@ -824,72 +821,76 @@ class _QuickServiceBlockCard extends StatelessWidget {
                                 width: isBlocked ? 1.4 : 1.0,
                               ),
                             ),
-                            child: Row(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                Container(
-                                  width: 34,
-                                  height: 34,
-                                  decoration: BoxDecoration(
-                                    color: (isBlocked
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 36,
+                                      height: 36,
+                                      decoration: BoxDecoration(
+                                        color: (isBlocked
+                                                ? AppColors.coral
+                                                : brandColor)
+                                            .withValues(alpha: 0.16),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Icon(
+                                        _iconForService(service.id),
+                                        size: 20,
+                                        color: isBlocked
                                             ? AppColors.coral
-                                            : brandColor)
-                                        .withValues(alpha: 0.16),
-                                    borderRadius: BorderRadius.circular(10),
+                                            : brandColor,
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    SizedBox(
+                                      width: 46,
+                                      height: 28,
+                                      child: FittedBox(
+                                        fit: BoxFit.contain,
+                                        child: Switch(
+                                          value: isBlocked,
+                                          activeThumbColor: AppColors.coral,
+                                          materialTapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          onChanged: isBusy
+                                              ? null
+                                              : (val) => onToggle(
+                                                  service.id,
+                                                  service.label,
+                                                  val,
+                                                ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  service.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14.5,
                                   ),
-                                  child: Icon(
-                                    _iconForService(service.id),
-                                    size: 18,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  isBlocked ? 'Đang chặn' : service.subtitle,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: textTheme.bodySmall?.copyWith(
+                                    fontSize: 12,
                                     color: isBlocked
                                         ? AppColors.coral
-                                        : brandColor,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        service.label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: textTheme.titleSmall?.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                      Text(
-                                        isBlocked ? 'Đang chặn' : service.subtitle,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: textTheme.labelSmall?.copyWith(
-                                          color: isBlocked
-                                              ? AppColors.coral
-                                              : appColors.secondaryText,
-                                          fontWeight: isBlocked
-                                              ? FontWeight.w700
-                                              : FontWeight.normal,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Transform.scale(
-                                  scale: 0.82,
-                                  alignment: Alignment.centerRight,
-                                  child: Switch(
-                                    value: isBlocked,
-                                    activeThumbColor: AppColors.coral,
-                                    materialTapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    onChanged: isBusy
-                                        ? null
-                                        : (val) => onToggle(
-                                            service.id,
-                                            service.label,
-                                            val,
-                                          ),
+                                        : appColors.secondaryText,
+                                    fontWeight: isBlocked
+                                        ? FontWeight.w700
+                                        : FontWeight.normal,
                                   ),
                                 ),
                               ],

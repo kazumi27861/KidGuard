@@ -703,28 +703,74 @@ class DeviceCommandSheets {
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        ChoiceChip(
-                          label: const Text('Đếm ngược 60 giây (để con lưu bài)'),
-                          selected: delaySeconds == 60,
-                          onSelected: (_) {
-                            setDialogState(() {
-                              delaySeconds = 60;
-                            });
-                          },
-                        ),
-                        ChoiceChip(
-                          label: const Text('Đếm ngược 10 giây (tắt nhanh)'),
-                          selected: delaySeconds == 10,
-                          onSelected: (_) {
-                            setDialogState(() {
-                              delaySeconds = 10;
-                            });
-                          },
-                        ),
+                        for (final option in const <({int seconds, String label})>[
+                          (
+                            seconds: 60,
+                            label: 'Đếm ngược 60 giây (để con lưu bài)',
+                          ),
+                          (seconds: 10, label: 'Đếm ngược 10 giây (tắt nhanh)'),
+                        ]) ...[
+                          if (option.seconds == 10) const SizedBox(height: 8),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () {
+                              setDialogState(() {
+                                delaySeconds = option.seconds;
+                              });
+                            },
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: delaySeconds == option.seconds
+                                    ? colorScheme.primaryContainer.withValues(
+                                        alpha: 0.45,
+                                      )
+                                    : colorScheme.surfaceContainerHighest
+                                        .withValues(alpha: 0.35),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: delaySeconds == option.seconds
+                                      ? colorScheme.primary
+                                      : colorScheme.outlineVariant,
+                                  width: delaySeconds == option.seconds ? 1.5 : 1,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    delaySeconds == option.seconds
+                                        ? Icons.check_circle_rounded
+                                        : Icons.radio_button_unchecked_rounded,
+                                    size: 20,
+                                    color: delaySeconds == option.seconds
+                                        ? colorScheme.primary
+                                        : colorScheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      option.label,
+                                      softWrap: true,
+                                      style: TextStyle(
+                                        fontWeight:
+                                            delaySeconds == option.seconds
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 14),
