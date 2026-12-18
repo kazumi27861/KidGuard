@@ -165,23 +165,6 @@ service cloud.firestore {
              request.auth.uid == familyUid;
     }
 
-    // Check if user owns the resource (standard helper)
-    function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
-    }
-
-    // Verify UID hasn't been tampered with on create (standard helper)
-    function uidUnchanged() {
-      return !('uid' in request.resource.data) ||
-             request.resource.data.uid == request.auth.uid;
-    }
-
-    // Ensure uid field is not modified on update (standard helper)
-    function uidNotModified() {
-      return !('uid' in request.resource.data) ||
-             request.resource.data.uid == resource.data.uid;
-    }
-
     // Validate required fields exist
     function hasRequiredFields(fields) {
       return request.resource.data.keys().hasAll(fields);
@@ -197,14 +180,10 @@ service cloud.firestore {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
     }
 
-    // Validate a list type and maximum size bound
-    function isValidList(listVal, maxSize) {
-      return listVal is list && listVal.size() <= maxSize;
-    }
-
     // Validate an optional list field (if present, must be a list within maxSize)
     function isValidOptionalList(data, field, maxSize) {
-      return !(field in data) || isValidList(data[field], maxSize);
+      return !(field in data) ||
+             (data[field] is list && data[field].size() <= maxSize);
     }
 
     // Validate an optional boolean field
@@ -212,30 +191,9 @@ service cloud.firestore {
       return !(field in data) || data[field] is bool;
     }
 
-    // Validate an optional nullable boolean field
-    function isValidOptionalNullableBool(data, field) {
-      return !(field in data) ||
-             data[field] == null ||
-             data[field] is bool;
-    }
-
-    // Validate an optional nullable map field within maxSize entries
-    function isValidOptionalNullableMap(data, field, maxSize) {
-      return !(field in data) ||
-             data[field] == null ||
-             (data[field] is map && data[field].size() <= maxSize);
-    }
-
     // Validate an optional integer field within [minVal, maxVal]
     function isValidOptionalInt(data, field, minVal, maxVal) {
       return !(field in data) ||
-             (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
-    }
-
-    // Validate an optional nullable integer field within [minVal, maxVal]
-    function isValidOptionalNullableInt(data, field, minVal, maxVal) {
-      return !(field in data) ||
-             data[field] == null ||
              (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
     }
 
@@ -247,28 +205,11 @@ service cloud.firestore {
               data[field].size() <= maxLen);
     }
 
-    // Validate an optional nullable string field within [minLen, maxLen]
-    function isValidOptionalNullableString(data, field, minLen, maxLen) {
-      return !(field in data) ||
-             data[field] == null ||
-             (data[field] is string &&
-              data[field].size() >= minLen &&
-              data[field].size() <= maxLen);
-    }
-
     // Validate an optional nullable timestamp field
     function isValidOptionalNullableTimestamp(data, field) {
       return !(field in data) ||
              data[field] == null ||
              data[field] is timestamp;
-    }
-
-    // Validate an optional nullable timestamp or ISO string field (for nested list maps)
-    function isValidOptionalNullableTimestampOrIso(data, field) {
-      return !(field in data) ||
-             data[field] == null ||
-             data[field] is timestamp ||
-             (data[field] is string && data[field].size() <= 64);
     }
 
     // Validate optional nullable Base32 TOTP secret
@@ -288,162 +229,6 @@ service cloud.firestore {
               (data[field].size() == 0 ||
                (data[field].size() == 64 &&
                 data[field].matches('^[a-fA-F0-9]{64}$'))));
-    }
-
-    // Validate optional curfew time string: empty '' or 24-hour 'HH:MM'
-    function isValidOptionalCurfewTime(data, field) {
-      return !(field in data) ||
-             (data[field] is string &&
-              (data[field].size() == 0 ||
-               data[field].matches('^([01]\\d|2[0-3]):[0-5]\\d$')));
-    }
-
-    // Validate optional nullable curfew time string: null, empty '', or 24-hour 'HH:MM'
-    function isValidOptionalNullableCurfewTime(data, field) {
-      return !(field in data) ||
-             data[field] == null ||
-             (data[field] is string &&
-              (data[field].size() == 0 ||
-               data[field].matches('^([01]\\d|2[0-3]):[0-5]\\d$')));
-    }
-
-    // Validate a single Focus Mode schedule map inside devices/{deviceId}.focusSchedules
-    function isValidFocusScheduleItem(item) {
-      return item is map &&
-             item.keys().hasOnly([
-               'id',
-               'name',
-               'daysOfWeek',
-               'startTime',
-               'endTime',
-               'enabled'
-             ]) &&
-             item.keys().hasAll([
-               'id',
-               'name',
-               'daysOfWeek',
-               'startTime',
-               'endTime',
-               'enabled'
-             ]) &&
-             item.id is string &&
-             item.id.size() <= 100 &&
-             item.name is string &&
-             item.name.size() <= 100 &&
-             item.daysOfWeek is list &&
-             item.daysOfWeek.size() <= 7 &&
-             item.daysOfWeek.hasOnly([1, 2, 3, 4, 5, 6, 7]) &&
-             item.startTime is string &&
-             item.startTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$') &&
-             item.endTime is string &&
-             item.endTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$') &&
-             item.enabled is bool;
-    }
-
-    // Validate optional focusSchedules list (bounded <= 30; checks boundary items within CEL limits)
-    function isValidOptionalFocusSchedules(data, field) {
-      return !(field in data) ||
-             (data[field] is list &&
-              data[field].size() <= 30 &&
-              (data[field].size() == 0 || isValidFocusScheduleItem(data[field][0])) &&
-              (data[field].size() <= 1 || isValidFocusScheduleItem(data[field][data[field].size() - 1])));
-    }
-
-    // Validate optional nullable todayOverride map on devices/{deviceId}
-    function isValidOptionalNullableTodayOverride(data, field) {
-      return !(field in data) ||
-             data[field] == null ||
-             (data[field] is map &&
-              data[field].size() <= 10 &&
-              data[field].keys().hasOnly([
-                'date',
-                'extraQuotaMinutes',
-                'bedtimeExtensionMinutes',
-                'disableBedtimeToday',
-                'updatedBy'
-              ]) &&
-              isValidOptionalNullableString(data[field], 'date', 0, 20) &&
-              isValidOptionalNullableInt(data[field], 'extraQuotaMinutes', -1440, 1440) &&
-              isValidOptionalNullableInt(data[field], 'bedtimeExtensionMinutes', -1440, 1440) &&
-              isValidOptionalNullableBool(data[field], 'disableBedtimeToday') &&
-              isValidOptionalNullableString(data[field], 'updatedBy', 0, 100));
-    }
-
-    // Validate a single pending approval request map item
-    function isValidApprovalRequestItem(item) {
-      return item is map &&
-             item.keys().hasOnly([
-               'requestId',
-               'type',
-               'target',
-               'fileSha256',
-               'reason',
-               'createdAtUtc',
-               'status',
-               'resolvedBy',
-               'resolvedAtUtc'
-             ]) &&
-             isValidOptionalNullableString(item, 'requestId', 0, 128) &&
-             isValidOptionalNullableString(item, 'type', 0, 40) &&
-             isValidOptionalNullableString(item, 'target', 0, 500) &&
-             isValidOptionalNullableString(item, 'fileSha256', 0, 64) &&
-             isValidOptionalNullableString(item, 'reason', 0, 500) &&
-             isValidOptionalNullableTimestampOrIso(item, 'createdAtUtc') &&
-             isValidOptionalNullableString(item, 'status', 0, 40) &&
-             isValidOptionalNullableString(item, 'resolvedBy', 0, 100) &&
-             isValidOptionalNullableTimestampOrIso(item, 'resolvedAtUtc');
-    }
-
-    // Validate optional nullable pendingApprovalRequests list (bounded <= 10; checks boundary items)
-    function isValidOptionalNullablePendingApprovals(data, field) {
-      return !(field in data) ||
-             data[field] == null ||
-             (data[field] is list &&
-              data[field].size() <= 10 &&
-              (data[field].size() == 0 || isValidApprovalRequestItem(data[field][0])) &&
-              (data[field].size() <= 1 || isValidApprovalRequestItem(data[field][data[field].size() - 1])));
-    }
-
-    // Validate latestWeeklyDigest map structure
-    function isValidWeeklyDigest(digest) {
-      return digest is map &&
-             digest.keys().hasOnly([
-               'weekLabel',
-               'totalActiveMinutes',
-               'diffPercent',
-               'rewardBankMinutes',
-               'blockedCount',
-               'securityAlertCount',
-               'generatedAt'
-             ]) &&
-             digest.keys().hasAll([
-               'weekLabel',
-               'totalActiveMinutes',
-               'diffPercent',
-               'rewardBankMinutes',
-               'blockedCount',
-               'securityAlertCount'
-             ]) &&
-             digest.weekLabel is string &&
-             digest.weekLabel.size() <= 100 &&
-             digest.totalActiveMinutes is int &&
-             digest.totalActiveMinutes >= 0 &&
-             digest.totalActiveMinutes <= 100000 &&
-             digest.diffPercent is int &&
-             digest.diffPercent >= -1000000 &&
-             digest.diffPercent <= 1000000 &&
-             digest.rewardBankMinutes is int &&
-             digest.rewardBankMinutes >= 0 &&
-             digest.rewardBankMinutes <= 100000 &&
-             digest.blockedCount is int &&
-             digest.blockedCount >= 0 &&
-             digest.blockedCount <= 1000000 &&
-             digest.securityAlertCount is int &&
-             digest.securityAlertCount >= 0 &&
-             digest.securityAlertCount <= 1000000 &&
-             (!('generatedAt' in digest) ||
-              digest.generatedAt == null ||
-              digest.generatedAt is timestamp);
     }
 
     // ===============================================================
@@ -499,22 +284,9 @@ service cloud.firestore {
              isValidOptionalList(data, 'whitelistDomainKeywords', 1000) &&
              isValidOptionalList(data, 'whitelistTitleKeywords', 1000) &&
              isValidOptionalList(data, 'educationalYoutubeKeywords', 1000) &&
-             isValidOptionalBool(data, 'enforceSafeSearch') &&
-             isValidOptionalBool(data, 'enforceYoutubeRestrictedMode') &&
-             isValidOptionalBool(data, 'blockIncognito') &&
-             isValidOptionalBool(data, 'blockVpn') &&
-             isValidOptionalBool(data, 'blockVpnAndProxy') &&
-             isValidOptionalBool(data, 'blockExtraBrowsers') &&
-             isValidOptionalBool(data, 'blockUntrustedDownloadsExe') &&
-             isValidOptionalBool(data, 'eyeCareEnabled') &&
-             isValidOptionalBool(data, 'dailyQuotaEnabled') &&
-             isValidOptionalInt(data, 'weekdayDailyLimitMinutes', 0, 1440) &&
-             isValidOptionalInt(data, 'weekendDailyLimitMinutes', 0, 1440) &&
              isValidOptionalInt(data, 'weekdayDailyQuotaMinutes', 0, 1440) &&
              isValidOptionalInt(data, 'weekendDailyQuotaMinutes', 0, 1440) &&
-             isValidOptionalBool(data, 'autoUpdatePc') &&
              isValidOptionalNullableTotpSecret(data, 'parentTotpSecret') &&
-             isValidOptionalBool(data, 'requireOneTimeCodeOnPc') &&
              isValidOptionalList(data, 'alwaysAllowedApps', 200) &&
              isValidOptionalList(data, 'blockedServices', 50) &&
              isValidOptionalList(data, 'examAllowedDomains', 500);
@@ -592,41 +364,34 @@ service cloud.firestore {
                'latestWeeklyDigest',
                'isLockedByParent'
              ]) &&
-             isValidOptionalNullableMap(data, 'dailyHistory', 100) &&
+             (!('dailyHistory' in data) ||
+              data.dailyHistory == null ||
+              (data.dailyHistory is map && data.dailyHistory.size() <= 100)) &&
              (!('weeklyHistory' in data) ||
               data.weeklyHistory == null ||
-              data.weeklyHistory is map) &&
+              (data.weeklyHistory is map && data.weeklyHistory.size() <= 30)) &&
              (!('latestWeeklyDigest' in data) ||
               data.latestWeeklyDigest == null ||
-              isValidWeeklyDigest(data.latestWeeklyDigest)) &&
-             isValidOptionalString(data, 'deviceName', 1, 100) &&
-             isValidOptionalNullableInt(data, 'customMaxContinuousMinutes', 1, 1440) &&
-             isValidOptionalNullableInt(data, 'customResetBreakMinutes', 1, 1440) &&
-             isValidOptionalBool(data, 'curfewEnabled') &&
-             isValidOptionalNullableCurfewTime(data, 'curfewStart') &&
-             isValidOptionalNullableCurfewTime(data, 'curfewEnd') &&
-             isValidOptionalNullableCurfewTime(data, 'weekendCurfewStart') &&
-             isValidOptionalNullableCurfewTime(data, 'weekendCurfewEnd') &&
+              (data.latestWeeklyDigest is map && data.latestWeeklyDigest.size() <= 10)) &&
+             (!('deviceName' in data) ||
+              (data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 100)) &&
              (!('curfewAction' in data) ||
               data.curfewAction in ['LOCK_SCREEN', 'SHUTDOWN']) &&
-             isValidOptionalNullableTimestamp(data, 'focusModeUntil') &&
-             isValidOptionalFocusSchedules(data, 'focusSchedules') &&
-             isValidOptionalBool(data, 'allowEducationalYoutubeInFocus') &&
-             isValidOptionalNullableTimestamp(data, 'parentModeUntil') &&
-             isValidOptionalInt(data, 'rewardBankMinutes', 0, 100000) &&
-             isValidOptionalNullableBool(data, 'dailyQuotaEnabled') &&
-             isValidOptionalNullableInt(data, 'weekdayDailyLimitMinutes', 0, 1440) &&
-             isValidOptionalNullableInt(data, 'weekendDailyLimitMinutes', 0, 1440) &&
-             isValidOptionalNullableInt(data, 'customWeekdayQuotaMinutes', 0, 1440) &&
-             isValidOptionalNullableInt(data, 'customWeekendQuotaMinutes', 0, 1440) &&
-             isValidOptionalString(data, 'lastActionSummary', 0, 300) &&
-             isValidOptionalNullableMap(data, 'perAppLimits', 200) &&
-             isValidOptionalNullableTodayOverride(data, 'todayOverride') &&
-             isValidOptionalBool(data, 'pauseInternet') &&
-             isValidOptionalNullableTimestamp(data, 'pauseInternetUntilUtc') &&
-             isValidOptionalBool(data, 'examAllowlistMode') &&
-             isValidOptionalNullableTimestamp(data, 'examModeUntilUtc') &&
-             isValidOptionalNullablePendingApprovals(data, 'pendingApprovalRequests');
+             (!('focusSchedules' in data) ||
+              (data.focusSchedules is list && data.focusSchedules.size() <= 30)) &&
+             (!('rewardBankMinutes' in data) ||
+              (data.rewardBankMinutes is int && data.rewardBankMinutes >= 0 && data.rewardBankMinutes <= 100000)) &&
+             (!('lastActionSummary' in data) ||
+              (data.lastActionSummary is string && data.lastActionSummary.size() <= 300)) &&
+             (!('perAppLimits' in data) ||
+              data.perAppLimits == null ||
+              (data.perAppLimits is map && data.perAppLimits.size() <= 200)) &&
+             (!('todayOverride' in data) ||
+              data.todayOverride == null ||
+              (data.todayOverride is map && data.todayOverride.size() <= 10)) &&
+             (!('pendingApprovalRequests' in data) ||
+              data.pendingApprovalRequests == null ||
+              (data.pendingApprovalRequests is list && data.pendingApprovalRequests.size() <= 10));
     }
 
     // Validate devices/{deviceId}/commands/{commandId} on parent create
@@ -736,54 +501,49 @@ service cloud.firestore {
                'pendingApprovalRequests'
              ]) &&
              data.size() > 0 &&
-             isValidOptionalString(data, 'deviceId', 1, 128) &&
-             isValidOptionalString(data, 'deviceName', 1, 100) &&
-             isValidOptionalBool(data, 'isOnline') &&
-             isValidOptionalNullableTimestamp(data, 'lastHeartbeat') &&
-             isValidOptionalString(data, 'currentApp', 0, 300) &&
-             isValidOptionalString(data, 'currentWindowTitle', 0, 1000) &&
-             isValidOptionalInt(data, 'activeSeconds', 0, 10000000) &&
-             isValidOptionalInt(data, 'breakSeconds', 0, 10000000) &&
-             isValidOptionalInt(data, 'bonusSeconds', 0, 10000000) &&
-             isValidOptionalBool(data, 'isAlertShowing') &&
-             isValidOptionalNullableTimestamp(data, 'extraTimeRequestedAt') &&
-             isValidOptionalString(data, 'dailyDate', 0, 20) &&
-             isValidOptionalInt(data, 'dailyTotalActiveSeconds', 0, 10000000) &&
-             isValidOptionalNullableMap(data, 'dailyAppUsage', 500) &&
-             isValidOptionalNullableMap(data, 'dailyHistory', 100) &&
-             isValidOptionalNullableMap(data, 'weeklyUsage', 30) &&
-             isValidOptionalNullableMap(data, 'weeklyHistory', 30) &&
-             (!('latestWeeklyDigest' in data) ||
-              data.latestWeeklyDigest == null ||
-              isValidWeeklyDigest(data.latestWeeklyDigest)) &&
-             isValidOptionalBool(data, 'isLockedByParent') &&
-             isValidOptionalNullableInt(data, 'customMaxContinuousMinutes', 1, 1440) &&
-             isValidOptionalNullableInt(data, 'customResetBreakMinutes', 1, 1440) &&
-             isValidOptionalBool(data, 'curfewEnabled') &&
-             isValidOptionalNullableCurfewTime(data, 'curfewStart') &&
-             isValidOptionalNullableCurfewTime(data, 'curfewEnd') &&
-             isValidOptionalNullableCurfewTime(data, 'weekendCurfewStart') &&
-             isValidOptionalNullableCurfewTime(data, 'weekendCurfewEnd') &&
+             (!('deviceId' in data) ||
+              (data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 128)) &&
+             (!('deviceName' in data) ||
+              (data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 100)) &&
+             (!('isOnline' in data) || data.isOnline is bool) &&
+             (!('activeSeconds' in data) ||
+              (data.activeSeconds is int && data.activeSeconds >= 0 && data.activeSeconds <= 10000000)) &&
+             (!('breakSeconds' in data) ||
+              (data.breakSeconds is int && data.breakSeconds >= 0 && data.breakSeconds <= 10000000)) &&
+             (!('bonusSeconds' in data) ||
+              (data.bonusSeconds is int && data.bonusSeconds >= 0 && data.bonusSeconds <= 10000000)) &&
+             (!('rewardBankMinutes' in data) ||
+              (data.rewardBankMinutes is int && data.rewardBankMinutes >= 0 && data.rewardBankMinutes <= 100000)) &&
              (!('curfewAction' in data) ||
               data.curfewAction in ['LOCK_SCREEN', 'SHUTDOWN']) &&
-             isValidOptionalNullableTimestamp(data, 'focusModeUntil') &&
-             isValidOptionalFocusSchedules(data, 'focusSchedules') &&
-             isValidOptionalBool(data, 'allowEducationalYoutubeInFocus') &&
-             isValidOptionalNullableTimestamp(data, 'parentModeUntil') &&
-             isValidOptionalInt(data, 'rewardBankMinutes', 0, 100000) &&
-             isValidOptionalNullableBool(data, 'dailyQuotaEnabled') &&
-             isValidOptionalNullableInt(data, 'weekdayDailyLimitMinutes', 0, 1440) &&
-             isValidOptionalNullableInt(data, 'weekendDailyLimitMinutes', 0, 1440) &&
-             isValidOptionalNullableInt(data, 'customWeekdayQuotaMinutes', 0, 1440) &&
-             isValidOptionalNullableInt(data, 'customWeekendQuotaMinutes', 0, 1440) &&
-             isValidOptionalString(data, 'lastActionSummary', 0, 300) &&
-             isValidOptionalNullableMap(data, 'perAppLimits', 200) &&
-             isValidOptionalNullableTodayOverride(data, 'todayOverride') &&
-             isValidOptionalBool(data, 'pauseInternet') &&
-             isValidOptionalNullableTimestamp(data, 'pauseInternetUntilUtc') &&
-             isValidOptionalBool(data, 'examAllowlistMode') &&
-             isValidOptionalNullableTimestamp(data, 'examModeUntilUtc') &&
-             isValidOptionalNullablePendingApprovals(data, 'pendingApprovalRequests');
+             (!('lastActionSummary' in data) ||
+              (data.lastActionSummary is string && data.lastActionSummary.size() <= 300)) &&
+             (!('focusSchedules' in data) ||
+              (data.focusSchedules is list && data.focusSchedules.size() <= 30)) &&
+             (!('pendingApprovalRequests' in data) ||
+              data.pendingApprovalRequests == null ||
+              (data.pendingApprovalRequests is list && data.pendingApprovalRequests.size() <= 10)) &&
+             (!('todayOverride' in data) ||
+              data.todayOverride == null ||
+              (data.todayOverride is map && data.todayOverride.size() <= 10)) &&
+             (!('latestWeeklyDigest' in data) ||
+              data.latestWeeklyDigest == null ||
+              (data.latestWeeklyDigest is map && data.latestWeeklyDigest.size() <= 10)) &&
+             (!('dailyAppUsage' in data) ||
+              data.dailyAppUsage == null ||
+              (data.dailyAppUsage is map && data.dailyAppUsage.size() <= 500)) &&
+             (!('dailyHistory' in data) ||
+              data.dailyHistory == null ||
+              (data.dailyHistory is map && data.dailyHistory.size() <= 100)) &&
+             (!('weeklyUsage' in data) ||
+              data.weeklyUsage == null ||
+              (data.weeklyUsage is map && data.weeklyUsage.size() <= 30)) &&
+             (!('weeklyHistory' in data) ||
+              data.weeklyHistory == null ||
+              (data.weeklyHistory is map && data.weeklyHistory.size() <= 30)) &&
+             (!('perAppLimits' in data) ||
+              data.perAppLimits == null ||
+              (data.perAppLimits is map && data.perAppLimits.size() <= 200));
     }
 
     // Validate families/{familyUid}/devices/{deviceId}/commands/{commandId} on cloud_shared update
