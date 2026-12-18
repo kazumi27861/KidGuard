@@ -31,8 +31,6 @@ import {
   TrendingUp,
   Unlock,
   UserCheck,
-  Wifi,
-  WifiOff,
   X,
   Youtube,
 } from 'lucide-react';
@@ -52,7 +50,6 @@ import {
 import {
   DenyTimeModal,
   GrantTimeModal,
-  PauseInternetModal,
   RenameDeviceModal,
   SendMessageModal,
   ShutdownModal,
@@ -79,7 +76,6 @@ import {
   isFocusScheduleActiveAt,
   isInFocusMode,
   isInParentMode,
-  isInternetPaused,
   isTodayOverrideActive,
   limitSeconds,
   normalizeAppProcessName,
@@ -288,7 +284,6 @@ export function DeviceDetailScreen({
   const [showDenyModal, setShowDenyModal] = useState(false);
   const [showMessageModal, setShowMessageModal] = useState(false);
   const [showShutdownModal, setShowShutdownModal] = useState(false);
-  const [showPauseNetModal, setShowPauseNetModal] = useState(false);
   const [showRenameModal, setShowRenameModal] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
 
@@ -525,7 +520,6 @@ export function DeviceDetailScreen({
   const online = isEffectivelyOnline(device, now);
   const focusActive = isInFocusMode(device, now);
   const parentActive = isInParentMode(device, now);
-  const internetPaused = isInternetPaused(device, now);
   const examActive = isExamModeActive(device, now);
   const todayOverrideActive = isTodayOverrideActive(device.todayOverride, now);
   const activeOverride = todayOverrideActive ? device.todayOverride : null;
@@ -1088,22 +1082,9 @@ export function DeviceDetailScreen({
               {/* Active Mode Badges */}
               {(focusActive ||
                 parentActive ||
-                internetPaused ||
                 examActive ||
                 device.isLockedByParent) && (
                 <div className="mt-3 flex flex-wrap gap-1.5">
-                  {internetPaused && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
-                      <WifiOff className="h-3.5 w-3.5" />
-                      <span>
-                        Đang cắt mạng — Mở máy offline
-                        {device.pauseInternetUntilUtc &&
-                        device.pauseInternetUntilUtc.getTime() > now.getTime()
-                          ? ` đến ${formatClockHHmm(device.pauseInternetUntilUtc)}`
-                          : ''}
-                      </span>
-                    </span>
-                  )}
                   {examActive && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-700 dark:bg-teal-500/20 dark:text-teal-300">
                       <GraduationCap className="h-3.5 w-3.5" />
@@ -1393,42 +1374,8 @@ export function DeviceDetailScreen({
 
                 <button
                   type="button"
-                  onClick={() => setShowPauseNetModal(true)}
-                  className={[
-                    'flex items-center gap-3 rounded-2xl border p-3.5 text-left shadow-sm transition active:scale-[0.98]',
-                    internetPaused
-                      ? 'border-rose-400 bg-rose-50/80 dark:border-rose-500/60 dark:bg-rose-500/15'
-                      : 'border-kg-lightBorder bg-white hover:border-rose-300 dark:border-kg-darkBorder dark:bg-kg-darkSurface dark:hover:border-rose-500/40',
-                  ].join(' ')}
-                >
-                  <div
-                    className={[
-                      'flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl',
-                      internetPaused
-                        ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400'
-                        : 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400',
-                    ].join(' ')}
-                  >
-                    {internetPaused ? (
-                      <Wifi className="h-5 w-5" />
-                    ) : (
-                      <WifiOff className="h-5 w-5" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-slate-900 dark:text-white">
-                      {internetPaused ? 'Mở lại mạng' : 'Cắt mạng'}
-                    </p>
-                    <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                      {internetPaused ? 'Đang offline • Chạm để mở' : 'Giữ máy mở offline'}
-                    </p>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
                   onClick={() => setShowShutdownModal(true)}
-                  className="flex items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-3.5 text-left shadow-sm transition hover:border-rose-300 hover:bg-rose-50 active:scale-[0.98] dark:border-rose-500/35 dark:bg-rose-500/15 dark:hover:bg-rose-500/20"
+                  className="col-span-2 flex items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-3.5 text-left shadow-sm transition hover:border-rose-300 hover:bg-rose-50 active:scale-[0.98] dark:border-rose-500/35 dark:bg-rose-500/15 dark:hover:bg-rose-500/20"
                 >
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-500 text-white shadow-sm">
                     <Power className="h-5 w-5" />
@@ -2675,17 +2622,6 @@ export function DeviceDetailScreen({
           onCancelled={(msg) => {
             setShutdownTargetMs(null);
             setShowShutdownModal(false);
-            onShowToast(msg);
-          }}
-        />
-      )}
-
-      {showPauseNetModal && (
-        <PauseInternetModal
-          device={device}
-          onClose={() => setShowPauseNetModal(false)}
-          onSuccess={(msg) => {
-            setShowPauseNetModal(false);
             onShowToast(msg);
           }}
         />

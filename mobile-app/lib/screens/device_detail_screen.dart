@@ -1325,45 +1325,6 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
                 ),
               ),
             ],
-            if (device.isInternetPaused(now)) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEA580C).withValues(
-                    alpha: appColors.isDark ? 0.24 : 0.12,
-                  ),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.wifi_off_rounded,
-                      size: 16,
-                      color: Color(0xFFEA580C),
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        device.pauseInternetUntilUtc != null
-                            ? 'Đang cắt mạng — Mở máy offline (đến ${DateFormat('HH:mm').format(device.pauseInternetUntilUtc!.toLocal())})'
-                            : 'Đang cắt mạng — Mở máy offline',
-                        style: AppTheme.tabular(
-                          textTheme.labelMedium?.copyWith(
-                            color: const Color(0xFFEA580C),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
             if (device.isInExamMode(now)) ...[
               const SizedBox(height: 8),
               Container(
@@ -1685,7 +1646,6 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
     final online = device.isEffectivelyOnline(now);
     final isLocked = device.isLockedByParent;
     final isExamMode = device.isInExamMode(now);
-    final isInternetPaused = device.isInternetPaused(now);
 
     return Container(
       decoration: appColors.cardDecoration(),
@@ -1834,30 +1794,6 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
                     ),
                   ),
                 ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            _BentoControlTile(
-              icon: isInternetPaused
-                  ? Icons.wifi_rounded
-                  : Icons.wifi_off_rounded,
-              label: isInternetPaused
-                  ? 'Đang cắt mạng — Mở lại mạng'
-                  : 'Cắt mạng (Giữ máy mở offline)',
-              subtitle: isInternetPaused
-                  ? (device.pauseInternetUntilUtc != null
-                        ? 'Đang cắt đến ${DateFormat('HH:mm').format(device.pauseInternetUntilUtc!.toLocal())} (chạm để mở lại)'
-                        : 'Đang cắt đến khi bật lại (chạm để mở lại)')
-                  : 'Ngắt Internet 30p / 60p / vô thời hạn, vẫn làm bài offline',
-              accentColor: isInternetPaused
-                  ? AppColors.emerald
-                  : const Color(0xFFEA580C),
-              enabled: !_isSendingCommand,
-              fullWidth: true,
-              onTap: () => DeviceCommandSheets.showPauseInternetSheet(
-                context,
-                device,
-                onSendingChanged: _setSending,
               ),
             ),
             const SizedBox(height: 10),

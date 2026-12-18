@@ -390,14 +390,6 @@ class DevicesScreenState extends State<DevicesScreen> {
     );
   }
 
-  Future<void> _handlePauseInternet(DeviceStatus device) {
-    return DeviceCommandSheets.showPauseInternetSheet(
-      context,
-      device,
-      onSendingChanged: (sending) => _setDeviceSending(device.deviceId, sending),
-    );
-  }
-
   Future<void> _handleResolveApproval(
     DeviceStatus device,
     ApprovalRequest request,
@@ -652,8 +644,6 @@ class DevicesScreenState extends State<DevicesScreen> {
                               onGrantTime: () => _showGrantTimeSheet(device),
                               onDeny: () => _showDenyDialog(device),
                               onSendMessage: () => _showSendMessageSheet(device),
-                              onTogglePauseInternet: () =>
-                                  _handlePauseInternet(device),
                               onToggleLock: () => _handleLockToggle(device),
                               onShutdown: () => _showShutdownDialog(device),
                               onCancelShutdown: () => _cancelShutdown(device),
@@ -691,7 +681,6 @@ class _DeviceCard extends StatelessWidget {
     required this.onGrantTime,
     required this.onDeny,
     required this.onSendMessage,
-    required this.onTogglePauseInternet,
     required this.onToggleLock,
     required this.onShutdown,
     required this.onCancelShutdown,
@@ -712,7 +701,6 @@ class _DeviceCard extends StatelessWidget {
   final VoidCallback onGrantTime;
   final VoidCallback onDeny;
   final VoidCallback onSendMessage;
-  final VoidCallback onTogglePauseInternet;
   final VoidCallback onToggleLock;
   final VoidCallback onShutdown;
   final VoidCallback onCancelShutdown;
@@ -903,56 +891,12 @@ class _DeviceCard extends StatelessWidget {
                   ),
                 if (device.isInFocusMode(now) ||
                     device.isInParentMode(now) ||
-                    device.isInternetPaused(now) ||
                     device.isInExamMode(now)) ...[
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      if (device.isInternetPaused(now))
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEA580C).withValues(
-                              alpha: appColors.isDark ? 0.24 : 0.12,
-                            ),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: const Color(0xFFEA580C).withValues(
-                                alpha: 0.48,
-                              ),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.wifi_off_rounded,
-                                size: 16,
-                                color: Color(0xFFEA580C),
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  device.pauseInternetUntilUtc != null
-                                      ? 'Đang cắt mạng — Mở máy offline (đến ${DateFormat('HH:mm').format(device.pauseInternetUntilUtc!.toLocal())})'
-                                      : 'Đang cắt mạng — Mở máy offline',
-                                  style: AppTheme.tabular(
-                                    const TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFFEA580C),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
                       if (device.isInExamMode(now))
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -1338,22 +1282,6 @@ class _DeviceCard extends StatelessWidget {
                           accentColor: const Color(0xFF2563EB),
                           enabled: !isSendingCommand && !isSelectionMode,
                           onPressed: onSendMessage,
-                        ),
-                      ),
-                      Expanded(
-                        child: _QuickDockActionTile(
-                          icon: device.isInternetPaused(now)
-                              ? Icons.wifi_rounded
-                              : Icons.wifi_off_rounded,
-                          label: device.isInternetPaused(now)
-                              ? 'Mở mạng'
-                              : 'Cắt mạng',
-                          accentColor: device.isInternetPaused(now)
-                              ? AppColors.emerald
-                              : const Color(0xFFEA580C),
-                          emphasized: device.isInternetPaused(now),
-                          enabled: !isSendingCommand && !isSelectionMode,
-                          onPressed: onTogglePauseInternet,
                         ),
                       ),
                       Expanded(

@@ -21,8 +21,6 @@ import {
   Trash2,
   Unlock,
   UserCheck,
-  Wifi,
-  WifiOff,
   X,
 } from 'lucide-react';
 
@@ -30,7 +28,6 @@ import {
   DeleteDevicesModal,
   DenyTimeModal,
   GrantTimeModal,
-  PauseInternetModal,
   RenameDeviceModal,
   SendMessageModal,
   ShutdownModal,
@@ -56,7 +53,6 @@ import {
   isExamModeActive,
   isInFocusMode,
   isInParentMode,
-  isInternetPaused,
   isSecurityAlertLog,
   limitSeconds,
   toLocalDateKey,
@@ -200,7 +196,6 @@ export function DevicesScreen({
   const [denyDevice, setDenyDevice] = useState<DeviceStatus | null>(null);
   const [messageDevice, setMessageDevice] = useState<DeviceStatus | null>(null);
   const [shutdownDevice, setShutdownDevice] = useState<DeviceStatus | null>(null);
-  const [pauseNetDevice, setPauseNetDevice] = useState<DeviceStatus | null>(null);
   const [renameDevice, setRenameDevice] = useState<DeviceStatus | null>(null);
   const [deleteTargets, setDeleteTargets] = useState<DeviceStatus[] | null>(null);
   const [showTotpModal, setShowTotpModal] = useState(false);
@@ -624,7 +619,6 @@ export function DevicesScreen({
               const online = isEffectivelyOnline(device, now);
               const focusActive = isInFocusMode(device, now);
               const parentActive = isInParentMode(device, now);
-              const internetPaused = isInternetPaused(device, now);
               const examActive = isExamModeActive(device, now);
               const pendingApprovals = device.pendingApprovalRequests.filter(
                 (req) => req.status === 'PENDING',
@@ -784,29 +778,15 @@ export function DevicesScreen({
                   {/* Mode Badges & Last Action Summary */}
                   {(focusActive ||
                     parentActive ||
-                    internetPaused ||
                     examActive ||
                     device.isLockedByParent ||
                     device.lastActionSummary) && (
                     <div className="mt-2.5 space-y-1.5">
                       {(focusActive ||
                         parentActive ||
-                        internetPaused ||
                         examActive ||
                         device.isLockedByParent) && (
                         <div className="flex flex-wrap gap-1.5">
-                          {internetPaused && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
-                              <WifiOff className="h-3 w-3" />
-                              <span>
-                                Đang cắt mạng — Mở máy offline
-                                {device.pauseInternetUntilUtc &&
-                                device.pauseInternetUntilUtc.getTime() > now.getTime()
-                                  ? ` (đến ${formatClockHHmm(device.pauseInternetUntilUtc)})`
-                                  : ''}
-                              </span>
-                            </span>
-                          )}
                           {examActive && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-bold text-teal-700 dark:bg-teal-500/20 dark:text-teal-300">
                               <GraduationCap className="h-3 w-3" />
@@ -1089,11 +1069,11 @@ export function DevicesScreen({
                     </div>
                   )}
 
-                  {/* Unified 5-column Quick Action Dock */}
+                  {/* Unified 4-column Quick Action Dock */}
                   {!selectionMode && (
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      className="mt-3.5 grid grid-cols-5 gap-1 rounded-2xl border border-kg-lightBorder/80 bg-kg-lightSubtle/75 p-1.5 dark:border-kg-darkBorder/80 dark:bg-kg-darkSubtle/75"
+                      className="mt-3.5 grid grid-cols-4 gap-1 rounded-2xl border border-kg-lightBorder/80 bg-kg-lightSubtle/75 p-1.5 dark:border-kg-darkBorder/80 dark:bg-kg-darkSubtle/75"
                     >
                       <button
                         type="button"
@@ -1111,28 +1091,6 @@ export function DevicesScreen({
                       >
                         <MessageSquare className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
                         <span className="text-[10px] font-semibold sm:text-[11px]">Nhắn tin</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setPauseNetDevice(device)}
-                        className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 transition hover:shadow-sm ${
-                          internetPaused
-                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
-                            : 'text-slate-700 hover:bg-white hover:text-rose-600 dark:text-slate-200 dark:hover:bg-kg-darkSurface dark:hover:text-rose-400'
-                        }`}
-                      >
-                        {internetPaused ? (
-                          <>
-                            <Wifi className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                            <span className="text-[10px] font-semibold sm:text-[11px]">Mở mạng</span>
-                          </>
-                        ) : (
-                          <>
-                            <WifiOff className="h-4 w-4 text-rose-500 dark:text-rose-400" />
-                            <span className="text-[10px] font-semibold sm:text-[11px]">Cắt mạng</span>
-                          </>
-                        )}
                       </button>
 
                       <button
@@ -1220,17 +1178,6 @@ export function DevicesScreen({
           onCancelled={(msg) => {
             setPendingShutdowns(shutdownRegistry.listActive());
             setShutdownDevice(null);
-            onShowToast(msg);
-          }}
-        />
-      )}
-
-      {pauseNetDevice && (
-        <PauseInternetModal
-          device={pauseNetDevice}
-          onClose={() => setPauseNetDevice(null)}
-          onSuccess={(msg) => {
-            setPauseNetDevice(null);
             onShowToast(msg);
           }}
         />

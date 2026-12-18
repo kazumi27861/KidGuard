@@ -160,13 +160,13 @@ If you use an **iPhone or iPad**, you do not need to sideload or install anythin
 ### 1. Tab 1 — Devices Overview (`DevicesScreen`)
 - **Hero Shield Banner:** Shows online PCs, today's blocked domains, and total screen time across all devices.
 - **Smart Sorting, 1-Tap Approvals & One-Time Code (`v3.1.0`):**
-  - Online PCs always appear at the top with clear status badges when **Pause Internet (Offline PC)** or **Exam Allowlist Mode** is active.
+  - Online PCs always appear at the top with clear status badges when **Exam Allowlist Mode** or **Focus Mode** is active.
   - When a child requests extra time or taps **"🙋 Xin bố/mẹ cho chạy tệp này"** (blocked executable) / **"🙋 Xin bố/mẹ mở trang web vừa bị chặn"** (recently blocked site), a 1-tap approval card appears right on Tab 1: **Approve Once (15m)**, **Always Allow** (pinned by file **SHA-256** or domain allowlist), or **Deny**.
   - Tap the **Key icon (One-Time Code)** in the Tab 1 AppBar to view your **6-digit TOTP code (rotates every 15 minutes, works offline)**.
 - **Quick Action Dock under every device card:**
   1. **Thêm giờ (Grant Time):** Quick-pick `5–60` min or enter a custom duration + personal message, optionally deducting from the child's **Reward Bank**.
   2. **Nhắn tin (Send Message):** Show a prominent message window on the PC; toggle **Require app close** to keep it locked until the child closes the entertainment app.
-  3. **Cắt mạng (Pause Internet) & Lock / Unlock:** Pause Internet access (`30m / 60m / Until resumed`) while keeping the PC unlocked for offline study, or lock/unlock the screen remotely.
+  3. **Lock / Unlock:** Lock or unlock the child's PC screen remotely.
   4. **Tắt máy (Remote Shutdown):** Trigger a `60s` or `10s` shutdown countdown (persisted across app restarts) with a prominent **Cancel Shutdown** button.
 - **Deleting Old Disconnected PCs or Renaming Cards (3 methods):**
   - Tap the **3-dot menu (`⋮`)** in the Tab 1 AppBar → choose **"Xóa các máy cũ không còn kết nối"** (*Delete old disconnected PCs*) with the optional **"Xóa luôn lịch sử chặn web của các máy này"** checkbox, or choose **"Chọn nhiều máy để xóa"** (*Select multiple PCs to delete*).
@@ -234,7 +234,7 @@ Organized cleanly into **3 segmented tabs** (*Điều khiển*, *Thống kê*, *
 
 Right-click the **KidGuard** shield icon in the Windows notification area:
 - **Sign In / Link Account (`Đăng nhập / Liên kết tài khoản`, requires One-Time Code / PIN when linked):** Open the *Liên kết thiết bị KidGuard v3.1.0* window to sign in to Cloud mode, switch family accounts, switch to Self-Hosted Firebase, or re-link an existing PC profile.
-- **Status (`Trạng thái`):** Opens the Windows 11 Fluent status dashboard with **3 Bento KPI cards**, displaying all connection, live session, daily quota, **Pause Internet / Exam Mode** status pills, Today Override curfew, and sync details in full without scrollbars.
+- **Status (`Trạng thái`):** Opens the Windows 11 Fluent status dashboard with **3 Bento KPI cards**, displaying all connection, live session, daily quota, **Exam Mode** status pills, Today Override curfew, and sync details in full without scrollbars.
 - **🙋 Request Unblock for Recently Blocked Site (`Xin bố/mẹ mở trang web vừa bị chặn`, `v3.1.0`):** Sends a 1-tap approval request to parents for the most recent non-security website blocked within the last 5 minutes.
 - **Generate Pairing QR (`Tạo mã QR ghép đôi`):** Select `google-services.json` to display a 2-second pairing QR code for Self-Hosted Android setup (contains only 4 public client fields, never `private_key`).
 - **Parent Mode (`Chế độ Bố/mẹ dùng máy`):** Unlock full unrestricted access for `30 / 60 / 120` minutes using your 6-digit One-Time Code (or static PIN if enabled).

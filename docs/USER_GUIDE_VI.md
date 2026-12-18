@@ -160,13 +160,13 @@ Nếu bố/mẹ dùng **iPhone hoặc iPad**, bạn không cần tải tệp cà
 ### 1. Tab 1 — Tổng quan thiết bị (`DevicesScreen`)
 - **Hero Shield Banner:** Hiển thị số máy đang Trực tuyến, số trang độc hại đã chặn hôm nay và tổng thời gian giải trí trong ngày.
 - **Lọc nhanh, Duyệt 1 chạm & Mã truy cập 1 lần (`v3.1.0`):**
-  - Máy Trực tuyến luôn xếp lên trên, hiển thị rõ nhãn **Đang cắt mạng — Mở máy offline** hoặc **Đang ở Chế độ Mùa thi** khi đang bật.
+  - Máy Trực tuyến luôn xếp lên trên, hiển thị rõ nhãn **Đang ở Chế độ Mùa thi** hoặc **Đang trong giờ học bài** khi đang bật.
   - Khi bé xin thêm giờ hoặc bấm **"🙋 Xin bố/mẹ cho chạy tệp này"** / **"🙋 Xin bố/mẹ mở trang web vừa bị chặn"** trên PC, thẻ duyệt 1 chạm xuất hiện ngay trên Tab 1 với 3 nút: **Cho phép 1 lần (15p)**, **Luôn cho phép** (theo mã băm **SHA-256** tệp hoặc tên miền) và **Từ chối**.
   - Bấm biểu tượng **Chìa khóa (Mã truy cập 1 lần)** ngay trên thanh tiêu đề Tab 1 để xem nhanh **mã TOTP 6 số (đổi mỗi 15 phút, dùng được cả khi điện thoại offline)**.
 - **Thanh Quick Action Dock ngay dưới mỗi thẻ máy:**
   1. **Thêm giờ:** Chọn nhanh `5 / 10 / 15 / 20 / 30 / 45 / 60 phút` hoặc tự nhập số phút + lời nhắn; nếu bé có **Ngân hàng phút thưởng**, có thể bật công tắc trừ vào phút thưởng.
   2. **Nhắn tin:** Gửi tin nhắn hiện nổi giữa màn hình máy tính kèm các câu mẫu 1 chạm; bật **Yêu cầu bắt buộc dừng/tắt** để khóa bảng nhắc cho đến khi bé tắt ứng dụng giải trí.
-  3. **Cắt mạng (`Pause Internet`) & Khóa máy / Mở khóa:** Bấm **Cắt mạng** để ngắt Internet toàn máy (`30p / 60p / Cho đến khi bật lại`) nhưng **vẫn mở máy cho con làm bài offline**, hoặc khóa/mở khóa màn hình từ xa.
+  3. **Khóa máy / Mở khóa:** Khóa hoặc mở khóa màn hình PC từ xa ngay lập tức.
   4. **Tắt máy:** Hẹn tắt máy đếm ngược **60 giây** (để bé lưu bài) hoặc **10 giây**, lưu bền vững qua khởi động lại app kèm nút **Hủy hẹn tắt máy** bất kỳ lúc nào.
 - **Xóa các máy cũ không còn kết nối hoặc đổi tên máy dư thừa (3 cách):**
   - Bấm biểu tượng **3 chấm (`⋮`)** trên thanh tiêu đề Tab 1 → chọn **"Xóa các máy cũ không còn kết nối"** để dọn toàn bộ máy đang ngoại tuyến chỉ với 1 lần xác nhận (có tùy chọn tích **"Xóa luôn lịch sử chặn web của các máy này"**), hoặc chọn **"Chọn nhiều máy để xóa"**.
@@ -234,7 +234,7 @@ Giao diện được chia gọn thành **3 tab phân đoạn** (*Điều khiển
 
 Nhấp chuột phải vào biểu tượng chiếc khiên **KidGuard** cạnh đồng hồ Windows (góc dưới phải màn hình):
 - **Đăng nhập / Liên kết tài khoản** *(cần Mã truy cập 1 lần / PIN khi máy đã liên kết)*: Mở cửa sổ *Liên kết thiết bị KidGuard v3.1.0* để đăng nhập Cloud, đổi tài khoản gia đình, chuyển sang Tự chủ Firebase riêng, hoặc thay thế máy tính cũ.
-- **Trạng thái:** Mở bảng điều khiển giao diện Windows 11 Fluent với **3 thẻ Bento KPI**, hiển thị đầy đủ một lần toàn bộ thông số (chế độ kết nối, tài khoản phụ huynh, phiên chơi, tổng hôm nay, trạng thái **Cắt mạng** / **Chế độ Mùa thi**, giới hạn hiệu lực hôm nay và đồng bộ) không cần thanh cuộn.
+- **Trạng thái:** Mở bảng điều khiển giao diện Windows 11 Fluent với **3 thẻ Bento KPI**, hiển thị đầy đủ một lần toàn bộ thông số (chế độ kết nối, tài khoản phụ huynh, phiên chơi, tổng hôm nay, trạng thái **Chế độ Mùa thi**, giới hạn hiệu lực hôm nay và đồng bộ) không cần thanh cuộn.
 - **🙋 Xin bố/mẹ mở trang web vừa bị chặn (`v3.1.0`):** Gửi yêu cầu mở nhanh trang web học tập vừa bị DNS chặn trong vòng 5 phút gần nhất tới điện thoại bố/mẹ để duyệt 1 chạm.
 - **Tạo mã QR ghép đôi:** Chọn tệp `google-services.json` để hiển thị mã QR ghép đôi 2 giây với App Android ở chế độ Tự chủ (chỉ chứa 4 trường client công khai, tuyệt đối không chứa `private_key`).
 - **Chế độ Bố/mẹ dùng máy (Cần Mã 1 lần / PIN):** Bật nhanh 30/60/120 phút khi bố mẹ mượn máy tính của con.
