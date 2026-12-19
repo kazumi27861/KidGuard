@@ -8,7 +8,7 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "test": "node --test test/worker.test.mjs",
+    "test": "node --test test/worker.test.mjs test/agreement_rate_limit.test.mjs",
     "deploy": "wrangler deploy"
   }
 }

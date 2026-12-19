@@ -62,7 +62,9 @@ type ProtectionToggleKey =
   | 'blockExtraBrowsers'
   | 'blockUntrustedDownloadsExe'
   | 'eyeCareEnabled'
-  | 'autoUpdatePc';
+  | 'autoUpdatePc'
+  | 'experimentalAuditOnlyMode'
+  | 'experimentalAgreementMode';
 
 const PROTECTION_TOGGLES: ReadonlyArray<{
   key: ProtectionToggleKey;
@@ -108,6 +110,23 @@ const PROTECTION_TOGGLES: ReadonlyArray<{
     key: 'autoUpdatePc',
     label: 'Tự động cập nhật KidGuard PC',
     description: 'Cho phép máy tính của con tự cập nhật bản vá bảo mật mới nhất.',
+  },
+];
+
+const EXPERIMENTAL_TOGGLES: ReadonlyArray<{
+  key: ProtectionToggleKey;
+  label: string;
+  description: string;
+}> = [
+  {
+    key: 'experimentalAuditOnlyMode',
+    label: 'Chế độ đồng hành mềm (Audit-only)',
+    description: 'Chỉ ghi log bypass_events.jsonl cục bộ và gửi cảnh báo thay vì chặn cứng.',
+  },
+  {
+    key: 'experimentalAgreementMode',
+    label: 'Agreement Mode (Thỏa thuận với con)',
+    description: 'Cho phép con xem quy định và gửi đề xuất điều chỉnh (chống spam 15 phút).',
   },
 ];
 
@@ -974,7 +993,54 @@ export function SettingsScreen({
 
           <div className="divide-y divide-kg-lightBorder dark:divide-kg-darkBorder">
             {PROTECTION_TOGGLES.map((item) => {
-              const enabled = globalConfig[item.key];
+              const enabled = Boolean(globalConfig[item.key]);
+              const isBusy = busyToggle === item.key;
+              return (
+                <div
+                  key={item.key}
+                  className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold">{item.label}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{item.description}</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={enabled}
+                    disabled={isBusy}
+                    onClick={() => handleToggleProtection(item.key)}
+                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition disabled:opacity-60 ${
+                      enabled
+                        ? 'bg-emerald-500'
+                        : 'bg-slate-300 dark:bg-slate-600'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                        enabled ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 5.2. Experimental Features (Default Off — Phase C1 & C2) */}
+        <section className="rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+          <div className="mb-3">
+            <h2 className="text-sm font-bold sm:text-base">
+              Tính năng thử nghiệm (Mặc định tắt)
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Dành cho gia đình có con lớn muốn đồng hành mềm hoặc thỏa thuận quy định
+            </p>
+          </div>
+          <div className="divide-y divide-kg-lightBorder dark:divide-kg-darkBorder">
+            {EXPERIMENTAL_TOGGLES.map((item) => {
+              const enabled = Boolean(globalConfig[item.key]);
               const isBusy = busyToggle === item.key;
               return (
                 <div

@@ -1310,6 +1310,8 @@ class FirestoreService {
     bool? blockUntrustedDownloadsExe,
     bool? eyeCareEnabled,
     bool? autoUpdatePc,
+    bool? experimentalAuditOnlyMode,
+    bool? experimentalAgreementMode,
   }) async {
     final payload = <String, dynamic>{};
     if (enforceSafeSearch != null) {
@@ -1336,6 +1338,12 @@ class FirestoreService {
     }
     if (autoUpdatePc != null) {
       payload['autoUpdatePc'] = autoUpdatePc;
+    }
+    if (experimentalAuditOnlyMode != null) {
+      payload['experimentalAuditOnlyMode'] = experimentalAuditOnlyMode;
+    }
+    if (experimentalAgreementMode != null) {
+      payload['experimentalAgreementMode'] = experimentalAgreementMode;
     }
     if (payload.isEmpty) {
       return;

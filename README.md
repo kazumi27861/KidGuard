@@ -281,4 +281,12 @@ KidGuard là phần mềm **miễn phí 100%** và phi thương mại dành cho 
 
 ## 📄 Giấy phép
 
-Phát hành theo giấy phép [KidGuard Personal & Non-Commercial Open-Core License](LICENSE) *(Non-Commercial / Source-Available cho App/Web/Cloud; PC Agent là phần mềm miễn phí đóng mã nguồn)*.
+Phát hành theo giấy phép [KidGuard Personal & Non-Commercial Open-Core License](LICENSE) *(Non-Commercial / Source-Available cho toàn bộ 4 thành phần công khai)*.
+
+---
+
+## 🧪 Tính năng thử nghiệm (Experimental — Mặc định tắt)
+
+Bật trong **Tab 4 (Cài đặt) → Tính năng thử nghiệm (Mặc định tắt)**:
+- **Chế độ đồng hành mềm (`experimentalAuditOnlyMode`):** Ghi log cục bộ `bypass_events.jsonl` (xoay vòng > 5MB, pattern `healthy_stop.flag`) và cảnh báo thay vì chặn cứng.
+- **Agreement Mode (`experimentalAgreementMode`):** Cho phép con lớn xem quy định và gửi đề xuất điều chỉnh (chống spam 15 phút trên `cloud-relay/` Worker). Xem chi tiết tại [`docs/AGREEMENT_MODE.md`](docs/AGREEMENT_MODE.md).

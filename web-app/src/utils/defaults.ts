@@ -264,6 +264,7 @@ export function createDefaultGlobalConfig(): GlobalConfig {
     weekdayDailyQuotaMinutes: 60,
     weekendDailyQuotaMinutes: 120,
     experimentalAuditOnlyMode: false,
+    experimentalAgreementMode: false,
   };
 }
 
@@ -303,6 +304,7 @@ export function buildMissingGlobalConfigDefaults(
     weekdayDailyQuotaMinutes: defaults.weekdayDailyQuotaMinutes,
     weekendDailyQuotaMinutes: defaults.weekendDailyQuotaMinutes,
     experimentalAuditOnlyMode: defaults.experimentalAuditOnlyMode,
+    experimentalAgreementMode: defaults.experimentalAgreementMode,
   };
 
   if (!existing || Object.keys(existing).length === 0) {

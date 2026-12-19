@@ -162,6 +162,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     bool? blockExtraBrowsers,
     bool? blockUntrustedDownloadsExe,
     bool? autoUpdatePc,
+    bool? experimentalAuditOnlyMode,
+    bool? experimentalAgreementMode,
   }) async {
     if (_isUpdatingAntiBypass) {
       return;
@@ -181,6 +183,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         blockExtraBrowsers: blockExtraBrowsers,
         blockUntrustedDownloadsExe: blockUntrustedDownloadsExe,
         autoUpdatePc: autoUpdatePc,
+        experimentalAuditOnlyMode: experimentalAuditOnlyMode,
+        experimentalAgreementMode: experimentalAgreementMode,
       );
       if (!mounted) {
         return;
@@ -214,6 +218,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         label = autoUpdatePc
             ? 'Đã bật tự động cập nhật KidGuard PC âm thầm (kiểm tra SHA256).'
             : 'Đã tắt tự động cập nhật KidGuard PC âm thầm.';
+      } else if (experimentalAuditOnlyMode != null) {
+        label = experimentalAuditOnlyMode
+            ? 'Đã bật Chế độ đồng hành mềm (chỉ ghi log & cảnh báo).'
+            : 'Đã tắt Chế độ đồng hành mềm.';
+      } else if (experimentalAgreementMode != null) {
+        label = experimentalAgreementMode
+            ? 'Đã bật Agreement Mode (Thỏa thuận với con).'
+            : 'Đã tắt Agreement Mode.';
       } else {
         label = eyeCareEnabled == true
             ? 'Đã bật nhắc nghỉ mắt 20-20-20 khi dùng máy.'
@@ -1615,6 +1627,85 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         : (val) {
                             HapticFeedback.lightImpact();
                             _toggleProtectionSetting(autoUpdatePc: val);
+                          },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Tính năng thử nghiệm (Mặc định tắt) — Phase C1 & C2
+            Container(
+              decoration: appColors.cardDecoration(),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.science_rounded,
+                        color: appColors.accent,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Tính năng thử nghiệm (Mặc định tắt)',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: Icon(
+                      Icons.fact_check_rounded,
+                      color: colorScheme.primary,
+                    ),
+                    title: const Text(
+                      'Chế độ đồng hành mềm (Audit-only)',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Chỉ ghi log bypass_events.jsonl cục bộ và gửi cảnh báo thay vì chặn cứng.',
+                    ),
+                    value: activeConfig.experimentalAuditOnlyMode,
+                    onChanged: _isUpdatingAntiBypass
+                        ? null
+                        : (val) {
+                            HapticFeedback.lightImpact();
+                            _toggleProtectionSetting(
+                              experimentalAuditOnlyMode: val,
+                            );
+                          },
+                  ),
+                  const Divider(height: 16),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: Icon(
+                      Icons.handshake_rounded,
+                      color: colorScheme.primary,
+                    ),
+                    title: const Text(
+                      'Agreement Mode (Thỏa thuận với con)',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Cho phép con xem quy định và gửi đề xuất điều chỉnh (chống spam 15 phút).',
+                    ),
+                    value: activeConfig.experimentalAgreementMode,
+                    onChanged: _isUpdatingAntiBypass
+                        ? null
+                        : (val) {
+                            HapticFeedback.lightImpact();
+                            _toggleProtectionSetting(
+                              experimentalAgreementMode: val,
+                            );
                           },
                   ),
                 ],

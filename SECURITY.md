@@ -89,3 +89,11 @@ Security & integrity verification for published releases:
 - **Reproducible Builds & Sigstore Cosign:** See [`docs/REPRODUCIBLE_BUILDS.md`](docs/REPRODUCIBLE_BUILDS.md).
 - **Firestore isolation:** Publicly auditable in [`firestore.rules`](firestore.rules).
 - **Emergency network recovery:** Open-source script at [`tools/Restore-DNS.bat`](tools/Restore-DNS.bat).
+
+---
+
+## 6. Experimental Features (Default Off)
+
+Both experimental modes default to `false` and do not alter default enforcement when disabled:
+- `experimentalAuditOnlyMode`: local JSONL audit trail (`bypass_events.jsonl`, `healthy_stop.flag`) with known crash/manual-deletion false-positive trade-off.
+- `experimentalAgreementMode`: family agreement proposals with 15-minute server-side cooldown enforced in `cloud-relay/` (see [`docs/AGREEMENT_MODE.md`](docs/AGREEMENT_MODE.md)).

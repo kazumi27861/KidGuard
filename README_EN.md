@@ -279,4 +279,12 @@ KidGuard is a **100% free**, non-commercial project built for families (open-sou
 
 ## 📄 License
 
-Licensed under the [KidGuard Personal & Non-Commercial Open-Core License](LICENSE) *(Non-Commercial / Source-Available for Mobile/Web/Cloud; closed-source freeware PC Agent)*.
+Licensed under the [KidGuard Personal & Non-Commercial Open-Core License](LICENSE) *(Non-Commercial / Source-Available across all 4 public components)*.
+
+---
+
+## 🧪 Experimental Features (Default Off)
+
+Toggle in **Tab 4 (Settings) → Tính năng thử nghiệm (Mặc định tắt)**:
+- **Audit-Only Mode (`experimentalAuditOnlyMode`):** Logs bypass events locally to `bypass_events.jsonl` (> 5MB rotation, `healthy_stop.flag` pattern) and alerts instead of hard-blocking.
+- **Agreement Mode (`experimentalAgreementMode`):** Lets older children view rules and submit adjustment proposals (15-minute server-side cooldown in `cloud-relay/` Worker). See [`docs/AGREEMENT_MODE.md`](docs/AGREEMENT_MODE.md).

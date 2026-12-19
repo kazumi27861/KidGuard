@@ -229,6 +229,10 @@ public sealed class GlobalConfig
     [JsonPropertyName("experimentalAuditOnlyMode")]
     public bool ExperimentalAuditOnlyMode { get; set; } = false;
 
+    [FirestoreProperty("experimentalAgreementMode")]
+    [JsonPropertyName("experimentalAgreementMode")]
+    public bool ExperimentalAgreementMode { get; set; } = false;
+
     /// <summary>
     /// Creates a new <see cref="GlobalConfig"/> populated with KidGuard default settings and blocklist feeds.
     /// </summary>
@@ -315,6 +319,7 @@ public sealed class GlobalConfig
         BlockedServices = [],
         ExamAllowedDomains = [.. DefaultExamAllowedDomains],
         ExperimentalAuditOnlyMode = false,
+        ExperimentalAgreementMode = false,
         BlocklistSources =
         [
             new BlocklistSource
@@ -416,6 +421,7 @@ public sealed class GlobalConfig
             BlockedServices = [.. BlockedServices],
             ExamAllowedDomains = [.. ExamAllowedDomains],
             ExperimentalAuditOnlyMode = ExperimentalAuditOnlyMode,
+            ExperimentalAgreementMode = ExperimentalAgreementMode,
             BlocklistSources = BlocklistSources
                 .Select(s => new BlocklistSource { Category = s.Category, Url = s.Url })
                 .ToList()

@@ -35,6 +35,7 @@ class GlobalConfig {
     this.blockedServices = const <String>[],
     this.examAllowedDomains = defaultExamAllowedDomains,
     this.experimentalAuditOnlyMode = false,
+    this.experimentalAgreementMode = false,
   });
 
   static const List<String> defaultAlwaysAllowedApps = <String>[
@@ -236,6 +237,7 @@ class GlobalConfig {
   final List<String> blockedServices;
   final List<String> examAllowedDomains;
   final bool experimentalAuditOnlyMode;
+  final bool experimentalAgreementMode;
 
   factory GlobalConfig.defaults() {
     return const GlobalConfig(
@@ -271,6 +273,7 @@ class GlobalConfig {
       blockedServices: <String>[],
       examAllowedDomains: defaultExamAllowedDomains,
       experimentalAuditOnlyMode: false,
+      experimentalAgreementMode: false,
     );
   }
 
@@ -380,6 +383,9 @@ class GlobalConfig {
       experimentalAuditOnlyMode: data['experimentalAuditOnlyMode'] is bool
           ? data['experimentalAuditOnlyMode'] as bool
           : false,
+      experimentalAgreementMode: data['experimentalAgreementMode'] is bool
+          ? data['experimentalAgreementMode'] as bool
+          : false,
     );
   }
 
@@ -419,6 +425,7 @@ class GlobalConfig {
       'blockedServices': blockedServices,
       'examAllowedDomains': examAllowedDomains,
       'experimentalAuditOnlyMode': experimentalAuditOnlyMode,
+      'experimentalAgreementMode': experimentalAgreementMode,
     };
   }
 
@@ -442,6 +449,7 @@ class GlobalConfig {
       'blockedServices': blockedServices,
       'examAllowedDomains': examAllowedDomains,
       'experimentalAuditOnlyMode': experimentalAuditOnlyMode,
+      'experimentalAgreementMode': experimentalAgreementMode,
       'blockIncognito': blockIncognito,
       'blockVpn': blockVpnAndProxy,
       'blockVpnAndProxy': blockVpnAndProxy,
@@ -476,6 +484,7 @@ class GlobalConfig {
       'autoUpdatePc',
       'dailyQuotaEnabled',
       'experimentalAuditOnlyMode',
+      'experimentalAgreementMode',
     ];
     for (final key in boolKeys) {
       final val = raw[key];

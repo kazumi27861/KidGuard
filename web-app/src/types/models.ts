@@ -45,6 +45,7 @@ export interface GlobalConfig {
   weekdayDailyQuotaMinutes: number;
   weekendDailyQuotaMinutes: number;
   experimentalAuditOnlyMode?: boolean;
+  experimentalAgreementMode?: boolean;
 }
 
 export interface DailyHistoryEntry {

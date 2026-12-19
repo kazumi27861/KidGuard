@@ -16,6 +16,7 @@ export const MAX_PARENT_FCM_TOKENS = 50;
 
 export const RATE_LIMIT_MAX_REQUESTS = 60;
 export const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+export const AGREEMENT_COOLDOWN_MS = 15 * 60 * 1000;
 export const FCM_ANDROID_CHANNEL_ID = 'kidguard_alerts';
 const FCM_SEND_CONCURRENCY = 6;
 
@@ -345,6 +346,25 @@ export function createRateLimiter({
 }
 
 export const defaultRateLimiter = createRateLimiter();
+export const defaultAgreementRateLimiter = createRateLimiter({
+  maxRequests: 1,
+  windowMs: AGREEMENT_COOLDOWN_MS,
+});
+
+/**
+ * Checks whether a child Agreement Mode proposal is allowed under the 15-minute
+ * server-side cooldown (Option B — independent of the Windows PC clock).
+ * @param {string} key
+ * @param {number} nowTimestampMs
+ * @param {ReturnType<typeof createRateLimiter>} [limiter]
+ */
+export function checkAgreementCooldown(
+  key,
+  nowTimestampMs = Date.now(),
+  limiter = defaultAgreementRateLimiter
+) {
+  return limiter.consume(String(key ?? '').trim(), nowTimestampMs);
+}
 
 /**
  * Builds the Firestore v1 REST URL for `families/{uid}/config/global`.
