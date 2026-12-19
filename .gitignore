@@ -20,6 +20,11 @@ key.properties
 *.p12
 *.pem
 *.key
+*.pfx
+*.snk
+cloud_session.dat
+totp_secret.dat
+*.pdb
 .env
 .env.*
 
@@ -47,17 +52,14 @@ docs/video-tutorial/
 docs/video-tutorial-dual/
 docs/video-tutorial-v2/
 docs/video-tutorial-fulloption/
+video-studio/
 releases/*.mp4
 releases/*.srt
 *.wav
 *.webm
 *.mp4
 
-# ==============================================================================
-# Open-Core Protection: Keep PC Agent C# source code & local helper scripts private
-# (Prebuilt keyless KidGuard_Setup_Public.exe is distributed via GitHub Releases)
-# ==============================================================================
-pc-agent/
+# Local helper scripts
 build-release.bat
 publish-to-github.bat
 

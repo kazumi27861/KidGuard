@@ -1,0 +1,310 @@
+<Window x:Class="KidGuard.Tray.Windows.QrPairingWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="KidGuard - Tạo mã QR ghép đôi"
+        Width="540"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        Topmost="True"
+        FontFamily="Segoe UI Variable Text, Segoe UI Variable, Segoe UI">
+    <Window.Resources>
+        <Style x:Key="FluentPrimaryBtn" TargetType="Button">
+            <Setter Property="Height" Value="38" />
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="#4F46E5" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="BtnBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="10"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#4338CA" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#3730A3" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="BtnBorder" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="FluentSecondaryBtn" TargetType="Button">
+            <Setter Property="Height" Value="38" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#334155" />
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="#CBD5E1" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="BtnBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="10"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#F1F5F9" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#E2E8F0" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="BtnBorder" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border Margin="20"
+            Background="#FFF8FAFC"
+            BorderBrush="#CBD5E1"
+            BorderThickness="1"
+            CornerRadius="20"
+            Padding="24">
+        <Border.Effect>
+            <DropShadowEffect Color="#0F172A"
+                              BlurRadius="24"
+                              ShadowDepth="6"
+                              Opacity="0.16" />
+        </Border.Effect>
+
+        <StackPanel>
+            <!-- Thanh tiêu đề tối giản có thể kéo thả -->
+            <Grid Background="Transparent"
+                  Margin="0,0,0,12"
+                  MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="28"
+                            Height="28"
+                            CornerRadius="8"
+                            Background="{StaticResource KgHeroGradient}"
+                            Margin="0,0,10,0">
+                        <Viewbox Width="15" Height="15" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Path Data="{StaticResource KgShieldGeometry}" Fill="White" />
+                        </Viewbox>
+                    </Border>
+                    <TextBlock Text="KidGuard • Ghép đôi điện thoại bằng mã QR"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Foreground="#475569"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+                <Button Content="✕"
+                        Width="30"
+                        Height="30"
+                        Padding="0"
+                        HorizontalAlignment="Right"
+                        Style="{StaticResource FluentSecondaryBtn}"
+                        Click="CloseButton_Click" />
+            </Grid>
+
+            <!-- Hero header gradient -->
+            <Border Background="{StaticResource KgHeroGradient}"
+                    CornerRadius="14"
+                    Padding="16,12"
+                    Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Tạo mã QR ghép đôi điện thoại"
+                               FontSize="18.5"
+                               FontWeight="Bold"
+                               Foreground="White" />
+                    <TextBlock Text="Chọn tệp google-services.json (cấu hình Android công khai) để điện thoại phụ huynh quét và kết nối ngay."
+                               FontSize="12"
+                               Foreground="#E0E7FF"
+                               Margin="0,4,0,0"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <!-- Thanh chọn tệp & tự động tìm -->
+            <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Button x:Name="BrowseFileButton"
+                        Grid.Column="0"
+                        Content="📂 Chọn tệp google-services.json..."
+                        Margin="0,0,8,0"
+                        Style="{StaticResource FluentPrimaryBtn}"
+                        Click="BrowseFileButton_Click" />
+
+                <Button x:Name="AutoFindButton"
+                        Grid.Column="1"
+                        Content="🔍 Tự tìm trên máy"
+                        Style="{StaticResource FluentSecondaryBtn}"
+                        Click="AutoFindButton_Click" />
+            </Grid>
+
+            <TextBlock x:Name="SelectedFileText"
+                       Text="Chưa chọn tệp google-services.json."
+                       FontSize="11.5"
+                       Foreground="#64748B"
+                       TextTrimming="CharacterEllipsis"
+                       Margin="2,0,2,10" />
+
+            <!-- Banner cảnh báo bảo mật / lỗi định dạng -->
+            <Border x:Name="WarningBanner"
+                    Background="#FEF2F2"
+                    BorderBrush="#FCA5A5"
+                    BorderThickness="1.5"
+                    CornerRadius="12"
+                    Padding="14,10"
+                    Margin="0,0,0,12"
+                    Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock x:Name="WarningTitleText"
+                               Text="⛔ Cảnh báo bảo mật"
+                               FontSize="13"
+                               FontWeight="Bold"
+                               Foreground="#991B1B"
+                               Margin="0,0,0,4" />
+                    <TextBlock x:Name="WarningBodyText"
+                               FontSize="12"
+                               Foreground="#B91C1C"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <!-- Thẻ hiển thị mã QR hoặc trạng thái chờ -->
+            <Border Background="White"
+                    BorderBrush="#CBD5E1"
+                    BorderThickness="1"
+                    CornerRadius="14"
+                    Padding="16"
+                    Margin="0,0,0,12">
+                <Grid>
+                    <!-- Placeholder khi chưa có QR -->
+                    <StackPanel x:Name="PlaceholderPanel"
+                                HorizontalAlignment="Center"
+                                Margin="8,14">
+                        <TextBlock Text="📱"
+                                   FontSize="36"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,0,0,8" />
+                        <TextBlock Text="Chưa có mã QR ghép đôi"
+                                   FontSize="14.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="#1E293B"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="Bấm 'Chọn tệp google-services.json...' hoặc lưu tệp vào Downloads / Desktop / C:\ProgramData\KidGuard\ rồi bấm 'Tự tìm trên máy'."
+                                   FontSize="12"
+                                   Foreground="#64748B"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Margin="0,6,0,0" />
+                    </StackPanel>
+
+                    <!-- Nội dung mã QR đã tạo -->
+                    <StackPanel x:Name="QrContentPanel"
+                                Visibility="Collapsed"
+                                HorizontalAlignment="Center">
+                        <Border Background="White"
+                                BorderBrush="#E2E8F0"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="10"
+                                HorizontalAlignment="Center">
+                            <Image x:Name="QrCodeImage"
+                                   Width="220"
+                                   Height="220"
+                                   Stretch="Uniform"
+                                   RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                        </Border>
+
+                        <TextBlock x:Name="QrMetaText"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="#334155"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Margin="0,10,0,4" />
+
+                        <Border Background="#F0FDF4"
+                                BorderBrush="#BBF7D0"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="10,6"
+                                Margin="0,4,0,0">
+                            <TextBlock Text="🔒 An toàn: Mã QR chỉ chứa 4 thông số công khai Android, tuyệt đối không chứa khóa bí mật PC."
+                                       FontSize="11.5"
+                                       Foreground="#166534"
+                                       TextAlignment="Center"
+                                       TextWrapping="Wrap" />
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Hướng dẫn từng bước trên điện thoại -->
+            <Border Background="#EEF2FF"
+                    BorderBrush="#C7D2FE"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="14,10"
+                    Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Hướng dẫn quét trên điện thoại phụ huynh:"
+                               FontSize="12.5"
+                               FontWeight="Bold"
+                               Foreground="#312E81"
+                               Margin="0,0,0,4" />
+                    <TextBlock Text="1. Mở KidGuard Phụ Huynh trên điện thoại Android."
+                               FontSize="12"
+                               Foreground="#3730A3"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="2. Bấm 'Quét mã QR từ máy tính' tại màn hình Cấu hình Firebase."
+                               FontSize="12"
+                               Foreground="#3730A3"
+                               TextWrapping="Wrap"
+                               Margin="0,2,0,0" />
+                    <TextBlock Text="3. Đưa camera hướng vào mã QR phía trên để tự động ghép đôi."
+                               FontSize="12"
+                               Foreground="#3730A3"
+                               TextWrapping="Wrap"
+                               Margin="0,2,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- Nút đóng -->
+            <Button Content="Đóng"
+                    Width="104"
+                    HorizontalAlignment="Right"
+                    Style="{StaticResource FluentSecondaryBtn}"
+                    IsCancel="True"
+                    Click="CloseButton_Click" />
+        </StackPanel>
+    </Border>
+</Window>

@@ -1,0 +1,111 @@
+<Window x:Class="KidGuard.Tray.Windows.PinPromptWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Xác nhận mã truy cập phụ huynh"
+        Width="460"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        Topmost="True"
+        ShowInTaskbar="False"
+        FontFamily="Segoe UI Variable Text, Segoe UI Variable, Segoe UI">
+    <Border Margin="20"
+            Background="{StaticResource KgBgCanvas}"
+            BorderBrush="{StaticResource KgBorderStrong}"
+            BorderThickness="1"
+            CornerRadius="20"
+            Padding="24">
+        <Border.Effect>
+            <DropShadowEffect Color="#0F172A"
+                              BlurRadius="26"
+                              ShadowDepth="6"
+                              Opacity="0.18" />
+        </Border.Effect>
+
+        <StackPanel>
+            <!-- Thanh tiêu đề có thể kéo thả -->
+            <Grid Background="Transparent"
+                  Margin="0,0,0,14"
+                  MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="28"
+                            Height="28"
+                            CornerRadius="8"
+                            Background="{StaticResource KgHeroGradient}"
+                            Margin="0,0,10,0">
+                        <Viewbox Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Path Data="{StaticResource KgLockGeometry}" Fill="White" />
+                        </Viewbox>
+                    </Border>
+                    <TextBlock Text="Xác thực phụ huynh"
+                               FontSize="13.5"
+                               FontWeight="SemiBold"
+                               Foreground="#475569"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+                <Button HorizontalAlignment="Right"
+                        ToolTip="Hủy"
+                        Style="{StaticResource KgCloseIconButton}"
+                        Click="CancelButton_Click" />
+            </Grid>
+
+            <Border Style="{StaticResource KgCardBorderStyle}" Padding="18" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock x:Name="PromptTextBlock"
+                               Text="Nhập mã truy cập phụ huynh để thoát KidGuard:"
+                               TextWrapping="Wrap"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource KgTextPrimary}"
+                               Margin="0,0,0,6" />
+
+                    <TextBlock x:Name="SubtitleTextBlock"
+                               Text="Mã truy cập phụ huynh (mã 6 số 1 lần trên điện thoại, hoặc mã PIN tĩnh nếu được phép)."
+                               TextWrapping="Wrap"
+                               FontSize="12"
+                               Foreground="{StaticResource KgTextSecondary}"
+                               Margin="0,0,0,12" />
+
+                    <PasswordBox x:Name="PinPasswordBox"
+                                 Height="44"
+                                 FontSize="16"
+                                 Style="{StaticResource KgPasswordBoxStyle}"
+                                 KeyDown="PinPasswordBox_KeyDown" />
+
+                    <TextBlock x:Name="ErrorTextBlock"
+                               Text="Mã truy cập không đúng hoặc đã hết hạn. Vui lòng thử lại."
+                               Foreground="{StaticResource KgCoral}"
+                               FontSize="12.5"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               Margin="0,10,0,0"
+                               Visibility="Collapsed" />
+                </StackPanel>
+            </Border>
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Button x:Name="CancelButton"
+                        Grid.Column="0"
+                        Content="Hủy"
+                        IsCancel="True"
+                        Style="{StaticResource KgSecondaryButton}"
+                        Click="CancelButton_Click" />
+                <Button x:Name="ConfirmButton"
+                        Grid.Column="2"
+                        Content="Xác nhận"
+                        IsDefault="True"
+                        Style="{StaticResource KgPrimaryButton}"
+                        Click="ConfirmButton_Click" />
+            </Grid>
+        </StackPanel>
+    </Border>
+</Window>
