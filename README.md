@@ -1,10 +1,13 @@
 <div align="center">
 
-# 🛡️ KidGuard v3.1.0 — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình (Open Source)
+# 🛡️ KidGuard v3.1.0 — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình
+
+**Miễn phí phi thương mại • Công khai mã nguồn App/Web/Cloud (PC Agent đóng gói riêng để chống lách)**
 
 **🇻🇳 Tiếng Việt** | [🇬🇧 English](README_EN.md) | [🌐 Web App iOS/PWA](https://kidguard.pages.dev) | [📘 Hướng dẫn sử dụng (VI)](docs/USER_GUIDE_VI.md) | [📗 User Guide (EN)](docs/USER_GUIDE_EN.md) | [🚀 Triển khai Web App](web-app/DEPLOY_WEB_VI.md) | [☁️ Triển khai Cloud 0-JSON (Maintainer)](docs/CLOUD_DEPLOY_GUIDE_VI.md)
 
-[![License: Non-Commercial](https://img.shields.io/badge/License-Non--Commercial-orange.svg)](LICENSE)
+[![License: Non-Commercial / Source-Available](https://img.shields.io/badge/License-Non--Commercial%20%2F%20Source--Available-orange.svg)](LICENSE)
+[![Source Model](https://img.shields.io/badge/Source-App%2FWeb%2FCloud%20Public%20%7C%20PC%20Closed-4F46E5.svg)](#kiến-trúc-mã-nguồn--minh-bạch-bảo-mật)
 [![Version](https://img.shields.io/badge/Version-3.1.0-4F46E5.svg)](../../releases)
 [![PC Agent](https://img.shields.io/badge/PC%20Agent-v3.1.0%20Windows%20x64-512BD4.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
 [![Mobile App](https://img.shields.io/badge/Parent%20App-v3.1.0%2B12%20APK%20%2B%20Flutter-02569B.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
@@ -15,7 +18,7 @@
 
 </div>
 
-**KidGuard** là phần mềm **quản lý máy tính gia đình & bảo vệ trẻ em miễn phí, mã nguồn mở** chạy trên **Windows 10/11** và điều khiển từ xa trực tiếp qua **điện thoại Android** hoặc **iPhone / iPad / trình duyệt** (**Web App PWA tại https://kidguard.pages.dev** — không cần cài từ App Store). Phần mềm giúp bố mẹ đồng hành cùng con sử dụng máy tính lành mạnh mà vẫn tôn trọng quyền riêng tư (**không chụp màn hình, không theo dõi bàn phím**):
+**KidGuard** là **phần mềm miễn phí phi thương mại** — công khai mã nguồn App/Web/Cloud (PC Agent đóng gói riêng để chống lách), chạy trên **Windows 10/11** và điều khiển từ xa trực tiếp qua **điện thoại Android** hoặc **iPhone / iPad / trình duyệt** (**Web App PWA tại https://kidguard.pages.dev** — không cần cài từ App Store). Phần mềm giúp bố mẹ đồng hành cùng con sử dụng máy tính lành mạnh mà vẫn tôn trọng quyền riêng tư (**không chụp màn hình, không theo dõi bàn phím**):
 
 - ⏱️ **Kiểm soát thời gian giải trí thông minh:** Tự động giới hạn phiên chơi game/xem YouTube liên tục, đặt hạn mức tổng mỗi ngày (tách riêng ngày thường & cuối tuần), giờ giới nghiêm ban đêm và nhắc nghỉ mắt 20-20-20.
 - 🛡️ **Chặn web độc hại & phần mềm lạ 4 lớp:** Ngăn truy cập web người lớn, cờ bạc, lừa đảo ở tầng DNS và trình duyệt; chặn VPN/ẩn danh đi vòng và chặn chạy tệp `.exe`/`.msi` lạ tải từ Internet hoặc USB.
@@ -23,6 +26,15 @@
 - 📱 **Điều khiển & Cảnh báo tức thì từ điện thoại:** Xem máy con đang dùng gì theo thời gian thực, duyệt/từ chối khi con xin thêm giờ, gửi lời nhắn nổi lên màn hình, khóa hoặc tắt máy từ xa, và nhận thông báo đẩy ngay khi phát hiện web xấu hay hành vi cố gỡ phần mềm.
 
 Cài đặt cực nhanh chỉ với **2 tệp** và linh hoạt **2 chế độ miễn phí trọn đời**: dùng ngay trong **30 giây** trên **Cloud Gia Đình (0 file JSON)** hoặc **Tự chủ trên dự án Firebase Spark riêng**.
+
+---
+
+## 🔍 Kiến trúc mã nguồn & Minh bạch bảo mật
+
+| Nhóm thành phần | Trạng thái mã nguồn | Phạm vi & Cam kết minh bạch |
+|---|---|---|
+| **App Android, Web App, Cloud & Công cụ** | ✅ **Công khai mã nguồn** *(100% kiểm chứng được trên repo này)* | • [`mobile-app/`](mobile-app/) — App Android Flutter<br>• [`web-app/`](web-app/) — Web App PWA cho iPhone/iPad & Desktop<br>• [`cloud-relay/`](cloud-relay/) — Cloudflare Worker đẩy thông báo FCM<br>• [`firestore.rules`](firestore.rules) — Quy tắc cô lập dữ liệu từng gia đình (`/families/{uid}/...`)<br>• [`tools/`](tools/) — Kịch bản khôi phục DNS DHCP khẩn cấp & tài liệu hướng dẫn |
+| **PC Agent (`KidGuard_Setup_Public.exe`)** | 🔒 **Đóng mã nguồn** *(Phân phối qua bản cài đã kiểm băm `SHA-256` trên [GitHub Releases](../../releases))* | Windows Service & Tray được giữ kín mã nguồn để hạn chế việc tìm lỗ hổng vượt rào/tắt lá chắn bảo vệ và chống đóng gói lại thương mại hóa trái phép.<br>**Cam kết minh bạch:** Đi kèm mã băm `SHA256SUMS.txt` kiểm chứng toàn vẹn tệp, **hoàn toàn miễn phí**, **KHÔNG chụp màn hình**, **KHÔNG keylogger** và có sẵn công cụ [`tools\Restore-DNS.bat`](tools/Restore-DNS.bat) mở mã nguồn để khôi phục mạng bất kỳ lúc nào. |
 
 ---
 
@@ -68,7 +80,7 @@ Cài đặt cực nhanh chỉ với **2 tệp** và linh hoạt **2 chế độ 
 - 🛡️ **Cô lập gia đình & Bảo vệ khóa tuyệt đối:**
   - Ở chế độ **Cloud Gia Đình (`cloud_shared`)**, dữ liệu từng gia đình bị khóa chặt trong `/families/{familyUid}/...` bởi [`firestore.rules`](firestore.rules) (`request.auth.uid == familyUid`); bộ cài Public **không chứa `firebase-admin.json`**; phiên đăng nhập PC mã hóa bằng **Windows DPAPI**.
   - Ở chế độ **Tự chủ (`self_hosted`)**, toàn bộ dữ liệu nằm 100% trên dự án Firebase Spark của riêng gia đình bạn.
-- 🔑 **Mô hình Open-Core bảo vệ bản quyền:** Kho mã nguồn công khai gồm toàn bộ mã nguồn **App Android (`mobile-app/`)**, **Web App PWA iOS/Desktop (`web-app/`)**, **Cloudflare Worker FCM + Web Push Relay (`cloud-relay/`)**, **Firestore Rules (`firestore.rules`)**, script cấu hình (`apply-cloud-config.ps1`), công cụ khôi phục mạng (`tools/`) và tài liệu hướng dẫn. Phần **PC Agent (`KidGuard_Setup_Public.exe`)** được đóng gói sạch hoàn toàn và phát hành miễn phí ở mục **[GitHub Releases](../../releases)**.
+- 🔑 **Mô hình mã nguồn kết hợp (App/Web/Cloud công khai — PC Agent đóng gói riêng):** Kho mã nguồn công khai gồm toàn bộ **App Android (`mobile-app/`)**, **Web App PWA iOS/Desktop (`web-app/`)**, **Cloudflare Worker FCM + Web Push Relay (`cloud-relay/`)**, **Firestore Rules (`firestore.rules`)**, script cấu hình (`apply-cloud-config.ps1`), công cụ khôi phục mạng (`tools/`) và tài liệu hướng dẫn. Phần **PC Agent (`KidGuard_Setup_Public.exe`)** được giữ kín mã nguồn để hạn chế dò lỗ hổng vượt rào/chống lách và chống thương mại hóa trái phép, phát hành miễn phí kèm `SHA256SUMS.txt` ở mục **[GitHub Releases](../../releases)**.
 - 📖 **Giấy phép Cá nhân & Phi thương mại:** Xem chi tiết tại [`LICENSE`](LICENSE) — miễn phí trọn đời cho gia đình và giáo dục, nghiêm cấm thương mại hóa/bán lại.
 
 ---
@@ -169,7 +181,7 @@ Phù hợp cho phụ huynh muốn toàn quyền vận hành trên dự án Fireb
 
 ## 🛡️ Xử lý cảnh báo Windows SmartScreen & Android Play Protect + Kiểm tra `SHA256SUMS.txt`
 
-Vì **KidGuard** là phần mềm **mã nguồn mở miễn phí trọn đời cho cộng đồng** (không thu phí nên không mua chứng chỉ chữ ký số thương mại EV Code Signing giá ~$300–$500/năm), Windows hoặc Android có thể hiển thị cảnh báo *"Nhà phát hành không xác định"* khi bạn cài đặt lần đầu. Điều này **hoàn toàn bình thường** với các dự án open-source độc lập.
+Vì **KidGuard** là **phần mềm miễn phí phi thương mại** (công khai mã nguồn App/Web/Cloud, đóng gói riêng PC Agent để bảo vệ chống lách — không thu phí nên không mua chứng chỉ chữ ký số thương mại EV Code Signing giá ~$300–$500/năm), Windows hoặc Android có thể hiển thị cảnh báo *"Nhà phát hành không xác định"* khi bạn cài đặt lần đầu. Điều này **hoàn toàn bình thường** với các dự án cộng đồng phi thương mại độc lập.
 
 ### 1. Trên Windows 10/11 (Windows Defender SmartScreen)
 Khi mở `KidGuard_Setup_Public.exe`, nếu hiện bảng xanh **"Windows protected your PC"**:
@@ -233,7 +245,7 @@ Yêu cầu: [Flutter SDK (Stable)](https://docs.flutter.dev/get-started/install)
 
 ## 💖 Ủng hộ dự án (Donate)
 
-KidGuard là phần mềm mã nguồn mở **miễn phí 100%** và phi thương mại dành cho các gia đình. Nếu phần mềm giúp ích cho việc đồng hành và bảo vệ con cái của bạn, bạn có thể mời tác giả một ly cà phê để tiếp thêm động lực duy trì và nâng cấp tính năng mới:
+KidGuard là phần mềm **miễn phí 100%** và phi thương mại dành cho các gia đình (công khai mã nguồn App/Web/Cloud, đóng gói riêng PC Agent để chống lách). Nếu phần mềm giúp ích cho việc đồng hành và bảo vệ con cái của bạn, bạn có thể mời tác giả một ly cà phê để tiếp thêm động lực duy trì và nâng cấp tính năng mới:
 
 - ☕ **PayPal:** `kazumi2786` — https://paypal.me/kazumi2786
 
@@ -241,4 +253,4 @@ KidGuard là phần mềm mã nguồn mở **miễn phí 100%** và phi thương
 
 ## 📄 Giấy phép
 
-Phát hành theo giấy phép [KidGuard Personal & Non-Commercial Open-Core License](LICENSE).
+Phát hành theo giấy phép [KidGuard Personal & Non-Commercial Open-Core License](LICENSE) *(Non-Commercial / Source-Available cho App/Web/Cloud; PC Agent là phần mềm miễn phí đóng mã nguồn)*.

@@ -1,10 +1,13 @@
 <div align="center">
 
-# 🛡️ KidGuard v3.1.0 — Open-Source Family PC Parental Control & Screen-Time Suite
+# 🛡️ KidGuard v3.1.0 — Family PC Parental Control & Screen-Time Suite
+
+**Free Non-Commercial • Open-Source Mobile/Web/Cloud (Closed-Source PC Agent for Anti-Tamper)**
 
 [🇻🇳 Tiếng Việt](README.md) | **🇬🇧 English** | [🌐 Web App iOS/PWA](https://kidguard.pages.dev) | [📘 Hướng dẫn tiếng Việt](docs/USER_GUIDE_VI.md) | [📗 Full User Guide (EN)](docs/USER_GUIDE_EN.md) | [🚀 Web App Deploy (VI)](web-app/DEPLOY_WEB_VI.md) | [☁️ Cloud Go-Live Guide (VI)](docs/CLOUD_DEPLOY_GUIDE_VI.md)
 
-[![License: Non-Commercial](https://img.shields.io/badge/License-Non--Commercial-orange.svg)](LICENSE)
+[![License: Non-Commercial / Source-Available](https://img.shields.io/badge/License-Non--Commercial%20%2F%20Source--Available-orange.svg)](LICENSE)
+[![Source Model](https://img.shields.io/badge/Source-App%2FWeb%2FCloud%20Public%20%7C%20PC%20Closed-4F46E5.svg)](#source-transparency)
 [![Version](https://img.shields.io/badge/Version-3.1.0-4F46E5.svg)](../../releases)
 [![PC Agent](https://img.shields.io/badge/PC%20Agent-v3.1.0%20Windows%20x64-512BD4.svg)](#quick-install-just-2-files--zero-json-ready)
 [![Mobile App](https://img.shields.io/badge/Parent%20App-v3.1.0%2B12%20APK%20%2B%20Flutter-02569B.svg)](#quick-install-just-2-files--zero-json-ready)
@@ -15,7 +18,7 @@
 
 </div>
 
-**KidGuard** is a **free, open-source family PC parental control and child safety suite** for **Windows 10/11**, paired with a remote control app for **Android** and a **mobile-first Web App PWA for iPhone / iPad / Desktop** (**https://kidguard.pages.dev** — zero App Store install required). It helps parents build healthy screen habits while respecting privacy (**zero screenshots, zero keylogging**):
+**KidGuard** is a **free, non-commercial family PC parental control and child safety suite** — **open-source Mobile/Web/Cloud with a closed-source PC Agent for anti-tamper protection** — running on **Windows 10/11**, paired with a remote control app for **Android** and a **mobile-first Web App PWA for iPhone / iPad / Desktop** (**https://kidguard.pages.dev** — zero App Store install required). It helps parents build healthy screen habits while respecting privacy (**zero screenshots, zero keylogging**):
 
 - ⏱️ **Smart Screen-Time Management:** Automatically enforces continuous play/YouTube session limits, separate weekday and weekend daily quotas, night curfews, and 20-20-20 eye-care reminders.
 - 🛡️ **4-Layer Web & Download Protection:** Blocks adult, gambling, and scam websites across DNS and browsers, prevents VPN/Incognito bypasses, and blocks untrusted `.exe`/`.msi` files launched from `Downloads` or USB drives.
@@ -23,6 +26,15 @@
 - 📱 **Real-Time Remote Control & Push Alerts:** Check active apps from your phone, approve or deny extra-time requests, send on-screen parent messages, remotely lock or shut down the PC, and receive instant alerts for blocked sites or tamper attempts.
 
 Get started with just **2 installers** and choose between **2 completely free modes**: **30-second Family Cloud (Zero JSON)** or **Self-Hosted Firebase Spark**.
+
+---
+
+## 🔍 Source Transparency
+
+| Component | Source Status | Scope & Transparency Pledge |
+|---|---|---|
+| **Mobile App, Web App, Cloud & Tools** | ✅ **Open Source / Public** *(100% auditable in this repository)* | • [`mobile-app/`](mobile-app/) — Android Flutter Parent App<br>• [`web-app/`](web-app/) — iPhone/iPad & Desktop PWA Web App<br>• [`cloud-relay/`](cloud-relay/) — Cloudflare Worker FCM push relay<br>• [`firestore.rules`](firestore.rules) — Per-family data isolation rules (`/families/{uid}/...`)<br>• [`tools/`](tools/) — Emergency DHCP DNS recovery script & guides |
+| **PC Agent (`KidGuard_Setup_Public.exe`)** | 🔒 **Closed Source** *(Distributed as a SHA-256 verified binary on [GitHub Releases](../../releases))* | The Windows Service & Tray binary is kept closed-source to reduce bypass/anti-tamper probing and prevent unauthorized commercial repackaging.<br>**Transparency pledge:** Verified by `SHA256SUMS.txt`, **100% free**, **ZERO screenshots**, **ZERO keylogging**, plus open-source [`tools\Restore-DNS.bat`](tools/Restore-DNS.bat) to restore normal DNS anytime. |
 
 ---
 
@@ -68,7 +80,7 @@ Get started with just **2 installers** and choose between **2 completely free mo
 - 🛡️ **Strict Tenant Isolation & Zero Embedded Admin Keys:**
   - In **Family Cloud Mode (`cloud_shared`)**, each family is strictly isolated to `/families/{familyUid}/...` by [`firestore.rules`](firestore.rules) (`request.auth.uid == familyUid`); public installers **never embed `firebase-admin.json`**; PC sessions are encrypted via **Windows DPAPI**.
   - In **Self-Hosted Mode (`self_hosted`)**, all telemetry, logs, and rules reside 100% inside your family's own Firebase Spark project.
-- 🔑 **Open-Core Distribution:** This public repository provides full source-available code for the **Android Parent App (`mobile-app/`)**, **iOS/Desktop Web App PWA (`web-app/`)**, **Cloudflare Worker FCM + Web Push Relay (`cloud-relay/`)**, **Firestore Rules (`firestore.rules`)**, config tooling (`apply-cloud-config.ps1`), recovery utilities (`tools/`), and guides. The **Windows PC Agent (`KidGuard_Setup_Public.exe`)** is published as a clean, keyless binary on **[GitHub Releases](../../releases)**.
+- 🔑 **Hybrid Source Distribution:** This public repository provides full source-available code for the **Android Parent App (`mobile-app/`)**, **iOS/Desktop Web App PWA (`web-app/`)**, **Cloudflare Worker FCM + Web Push Relay (`cloud-relay/`)**, **Firestore Rules (`firestore.rules`)**, config tooling (`apply-cloud-config.ps1`), recovery utilities (`tools/`), and guides. The **Windows PC Agent (`KidGuard_Setup_Public.exe`)** is kept closed-source to prevent anti-tamper bypass probing and unauthorized commercial repackaging, and is published free with `SHA256SUMS.txt` on **[GitHub Releases](../../releases)**.
 - 📖 **Personal & Non-Commercial License:** Free for personal, family, and non-profit educational use; commercial resale or SaaS hosting is prohibited (see [`LICENSE`](LICENSE)).
 
 ---
@@ -169,7 +181,7 @@ Ideal if you prefer storing everything inside your own personal Firebase Spark p
 
 ## 🛡️ Handling Windows SmartScreen & Android Play Protect Warnings + Verifying `SHA256SUMS.txt`
 
-Because **KidGuard** is a **free, non-commercial open-source project**, it does not purchase a commercial EV Code Signing certificate (~$300–$500/year). As a result, Windows Defender SmartScreen or Android Play Protect may display an "unrecognized publisher" warning during your first install. This is **completely normal** for independent open-source software.
+Because **KidGuard** is a **free, non-commercial project** (open-source Mobile/Web/Cloud, closed-source PC Agent for anti-tamper), it does not purchase a commercial EV Code Signing certificate (~$300–$500/year). As a result, Windows Defender SmartScreen or Android Play Protect may display an "unrecognized publisher" warning during your first install. This is **completely normal** for independent non-commercial community software.
 
 ### 1. Windows 10/11 (Windows Defender SmartScreen)
 When opening `KidGuard_Setup_Public.exe`, if the blue **"Windows protected your PC"** dialog appears:
@@ -233,10 +245,10 @@ Prerequisites: [Flutter SDK (Stable)](https://docs.flutter.dev/get-started/insta
 
 ## 💖 Support the Project (Donate)
 
-KidGuard is a **100% free** and non-commercial open-core project built for families. If it helps keep your children safe online, you can support ongoing maintenance and new features by buying the author a coffee:
+KidGuard is a **100% free**, non-commercial project built for families (open-source Mobile/Web/Cloud, closed-source PC Agent for anti-tamper). If it helps keep your children safe online, you can support ongoing maintenance and new features by buying the author a coffee:
 
 - ☕ **PayPal:** `kazumi2786` — https://paypal.me/kazumi2786
 
 ## 📄 License
 
-Licensed under the [KidGuard Personal & Non-Commercial Open-Core License](LICENSE).
+Licensed under the [KidGuard Personal & Non-Commercial Open-Core License](LICENSE) *(Non-Commercial / Source-Available for Mobile/Web/Cloud; closed-source freeware PC Agent)*.
