@@ -58,7 +58,7 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 | **Push Relay (Cloudflare Worker)** | [`cloud-relay/`](cloud-relay/) | Đẩy thông báo FCM HTTP v1 & Web Push (không phụ thuộc npm) |
 | **Rules & Recovery Tools** | [`firestore.rules`](firestore.rules) · [`tools/`](tools/) | Cô lập dữ liệu từng gia đình (`/families/{uid}/...`) & [`Restore-DNS.bat`](tools/Restore-DNS.bat) |
 
-> **Xác minh bản phát hành:** Mọi bản phát hành trên GitHub Releases đi kèm `SHA256SUMS.txt` để đối chiếu toàn vẹn tệp. Quy trình Reproducible Builds & Sigstore Cosign sẽ được tài liệu hóa tại `docs/REPRODUCIBLE_BUILDS.md` (Phase B).
+> **Xác minh bản phát hành:** Mọi bản phát hành trên GitHub Releases đi kèm `SHA256SUMS.txt` để đối chiếu toàn vẹn tệp. Xem hướng dẫn Reproducible Builds & Sigstore Cosign tại [`docs/REPRODUCIBLE_BUILDS.md`](docs/REPRODUCIBLE_BUILDS.md).
 
 ---
 

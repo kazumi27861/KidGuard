@@ -86,6 +86,6 @@ All **4 core components** of KidGuard are publicly auditable in this repository:
 
 Security & integrity verification for published releases:
 - **`SHA256SUMS.txt`:** Included with every GitHub Release for manual verification via `Get-FileHash`.
-- **Reproducible Builds & Sigstore Cosign:** Configured in Phase B (verification guide will be published at `docs/REPRODUCIBLE_BUILDS.md`).
+- **Reproducible Builds & Sigstore Cosign:** See [`docs/REPRODUCIBLE_BUILDS.md`](docs/REPRODUCIBLE_BUILDS.md).
 - **Firestore isolation:** Publicly auditable in [`firestore.rules`](firestore.rules).
 - **Emergency network recovery:** Open-source script at [`tools/Restore-DNS.bat`](tools/Restore-DNS.bat).

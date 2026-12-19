@@ -58,7 +58,7 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 | **Push Relay (Cloudflare Worker)** | [`cloud-relay/`](cloud-relay/) | Zero-dependency FCM HTTP v1 & Web Push relay |
 | **Rules & Recovery Tools** | [`firestore.rules`](firestore.rules) · [`tools/`](tools/) | Per-family isolation (`/families/{uid}/...`) & [`Restore-DNS.bat`](tools/Restore-DNS.bat) |
 
-> **Release Verification:** Every GitHub Release includes `SHA256SUMS.txt` for manual integrity checks. Reproducible Builds & Sigstore Cosign verification docs will be added at `docs/REPRODUCIBLE_BUILDS.md` (Phase B).
+> **Release Verification:** Every GitHub Release includes `SHA256SUMS.txt` for manual integrity checks. See [`docs/REPRODUCIBLE_BUILDS.md`](docs/REPRODUCIBLE_BUILDS.md) for Reproducible Builds & Sigstore Cosign verification.
 
 ---
 
