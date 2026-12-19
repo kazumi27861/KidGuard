@@ -34,6 +34,7 @@ class GlobalConfig {
     this.alwaysAllowedApps = defaultAlwaysAllowedApps,
     this.blockedServices = const <String>[],
     this.examAllowedDomains = defaultExamAllowedDomains,
+    this.experimentalAuditOnlyMode = false,
   });
 
   static const List<String> defaultAlwaysAllowedApps = <String>[
@@ -234,6 +235,7 @@ class GlobalConfig {
   final List<String> alwaysAllowedApps;
   final List<String> blockedServices;
   final List<String> examAllowedDomains;
+  final bool experimentalAuditOnlyMode;
 
   factory GlobalConfig.defaults() {
     return const GlobalConfig(
@@ -268,6 +270,7 @@ class GlobalConfig {
       alwaysAllowedApps: defaultAlwaysAllowedApps,
       blockedServices: <String>[],
       examAllowedDomains: defaultExamAllowedDomains,
+      experimentalAuditOnlyMode: false,
     );
   }
 
@@ -374,6 +377,9 @@ class GlobalConfig {
         data['examAllowedDomains'],
         defaultExamAllowedDomains,
       ),
+      experimentalAuditOnlyMode: data['experimentalAuditOnlyMode'] is bool
+          ? data['experimentalAuditOnlyMode'] as bool
+          : false,
     );
   }
 
@@ -412,6 +418,7 @@ class GlobalConfig {
       'alwaysAllowedApps': alwaysAllowedApps,
       'blockedServices': blockedServices,
       'examAllowedDomains': examAllowedDomains,
+      'experimentalAuditOnlyMode': experimentalAuditOnlyMode,
     };
   }
 
@@ -434,6 +441,7 @@ class GlobalConfig {
       'alwaysAllowedApps': alwaysAllowedApps,
       'blockedServices': blockedServices,
       'examAllowedDomains': examAllowedDomains,
+      'experimentalAuditOnlyMode': experimentalAuditOnlyMode,
       'blockIncognito': blockIncognito,
       'blockVpn': blockVpnAndProxy,
       'blockVpnAndProxy': blockVpnAndProxy,
@@ -467,6 +475,7 @@ class GlobalConfig {
       'eyeCareEnabled',
       'autoUpdatePc',
       'dailyQuotaEnabled',
+      'experimentalAuditOnlyMode',
     ];
     for (final key in boolKeys) {
       final val = raw[key];

@@ -45,6 +45,7 @@ public sealed class Worker : BackgroundService
     private TotpSecretStore? _totpSecretStore;
     private DownloadApprovalManager? _downloadApprovalManager;
     private CloudSessionStore? _cloudSessionStore;
+    private BypassEventLogger? _bypassEventLogger;
     private string _lastSourceSignature = string.Empty;
     private string _lastMirroredTotpSecret = string.Empty;
     private string _lastDnsPolicySignature = string.Empty;
@@ -85,6 +86,7 @@ public sealed class Worker : BackgroundService
         _logger.LogInformation("KidGuard Service starting at: {Time}", DateTimeOffset.Now);
 
         _localConfig = LocalConfigManager.LoadOrCreate();
+        _bypassEventLogger = new BypassEventLogger();
         _cloudSessionStore = new CloudSessionStore();
         _cachedPushRelayHost = ResolvePushRelayHost();
         _totpSecretStore = new TotpSecretStore();
@@ -92,6 +94,9 @@ public sealed class Worker : BackgroundService
         TotpSecretStore.TryApplyLockedFileAcl(KidGuardConstants.ApprovedFilesPath);
 
         _firebaseBridge = new FirebaseBridge(_localConfig);
+        _bypassEventLogger?.HandleServiceStart(
+            auditOnlyModeEnabled: _firebaseBridge.CurrentConfig.ExperimentalAuditOnlyMode,
+            isAutoStartConfigured: true);
         _firebaseBridge.Initialized += SignalFirebaseWake;
         _offlineQueue = new OfflineQueueService(
             KidGuardConstants.OfflineQueueServicePath,
@@ -198,6 +203,14 @@ public sealed class Worker : BackgroundService
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         _logger.LogInformation("KidGuard Service stopping; restoring adapter DNS to DHCP...");
+        try
+        {
+            _bypassEventLogger?.MarkHealthyStop();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not write healthy_stop.flag on shutdown.");
+        }
 
         try
         {

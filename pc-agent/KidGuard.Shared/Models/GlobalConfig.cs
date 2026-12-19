@@ -225,6 +225,10 @@ public sealed class GlobalConfig
     [JsonPropertyName("examAllowedDomains")]
     public List<string> ExamAllowedDomains { get; set; } = [];
 
+    [FirestoreProperty("experimentalAuditOnlyMode")]
+    [JsonPropertyName("experimentalAuditOnlyMode")]
+    public bool ExperimentalAuditOnlyMode { get; set; } = false;
+
     /// <summary>
     /// Creates a new <see cref="GlobalConfig"/> populated with KidGuard default settings and blocklist feeds.
     /// </summary>
@@ -310,6 +314,7 @@ public sealed class GlobalConfig
         AlwaysAllowedApps = [.. DefaultAlwaysAllowedApps],
         BlockedServices = [],
         ExamAllowedDomains = [.. DefaultExamAllowedDomains],
+        ExperimentalAuditOnlyMode = false,
         BlocklistSources =
         [
             new BlocklistSource
@@ -410,6 +415,7 @@ public sealed class GlobalConfig
             AlwaysAllowedApps = [.. AlwaysAllowedApps],
             BlockedServices = [.. BlockedServices],
             ExamAllowedDomains = [.. ExamAllowedDomains],
+            ExperimentalAuditOnlyMode = ExperimentalAuditOnlyMode,
             BlocklistSources = BlocklistSources
                 .Select(s => new BlocklistSource { Category = s.Category, Url = s.Url })
                 .ToList()
