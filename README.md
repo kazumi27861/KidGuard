@@ -273,7 +273,7 @@ Yêu cầu: [Flutter SDK (Stable)](https://docs.flutter.dev/get-started/install)
 
 ## 💖 Ủng hộ dự án (Donate)
 
-KidGuard là phần mềm **miễn phí 100%** và phi thương mại dành cho các gia đình (công khai mã nguồn App/Web/Cloud, đóng gói riêng PC Agent để chống lách). Nếu phần mềm giúp ích cho việc đồng hành và bảo vệ con cái của bạn, bạn có thể mời tác giả một ly cà phê để tiếp thêm động lực duy trì và nâng cấp tính năng mới:
+KidGuard là phần mềm **miễn phí 100%** và phi thương mại dành cho các gia đình (công khai toàn bộ mã nguồn PC Agent, App Android, Web App & Cloud Relay). Nếu phần mềm giúp ích cho việc đồng hành và bảo vệ con cái của bạn, bạn có thể mời tác giả một ly cà phê để tiếp thêm động lực duy trì và nâng cấp tính năng mới:
 
 - ☕ **PayPal:** `kazumi2786` — https://paypal.me/kazumi2786
 
