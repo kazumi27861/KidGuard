@@ -2,39 +2,63 @@
 
 # 🛡️ KidGuard v3.1.0 — Family PC Parental Control & Screen-Time Suite
 
-**Free Non-Commercial • Open-Source Mobile/Web/Cloud (Closed-Source PC Agent for Anti-Tamper)**
+Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screenshots, zero keylogging, 100% public source.
 
-[🇻🇳 Tiếng Việt](README.md) | **🇬🇧 English** | [🌐 Web App iOS/PWA](https://kidguard.pages.dev) | [📘 Hướng dẫn tiếng Việt](docs/USER_GUIDE_VI.md) | [📗 Full User Guide (EN)](docs/USER_GUIDE_EN.md) | [🚀 Web App Deploy (VI)](web-app/DEPLOY_WEB_VI.md) | [☁️ Cloud Go-Live Guide (VI)](docs/CLOUD_DEPLOY_GUIDE_VI.md)
+[🇻🇳 Tiếng Việt](README.md) | **🇬🇧 English** | [🛡️ Security](SECURITY.md) | [📊 Comparison](docs/COMPARISON.md) | [📡 Router DNS](docs/ROUTER_SETUP.md) | [❓ FAQ](docs/FAQ.md) | [🌐 Web App iOS/PWA](https://kidguard.pages.dev)
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/kazumi27861/KidGuard/badge)](https://scorecard.dev/viewer/?uri=github.com/kazumi27861/KidGuard)
 [![License: Non-Commercial / Source-Available](https://img.shields.io/badge/License-Non--Commercial%20%2F%20Source--Available-orange.svg)](LICENSE)
-[![Source Model](https://img.shields.io/badge/Source-App%2FWeb%2FCloud%20Public%20%7C%20PC%20Closed-4F46E5.svg)](#source-transparency)
+[![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20iOS%20PWA-4F46E5.svg)](#quick-install-just-2-files--zero-json-ready)
 [![Version](https://img.shields.io/badge/Version-3.1.0-4F46E5.svg)](../../releases)
-[![PC Agent](https://img.shields.io/badge/PC%20Agent-v3.1.0%20Windows%20x64-512BD4.svg)](#quick-install-just-2-files--zero-json-ready)
-[![Mobile App](https://img.shields.io/badge/Parent%20App-v3.1.0%2B12%20APK%20%2B%20Flutter-02569B.svg)](#quick-install-just-2-files--zero-json-ready)
-[![Web App](https://img.shields.io/badge/Web_App-v3.1.0%20iOS%20%2F%20PWA%20(Live)-10B981.svg)](https://kidguard.pages.dev)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-196%20Passed%20(85%20xUnit%20%2B%2051%20Flutter%20%2B%2047%20Vitest%20%2B%2013%20Worker)-10B981.svg)](#key-features-pc-agent-v310--android-app-v31012--web-app-pwa-v310)
-[![Cloud](https://img.shields.io/badge/Backend-Firebase%20Spark%20%2B%20Cloudflare%20Workers%20(Free)-FFCA28.svg)](#2-flexible-connection-modes-zero-json-cloud--self-hosted)
-[![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](#privacy--security-pledge)
+[![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](SECURITY.md)
+
+**3 Highlights:**
+1. **1-Tap Child Request & Parent Approval with SHA-256 Verification** (`DownloadGuard` & blocked study sites).
+2. **Offline 6-Digit TOTP Parent Access Code** (RFC 6238, rotates every 15 minutes) to defeat PIN shoulder-surfing.
+3. **4-Layer DNS & VPN/DoH Hardening** (SafeSearch, 7-service block grid & Exam Allowlist Mode).
+
+<p>
+  <a href="../../releases"><img src="https://img.shields.io/badge/Windows%20PC-.exe%20(v3.1.0)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows PC" /></a>
+  <a href="../../releases"><img src="https://img.shields.io/badge/Android%20App-.apk%20(v3.1.0%2B12)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
+  <a href="https://kidguard.pages.dev"><img src="https://img.shields.io/badge/iPhone%20%2F%20iPad-Web%20App%20PWA-2563EB?style=for-the-badge&logo=safari&logoColor=white" alt="Open Web App PWA" /></a>
+</p>
 
 </div>
 
-**KidGuard** is a **free, non-commercial family PC parental control and child safety suite** — **open-source Mobile/Web/Cloud with a closed-source PC Agent for anti-tamper protection** — running on **Windows 10/11**, paired with a remote control app for **Android** and a **mobile-first Web App PWA for iPhone / iPad / Desktop** (**https://kidguard.pages.dev** — zero App Store install required). It helps parents build healthy screen habits while respecting privacy (**zero screenshots, zero keylogging**):
+### ⚡ Quick Start (5 Steps — Zero-JSON Cloud Default)
+1. Download and run `KidGuard_Setup_Public.exe` on the child's Windows 10/11 PC (zero JSON files needed).
+2. Install `KidGuard-Parent-Public.apk` on Android (or open https://kidguard.pages.dev in iPhone Safari → *Add to Home Screen*).
+3. Select **Family Cloud (Zero JSON)** → **Create Account** with your parent Email & Password.
+4. On the PC, sign in with that same Email & Password → name the PC → click **Save & Activate**.
+5. Change the default PIN (`1234`) in **Tab 4 (Settings)** or enable **Offline 6-Digit TOTP One-Time Code**.
 
-- ⏱️ **Smart Screen-Time Management:** Automatically enforces continuous play/YouTube session limits, separate weekday and weekend daily quotas, night curfews, and 20-20-20 eye-care reminders.
-- 🛡️ **4-Layer Web & Download Protection:** Blocks adult, gambling, and scam websites across DNS and browsers, prevents VPN/Incognito bypasses, and blocks untrusted `.exe`/`.msi` files launched from `Downloads` or USB drives.
-- 📚 **Study Focus & Positive Rewards:** Automates recurring weekly **Focus Mode ("Giờ học bài")** schedules (with optional Educational YouTube allowance) and encourages good habits through a **Reward Bank** of bonus minutes.
-- 📱 **Real-Time Remote Control & Push Alerts:** Check active apps from your phone, approve or deny extra-time requests, send on-screen parent messages, remotely lock or shut down the PC, and receive instant alerts for blocked sites or tamper attempts.
+### 📊 Quick Comparison *(see full breakdown in [`docs/COMPARISON.md`](docs/COMPARISON.md))*
 
-Get started with just **2 installers** and choose between **2 completely free modes**: **30-second Family Cloud (Zero JSON)** or **Self-Hosted Firebase Spark**.
+| Criteria | **KidGuard** | Google Family Link | Microsoft Family Safety | Qustodio | Cold Turkey |
+|---|---|---|---|---|---|
+| Public Source Code | ✅ 4/4 stacks | ❌ Closed | ❌ Closed | ❌ Closed | ❌ Closed |
+| Offline 6-Digit TOTP | ✅ RFC 6238 | ❌ | ❌ | ❌ | ❌ |
+| File SHA-256 Approval | ✅ 1-tap | ❌ | ❌ | ❌ | ❌ |
+| Self-Hosted Option | ✅ Firebase Spark | ❌ | ❌ | ❌ | ❌ (Local) |
+| Zero Screenshots | ✅ Guaranteed | ✅ | ✅ | ⚠️ Detailed tracking | ✅ |
+| Cost | **Free** | Free | Free / M365 | Paid | Paid |
 
 ---
 
 ## 🔍 Source Transparency
 
-| Component | Source Status | Scope & Transparency Pledge |
+**All 4 core components are publicly auditable** in this repository (see [`SECURITY.md`](SECURITY.md)):
+
+| Component | Path | Role |
 |---|---|---|
-| **Mobile App, Web App, Cloud & Tools** | ✅ **Open Source / Public** *(100% auditable in this repository)* | • [`mobile-app/`](mobile-app/) — Android Flutter Parent App<br>• [`web-app/`](web-app/) — iPhone/iPad & Desktop PWA Web App<br>• [`cloud-relay/`](cloud-relay/) — Cloudflare Worker FCM push relay<br>• [`firestore.rules`](firestore.rules) — Per-family data isolation rules (`/families/{uid}/...`)<br>• [`tools/`](tools/) — Emergency DHCP DNS recovery script & guides |
-| **PC Agent (`KidGuard_Setup_Public.exe`)** | 🔒 **Closed Source** *(Distributed as a SHA-256 verified binary on [GitHub Releases](../../releases))* | The Windows Service & Tray binary is kept closed-source to reduce bypass/anti-tamper probing and prevent unauthorized commercial repackaging.<br>**Transparency pledge:** Verified by `SHA256SUMS.txt`, **100% free**, **ZERO screenshots**, **ZERO keylogging**, plus open-source [`tools\Restore-DNS.bat`](tools/Restore-DNS.bat) to restore normal DNS anytime. |
+| **PC Agent (Windows .NET 8)** | [`pc-agent/`](pc-agent/) | Windows Service (DNS Pro, SHA-256 DownloadGuard, Anti-Tamper) & WPF Tray |
+| **Android Parent App (Flutter)** | [`mobile-app/`](mobile-app/) | Material 3 control app, offline TOTP, 1-tap approvals, 7-day charts |
+| **Web App PWA (React/TS)** | [`web-app/`](web-app/) | iPhone/iPad (iOS 16.4+ Web Push) & Desktop web app |
+| **Push Relay (Cloudflare Worker)** | [`cloud-relay/`](cloud-relay/) | Zero-dependency FCM HTTP v1 & Web Push relay |
+| **Rules & Recovery Tools** | [`firestore.rules`](firestore.rules) · [`tools/`](tools/) | Per-family isolation (`/families/{uid}/...`) & [`Restore-DNS.bat`](tools/Restore-DNS.bat) |
+
+> **Release Verification:** Every GitHub Release includes `SHA256SUMS.txt` for manual integrity checks. Reproducible Builds & Sigstore Cosign verification docs will be added at `docs/REPRODUCIBLE_BUILDS.md` (Phase B).
 
 ---
 
@@ -80,7 +104,7 @@ Get started with just **2 installers** and choose between **2 completely free mo
 - 🛡️ **Strict Tenant Isolation & Zero Embedded Admin Keys:**
   - In **Family Cloud Mode (`cloud_shared`)**, each family is strictly isolated to `/families/{familyUid}/...` by [`firestore.rules`](firestore.rules) (`request.auth.uid == familyUid`); public installers **never embed `firebase-admin.json`**; PC sessions are encrypted via **Windows DPAPI**.
   - In **Self-Hosted Mode (`self_hosted`)**, all telemetry, logs, and rules reside 100% inside your family's own Firebase Spark project.
-- 🔑 **Hybrid Source Distribution:** This public repository provides full source-available code for the **Android Parent App (`mobile-app/`)**, **iOS/Desktop Web App PWA (`web-app/`)**, **Cloudflare Worker FCM + Web Push Relay (`cloud-relay/`)**, **Firestore Rules (`firestore.rules`)**, config tooling (`apply-cloud-config.ps1`), recovery utilities (`tools/`), and guides. The **Windows PC Agent (`KidGuard_Setup_Public.exe`)** is kept closed-source to prevent anti-tamper bypass probing and unauthorized commercial repackaging, and is published free with `SHA256SUMS.txt` on **[GitHub Releases](../../releases)**.
+- 🔑 **100% Public Source (All 4 Stacks):** Complete source code for the **Windows PC Agent (`pc-agent/`)**, **Android Parent App (`mobile-app/`)**, **iOS/Desktop Web App PWA (`web-app/`)**, **Cloudflare Worker Relay (`cloud-relay/`)**, **Firestore Rules (`firestore.rules`)**, config tooling (`apply-cloud-config.ps1`), and recovery utilities (`tools/`) is publicly auditable on GitHub.
 - 📖 **Personal & Non-Commercial License:** Free for personal, family, and non-profit educational use; commercial resale or SaaS hosting is prohibited (see [`LICENSE`](LICENSE)).
 
 ---
@@ -207,6 +231,10 @@ Compare the 64-character hex output (case-insensitive) against **`SHA256SUMS.txt
 
 ## 📘 User Guides, Maintainer Cloud Deploy & Releases
 
+- 🛡️ **Security Policy & Threat Model:** [SECURITY.md](SECURITY.md)
+- 📊 **Detailed Comparison vs. Alternatives:** [docs/COMPARISON.md](docs/COMPARISON.md)
+- 📡 **Supplementary Router DNS/DoH Guide:** [docs/ROUTER_SETUP.md](docs/ROUTER_SETUP.md)
+- ❓ **Frequently Asked Questions (FAQ):** [docs/FAQ.md](docs/FAQ.md)
 - 🌐 **Official Live Web App PWA (iPhone / iPad / Desktop):** https://kidguard.pages.dev
 - 🚀 **Self-Host Web App PWA Guide (Cloudflare Pages / Firebase Hosting, VI):** [web-app/DEPLOY_WEB_VI.md](web-app/DEPLOY_WEB_VI.md)
 - 📗 **Complete User Guide (English):** [docs/USER_GUIDE_EN.md](docs/USER_GUIDE_EN.md)

@@ -2,39 +2,63 @@
 
 # 🛡️ KidGuard v3.1.0 — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình
 
-**Miễn phí phi thương mại • Công khai mã nguồn App/Web/Cloud (PC Agent đóng gói riêng để chống lách)**
+Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh chụp màn hình, 0 keylogger, 100% minh bạch mã nguồn.
 
-**🇻🇳 Tiếng Việt** | [🇬🇧 English](README_EN.md) | [🌐 Web App iOS/PWA](https://kidguard.pages.dev) | [📘 Hướng dẫn sử dụng (VI)](docs/USER_GUIDE_VI.md) | [📗 User Guide (EN)](docs/USER_GUIDE_EN.md) | [🚀 Triển khai Web App](web-app/DEPLOY_WEB_VI.md) | [☁️ Triển khai Cloud 0-JSON (Maintainer)](docs/CLOUD_DEPLOY_GUIDE_VI.md)
+**🇻🇳 Tiếng Việt** | [🇬🇧 English](README_EN.md) | [🛡️ Bảo mật (SECURITY)](SECURITY.md) | [📊 So sánh](docs/COMPARISON.md) | [📡 Router DNS](docs/ROUTER_SETUP.md) | [❓ FAQ](docs/FAQ.md) | [🌐 Web App iOS/PWA](https://kidguard.pages.dev)
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/kazumi27861/KidGuard/badge)](https://scorecard.dev/viewer/?uri=github.com/kazumi27861/KidGuard)
 [![License: Non-Commercial / Source-Available](https://img.shields.io/badge/License-Non--Commercial%20%2F%20Source--Available-orange.svg)](LICENSE)
-[![Source Model](https://img.shields.io/badge/Source-App%2FWeb%2FCloud%20Public%20%7C%20PC%20Closed-4F46E5.svg)](#kiến-trúc-mã-nguồn--minh-bạch-bảo-mật)
+[![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20iOS%20PWA-4F46E5.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
 [![Version](https://img.shields.io/badge/Version-3.1.0-4F46E5.svg)](../../releases)
-[![PC Agent](https://img.shields.io/badge/PC%20Agent-v3.1.0%20Windows%20x64-512BD4.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
-[![Mobile App](https://img.shields.io/badge/Parent%20App-v3.1.0%2B12%20APK%20%2B%20Flutter-02569B.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
-[![Web App](https://img.shields.io/badge/Web_App-v3.1.0%20iOS%20%2F%20PWA%20(Live)-10B981.svg)](https://kidguard.pages.dev)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-196%20Passed%20(85%20xUnit%20%2B%2051%20Flutter%20%2B%2047%20Vitest%20%2B%2013%20Worker)-10B981.svg)](#tính-năng-nổi-bật-pc-agent-v310--android-app-v31012--web-app-pwa-v310)
-[![Cloud](https://img.shields.io/badge/Backend-Firebase%20Spark%20%2B%20Cloudflare%20Workers%20(Free)-FFCA28.svg)](#2-chế-độ-kết-nối-linh-hoạt-cloud-0-json--tự-chủ)
-[![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](#cam-kết-bảo-mật--quyền-riêng-tư)
+[![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](SECURITY.md)
+
+**3 điểm nổi bật:**
+1. **Con xin phép — Bố mẹ duyệt 1 chạm xác thực SHA-256 tệp** (`DownloadGuard` & mở nhanh trang học tập bị chặn nhầm).
+2. **Mã truy cập 1 lần TOTP 6 số ngoại tuyến** (RFC 6238, đổi mỗi 15 phút) chống nhìn trộm mã PIN trên PC.
+3. **Lọc DNS & Chặn VPN/DoH 4 lớp** (SafeSearch, chặn nhanh 7 dịch vụ & Chế độ Mùa thi).
+
+<p>
+  <a href="../../releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Windows%20PC-.exe%20(v3.1.0)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Tải Windows PC" /></a>
+  <a href="../../releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Android-.apk%20(v3.1.0%2B12)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Tải Android APK" /></a>
+  <a href="https://kidguard.pages.dev"><img src="https://img.shields.io/badge/iPhone%20%2F%20iPad-Web%20App%20PWA-2563EB?style=for-the-badge&logo=safari&logoColor=white" alt="Mở Web App PWA" /></a>
+</p>
 
 </div>
 
-**KidGuard** là **phần mềm miễn phí phi thương mại** — công khai mã nguồn App/Web/Cloud (PC Agent đóng gói riêng để chống lách), chạy trên **Windows 10/11** và điều khiển từ xa trực tiếp qua **điện thoại Android** hoặc **iPhone / iPad / trình duyệt** (**Web App PWA tại https://kidguard.pages.dev** — không cần cài từ App Store). Phần mềm giúp bố mẹ đồng hành cùng con sử dụng máy tính lành mạnh mà vẫn tôn trọng quyền riêng tư (**không chụp màn hình, không theo dõi bàn phím**):
+### ⚡ Quick Start (5 bước — Cloud 0-JSON mặc định)
+1. Tải `KidGuard_Setup_Public.exe` trên PC Windows 10/11 và cài đặt 1 chạm (không cần file JSON).
+2. Cài `KidGuard-Parent-Public.apk` trên Android (hoặc mở https://kidguard.pages.dev bằng Safari trên iPhone → *Thêm vào Màn hình chính*).
+3. Chọn **Cloud gia đình (0 file JSON)** → **Tạo tài khoản mới** bằng Email & Mật khẩu phụ huynh.
+4. Trên PC, đăng nhập cùng Email & Mật khẩu đó → đặt tên máy → bấm **Lưu & Kích hoạt**.
+5. Đổi mã PIN mặc định (`1234`) ở **Tab 4 (Cài đặt)** hoặc bật **Mã truy cập 1 lần TOTP 6 số**.
 
-- ⏱️ **Kiểm soát thời gian giải trí thông minh:** Tự động giới hạn phiên chơi game/xem YouTube liên tục, đặt hạn mức tổng mỗi ngày (tách riêng ngày thường & cuối tuần), giờ giới nghiêm ban đêm và nhắc nghỉ mắt 20-20-20.
-- 🛡️ **Chặn web độc hại & phần mềm lạ 4 lớp:** Ngăn truy cập web người lớn, cờ bạc, lừa đảo ở tầng DNS và trình duyệt; chặn VPN/ẩn danh đi vòng và chặn chạy tệp `.exe`/`.msi` lạ tải từ Internet hoặc USB.
-- 📚 **Hỗ trợ học tập & Tạo động lực cho con:** Bật **"Giờ học bài" (Focus Mode)** theo lịch lặp hàng tuần (vẫn cho phép YouTube bài giảng học tập) và thưởng thêm phút chơi qua **Ngân hàng phút thưởng** khi con làm tốt việc nhà, bài tập.
-- 📱 **Điều khiển & Cảnh báo tức thì từ điện thoại:** Xem máy con đang dùng gì theo thời gian thực, duyệt/từ chối khi con xin thêm giờ, gửi lời nhắn nổi lên màn hình, khóa hoặc tắt máy từ xa, và nhận thông báo đẩy ngay khi phát hiện web xấu hay hành vi cố gỡ phần mềm.
+### 📊 So sánh nhanh *(xem đầy đủ tại [`docs/COMPARISON.md`](docs/COMPARISON.md))*
 
-Cài đặt cực nhanh chỉ với **2 tệp** và linh hoạt **2 chế độ miễn phí trọn đời**: dùng ngay trong **30 giây** trên **Cloud Gia Đình (0 file JSON)** hoặc **Tự chủ trên dự án Firebase Spark riêng**.
+| Tiêu chí | **KidGuard** | Google Family Link | Microsoft Family Safety | Qustodio | Cold Turkey |
+|---|---|---|---|---|---|
+| Minh bạch mã nguồn | ✅ 4/4 thành phần | ❌ Đóng | ❌ Đóng | ❌ Đóng | ❌ Đóng |
+| TOTP Offline 6 số | ✅ RFC 6238 | ❌ | ❌ | ❌ | ❌ |
+| Duyệt file SHA-256 | ✅ 1 chạm | ❌ | ❌ | ❌ | ❌ |
+| Self-hosted riêng | ✅ Firebase Spark | ❌ | ❌ | ❌ | ❌ (Local) |
+| Không chụp màn hình | ✅ Cam kết | ✅ | ✅ | ⚠️ Theo dõi chi tiết | ✅ |
+| Chi phí | **Miễn phí** | Miễn phí | Miễn phí / M365 | Trả phí | Trả phí |
 
 ---
 
 ## 🔍 Kiến trúc mã nguồn & Minh bạch bảo mật
 
-| Nhóm thành phần | Trạng thái mã nguồn | Phạm vi & Cam kết minh bạch |
+**100% mã nguồn của cả 4 thành phần đều công khai** để cộng đồng tự kiểm chứng (xem chính sách bảo mật tại [`SECURITY.md`](SECURITY.md)):
+
+| Thành phần | Đường dẫn | Vai trò |
 |---|---|---|
-| **App Android, Web App, Cloud & Công cụ** | ✅ **Công khai mã nguồn** *(100% kiểm chứng được trên repo này)* | • [`mobile-app/`](mobile-app/) — App Android Flutter<br>• [`web-app/`](web-app/) — Web App PWA cho iPhone/iPad & Desktop<br>• [`cloud-relay/`](cloud-relay/) — Cloudflare Worker đẩy thông báo FCM<br>• [`firestore.rules`](firestore.rules) — Quy tắc cô lập dữ liệu từng gia đình (`/families/{uid}/...`)<br>• [`tools/`](tools/) — Kịch bản khôi phục DNS DHCP khẩn cấp & tài liệu hướng dẫn |
-| **PC Agent (`KidGuard_Setup_Public.exe`)** | 🔒 **Đóng mã nguồn** *(Phân phối qua bản cài đã kiểm băm `SHA-256` trên [GitHub Releases](../../releases))* | Windows Service & Tray được giữ kín mã nguồn để hạn chế việc tìm lỗ hổng vượt rào/tắt lá chắn bảo vệ và chống đóng gói lại thương mại hóa trái phép.<br>**Cam kết minh bạch:** Đi kèm mã băm `SHA256SUMS.txt` kiểm chứng toàn vẹn tệp, **hoàn toàn miễn phí**, **KHÔNG chụp màn hình**, **KHÔNG keylogger** và có sẵn công cụ [`tools\Restore-DNS.bat`](tools/Restore-DNS.bat) mở mã nguồn để khôi phục mạng bất kỳ lúc nào. |
+| **PC Agent (Windows .NET 8)** | [`pc-agent/`](pc-agent/) | Windows Service (DNS Pro, DownloadGuard SHA-256, Anti-Tamper) & WPF Tray |
+| **Android Parent App (Flutter)** | [`mobile-app/`](mobile-app/) | Ứng dụng điều khiển Material 3, TOTP offline, duyệt 1 chạm, Biểu đồ 7 ngày |
+| **Web App PWA (React/TS)** | [`web-app/`](web-app/) | Ứng dụng web cho iPhone/iPad (iOS 16.4+ Web Push) & trình duyệt |
+| **Push Relay (Cloudflare Worker)** | [`cloud-relay/`](cloud-relay/) | Đẩy thông báo FCM HTTP v1 & Web Push (không phụ thuộc npm) |
+| **Rules & Recovery Tools** | [`firestore.rules`](firestore.rules) · [`tools/`](tools/) | Cô lập dữ liệu từng gia đình (`/families/{uid}/...`) & [`Restore-DNS.bat`](tools/Restore-DNS.bat) |
+
+> **Xác minh bản phát hành:** Mọi bản phát hành trên GitHub Releases đi kèm `SHA256SUMS.txt` để đối chiếu toàn vẹn tệp. Quy trình Reproducible Builds & Sigstore Cosign sẽ được tài liệu hóa tại `docs/REPRODUCIBLE_BUILDS.md` (Phase B).
 
 ---
 
@@ -80,7 +104,7 @@ Cài đặt cực nhanh chỉ với **2 tệp** và linh hoạt **2 chế độ 
 - 🛡️ **Cô lập gia đình & Bảo vệ khóa tuyệt đối:**
   - Ở chế độ **Cloud Gia Đình (`cloud_shared`)**, dữ liệu từng gia đình bị khóa chặt trong `/families/{familyUid}/...` bởi [`firestore.rules`](firestore.rules) (`request.auth.uid == familyUid`); bộ cài Public **không chứa `firebase-admin.json`**; phiên đăng nhập PC mã hóa bằng **Windows DPAPI**.
   - Ở chế độ **Tự chủ (`self_hosted`)**, toàn bộ dữ liệu nằm 100% trên dự án Firebase Spark của riêng gia đình bạn.
-- 🔑 **Mô hình mã nguồn kết hợp (App/Web/Cloud công khai — PC Agent đóng gói riêng):** Kho mã nguồn công khai gồm toàn bộ **App Android (`mobile-app/`)**, **Web App PWA iOS/Desktop (`web-app/`)**, **Cloudflare Worker FCM + Web Push Relay (`cloud-relay/`)**, **Firestore Rules (`firestore.rules`)**, script cấu hình (`apply-cloud-config.ps1`), công cụ khôi phục mạng (`tools/`) và tài liệu hướng dẫn. Phần **PC Agent (`KidGuard_Setup_Public.exe`)** được giữ kín mã nguồn để hạn chế dò lỗ hổng vượt rào/chống lách và chống thương mại hóa trái phép, phát hành miễn phí kèm `SHA256SUMS.txt` ở mục **[GitHub Releases](../../releases)**.
+- 🔑 **100% Minh bạch mã nguồn (4/4 thành phần công khai):** Toàn bộ mã nguồn **PC Agent (`pc-agent/`)**, **App Android (`mobile-app/`)**, **Web App PWA (`web-app/`)**, **Cloudflare Worker (`cloud-relay/`)**, **Firestore Rules (`firestore.rules`)**, script cấu hình (`apply-cloud-config.ps1`) và công cụ khôi phục mạng (`tools/`) đều được công khai trên GitHub để cộng đồng kiểm chứng.
 - 📖 **Giấy phép Cá nhân & Phi thương mại:** Xem chi tiết tại [`LICENSE`](LICENSE) — miễn phí trọn đời cho gia đình và giáo dục, nghiêm cấm thương mại hóa/bán lại.
 
 ---
@@ -207,6 +231,10 @@ Get-FileHash .\KidGuard-Parent-Public.apk -Algorithm SHA256
 
 ## 📘 Tài liệu Hướng dẫn & Triển khai (Dành cho Phụ huynh & Maintainer)
 
+- 🛡️ **Chính sách Bảo mật & Threat Model:** [SECURITY.md](SECURITY.md)
+- 📊 **So sánh chi tiết với giải pháp khác:** [docs/COMPARISON.md](docs/COMPARISON.md)
+- 📡 **Chặn DNS/DoH bổ sung ở Router:** [docs/ROUTER_SETUP.md](docs/ROUTER_SETUP.md)
+- ❓ **Câu hỏi thường gặp (FAQ):** [docs/FAQ.md](docs/FAQ.md)
 - 🌐 **Web App PWA chính thức (iPhone / iPad / Desktop):** https://kidguard.pages.dev
 - 🚀 **Hướng dẫn tự triển khai Web App PWA miễn phí (Cloudflare Pages / Firebase Hosting):** [web-app/DEPLOY_WEB_VI.md](web-app/DEPLOY_WEB_VI.md)
 - 📘 **Hướng dẫn sử dụng đầy đủ (Tiếng Việt):** [docs/USER_GUIDE_VI.md](docs/USER_GUIDE_VI.md)

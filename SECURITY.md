@@ -1,0 +1,91 @@
+# Security Policy (`SECURITY.md`)
+
+## 1. What KidGuard DOES NOT Do
+
+KidGuard is built to help families manage screen time and filter harmful content **without surveilling children**. KidGuard explicitly does **NOT**:
+
+- Capture screenshots, screen recordings, webcam video, or microphone audio.
+- Install a keylogger or any global keyboard/mouse hook.
+- Read personal messages, emails, chat logs, passwords, or private documents.
+- Track GPS location or physical movements.
+- Upload full browsing histories to the cloud — only active app names, screen-time durations, and **blocked** domain/file events are synced.
+- Bundle any hidden telemetry, analytics SDKs, or advertising trackers.
+- Require closed-source cloud servers — every family's data is strictly isolated under `/families/{uid}/...` in `cloud_shared` mode, or stored 100% inside the family's own Firebase Spark project in `self_hosted` mode.
+
+---
+
+## 2. Data Flow Architecture
+
+```mermaid
+flowchart LR
+    subgraph PC["Windows PC (pc-agent/)"]
+        LOCAL["Local-only state<br/>• cloud_session.dat (DPAPI)<br/>• totp_secret.dat (DPAPI)<br/>• Local DNS filter & SafeSearch<br/>• daily_stats.json / offline queues"]
+        SVC["KidGuard.Service (SYSTEM)"]
+        TRAY["KidGuard.Tray (asInvoker)"]
+        SVC <-->|"Named Pipe Proxy"| TRAY
+        LOCAL --- SVC
+    end
+
+    subgraph CLOUD["Firebase Spark (cloud_shared or self_hosted)"]
+        FS[("Cloud Firestore<br/>• config/global<br/>• devices/{id} (app name, time, rules)<br/>• blocked_logs (blocked domain/file only)")]
+    end
+
+    subgraph RELAY["Cloudflare Worker (cloud-relay/)"]
+        WK["FCM HTTP v1 + Web Push Relay<br/>• Verifies Firebase ID token<br/>• Rate-limited (60 req / 10m / family)"]
+    end
+
+    subgraph PARENT["Parent Devices"]
+        MOB["Android App (mobile-app/)"]
+        WEB["iOS/Desktop PWA (web-app/)"]
+    end
+
+    SVC -->|"Minimal synced events"| FS
+    SVC -->|"Bearer ID token (cloud_shared)"| WK
+    WK -->|"Push alerts"| MOB
+    WK -->|"Web Push"| WEB
+    FS <-->|"Firestore Security Rules"| MOB
+    FS <-->|"Firestore Security Rules"| WEB
+```
+
+- **Local-only on PC:** Session tokens (`cloud_session.dat`), TOTP secrets (`totp_secret.dat`), DPAPI-protected keys, and local DNS filtering rules never leave the PC in plaintext.
+- **Minimal cloud sync:** Only active app name, screen-time counters, parent-configured rules/schedules, approval requests (with file SHA-256 hash when applicable), and blocked-event records cross into Firestore.
+
+---
+
+## 3. Threat Model
+
+| Actor / Scenario | Protected by KidGuard? | Scope & Honest Limitations |
+|---|---|---|
+| **Everyday child (Standard Windows user)** | ✅ **Strong** | DNS/SafeSearch filtering, DoH/Incognito policies, DownloadGuard SHA-256 blocking, VPN process shielding, PIN/TOTP-protected uninstall shield. |
+| **Tech-savvy child (attempts VPN, alternate browsers, clock rollback, or uninstaller tools)** | ⚠️ **Moderate–Strong** | Detects clock rollback via network time, terminates listed VPN/uninstaller tools, blocks Opera/Opera GX, enforces browser policies on Chrome/Edge/Firefox/Brave/Cốc Cốc. **Cannot** defeat a child who already has Windows **Administrator** privileges. |
+| **Shoulder-surfing static parent PIN** | ✅ **Strong (with TOTP)** | Enable **"One-time code only on PC"** to require offline RFC 6238 6-digit TOTP codes rotating every 15 minutes. |
+| **External malware masquerading as downloaded installer/script** | ✅ **Strong** | `DownloadGuard` blocks untrusted `.exe`/`.msi`/script launches from `Downloads` and USB unless approved with exact **SHA-256** verification. |
+| **Bypassing Wi-Fi / OS boot outside Windows** | ❌ **Out of scope** | Cannot stop booting from an external USB OS without BIOS password + BitLocker, or using an unmanaged phone/4G hotspot. See `docs/ROUTER_SETUP.md` for optional home-network DNS hardening. |
+
+---
+
+## 4. Reporting a Vulnerability
+
+If you discover a security vulnerability in KidGuard, please report it **privately** rather than opening a public issue:
+
+- **Primary channel:** GitHub Private Vulnerability Reporting / Security Advisory on `kazumi27861/KidGuard` (**Security → Advisories → Report a vulnerability**).
+- **Response target:** Initial acknowledgment within **72 hours**.
+
+Please include steps to reproduce, affected component/version, and potential impact. Do not include live family credentials or private keys in reports.
+
+---
+
+## 5. Full Source Transparency & Binary Verification
+
+All **4 core components** of KidGuard are publicly auditable in this repository:
+
+- `pc-agent/` — Windows Service & Tray Agent (C# / .NET 8)
+- `mobile-app/` — Android Parent App (Flutter / Dart)
+- `web-app/` — iPhone/iPad & Desktop PWA (React / TypeScript / Vite)
+- `cloud-relay/` — Push Notification Relay (Cloudflare Worker / JavaScript)
+
+Security & integrity verification for published releases:
+- **`SHA256SUMS.txt`:** Included with every GitHub Release for manual verification via `Get-FileHash`.
+- **Reproducible Builds & Sigstore Cosign:** Configured in Phase B (verification guide will be published at `docs/REPRODUCIBLE_BUILDS.md`).
+- **Firestore isolation:** Publicly auditable in [`firestore.rules`](firestore.rules).
+- **Emergency network recovery:** Open-source script at [`tools/Restore-DNS.bat`](tools/Restore-DNS.bat).
