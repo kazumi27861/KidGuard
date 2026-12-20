@@ -205,7 +205,7 @@ Phù hợp cho phụ huynh muốn toàn quyền vận hành trên dự án Fireb
 
 ## 🛡️ Xử lý cảnh báo Windows SmartScreen & Android Play Protect + Kiểm tra `SHA256SUMS.txt`
 
-Vì **KidGuard** là **phần mềm miễn phí phi thương mại** (công khai mã nguồn App/Web/Cloud, đóng gói riêng PC Agent để bảo vệ chống lách — không thu phí nên không mua chứng chỉ chữ ký số thương mại EV Code Signing giá ~$300–$500/năm), Windows hoặc Android có thể hiển thị cảnh báo *"Nhà phát hành không xác định"* khi bạn cài đặt lần đầu. Điều này **hoàn toàn bình thường** với các dự án cộng đồng phi thương mại độc lập.
+Vì **KidGuard** là **phần mềm miễn phí phi thương mại** (công khai toàn bộ mã nguồn PC Agent, App Android, Web App & Cloud Relay — không thu phí nên không mua chứng chỉ chữ ký số thương mại EV Code Signing giá ~$300–$500/năm), Windows hoặc Android có thể hiển thị cảnh báo *"Nhà phát hành không xác định"* khi bạn cài đặt lần đầu. Điều này **hoàn toàn bình thường** với các dự án cộng đồng phi thương mại độc lập.
 
 ### 1. Trên Windows 10/11 (Windows Defender SmartScreen)
 Khi mở `KidGuard_Setup_Public.exe`, nếu hiện bảng xanh **"Windows protected your PC"**:

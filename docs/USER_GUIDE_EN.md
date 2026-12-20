@@ -96,7 +96,7 @@ If you prefer full database ownership under your own Google account (**also 100%
 
 ## Part 2.5: Windows SmartScreen / Android Play Protect Warnings & `SHA256SUMS.txt` Verification
 
-Because **KidGuard** is **free, non-commercial software (open-source Mobile/Web/Cloud, closed-source PC Agent for anti-tamper protection)**, it does not buy a commercial EV Code Signing certificate (~$300–$500/year). Windows or Android may therefore show an "unrecognized publisher" prompt on first install:
+Because **KidGuard** is **free, non-commercial software** (with full public source code across PC Agent, Android, Web App & Cloud Relay), it does not buy a commercial EV Code Signing certificate (~$300–$500/year). Windows or Android may therefore show an "unrecognized publisher" prompt on first install:
 
 - **Windows 10/11 (Windows SmartScreen):** On the blue *"Windows protected your PC"* window, click **`More info`** → **`Run anyway`**.
 - **Android (Unknown Sources & Play Protect):** Enable **`Allow from this source`** (*Install unknown apps*). If **Google Play Protect** prompts, tap **`More details`** → **`Install anyway`**.

@@ -205,7 +205,7 @@ Ideal if you prefer storing everything inside your own personal Firebase Spark p
 
 ## 🛡️ Handling Windows SmartScreen & Android Play Protect Warnings + Verifying `SHA256SUMS.txt`
 
-Because **KidGuard** is a **free, non-commercial project** (open-source Mobile/Web/Cloud, closed-source PC Agent for anti-tamper), it does not purchase a commercial EV Code Signing certificate (~$300–$500/year). As a result, Windows Defender SmartScreen or Android Play Protect may display an "unrecognized publisher" warning during your first install. This is **completely normal** for independent non-commercial community software.
+Because **KidGuard** is a **free, non-commercial project** (with full public source code across PC Agent, Android, Web App & Cloud Relay), it does not purchase a commercial EV Code Signing certificate (~$300–$500/year). As a result, Windows Defender SmartScreen or Android Play Protect may display an "unrecognized publisher" warning during your first install. This is **completely normal** for independent non-commercial community software.
 
 ### 1. Windows 10/11 (Windows Defender SmartScreen)
 When opening `KidGuard_Setup_Public.exe`, if the blue **"Windows protected your PC"** dialog appears:

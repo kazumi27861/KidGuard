@@ -96,7 +96,7 @@ Nếu gia đình muốn tự sở hữu 100% cơ sở dữ liệu trên tài kho
 
 ## Phần 2.5: Xử lý cảnh báo Windows SmartScreen / Android Play Protect & Kiểm tra `SHA256SUMS.txt`
 
-Vì **KidGuard** là **phần mềm miễn phí phi thương mại (công khai mã nguồn App/Web/Cloud, đóng gói riêng PC Agent để bảo vệ chống lách)**, dự án không mua chứng chỉ chữ ký số thương mại EV Code Signing (~$300–$500/năm). Do đó hệ điều hành có thể hiển thị cảnh báo nhà phát hành mới khi bạn tải lần đầu:
+Vì **KidGuard** là **phần mềm miễn phí phi thương mại** (công khai toàn bộ mã nguồn PC Agent, App Android, Web App & Cloud Relay), dự án không mua chứng chỉ chữ ký số thương mại EV Code Signing (~$300–$500/năm). Do đó hệ điều hành có thể hiển thị cảnh báo nhà phát hành mới khi bạn tải lần đầu:
 
 - **Trên Windows 10/11 (Windows SmartScreen):** Khi hộp thoại xanh *"Windows protected your PC"* xuất hiện, bấm **`More info`** (*Thông tin thêm*) → bấm **`Run anyway`** (*Vẫn chạy*).
 - **Trên Android (Nguồn không xác định & Play Protect):** Bật quyền **`Cho phép cài đặt từ nguồn này`** (*Install unknown apps*). Nếu **Google Play Protect** hiện cảnh báo, bấm **`Chi tiết thêm`** (*More details*) → chọn **`Vẫn cài đặt`** (*Install anyway*).
