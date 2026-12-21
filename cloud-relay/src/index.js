@@ -4,7 +4,7 @@ import {
 } from './crypto_utils.js';
 
 export const SERVICE_NAME = 'kidguard-fcm-relay';
-export const SERVICE_VERSION = '3.1.1';
+export const SERVICE_VERSION = '3.1.2';
 
 export const MAX_TITLE_LENGTH = 160;
 export const MAX_BODY_LENGTH = 500;

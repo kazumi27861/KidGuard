@@ -2,7 +2,7 @@
 
 [🇬🇧 English Guide](USER_GUIDE_EN.md) | [🏠 Trang chủ](../README.md) | [🌐 Web App iPhone/iPad](https://kidguard.pages.dev) | [🛡️ Bảo mật](../SECURITY.md) | [❓ Câu hỏi thường gặp](FAQ.md) | [📊 So sánh](COMPARISON.md) | [📡 Chặn DNS Router](ROUTER_SETUP.md) | [🔐 Xác minh bản cài](REPRODUCIBLE_BUILDS.md)
 
-> **Phiên bản:** PC Agent `v3.1.1` | Android App `v3.1.1+13` | Web App PWA `v3.1.1`  
+> **Phiên bản:** PC Agent `v3.1.2` | Android App `v3.1.2+14` | Web App PWA `v3.1.2`  
 > **Chế độ kết nối:** **Cloud Gia Đình** *(Mặc định — không cần file cấu hình)* | **Tự chủ Firebase riêng** *(Nâng cao)*
 
 ---
@@ -28,7 +28,7 @@
 - 🌐 **iPhone / iPad / Trình duyệt máy tính:** mở trực tiếp https://kidguard.pages.dev bằng **Safari**
 
 > [!NOTE]
-> Bản phát hành chính thức đã được kết nối sẵn **cấu hình Cloud mặc định** và dịch vụ gửi thông báo đẩy miễn phí — tải về là đăng ký và dùng ngay. Nếu một ngày lượng người dùng tăng đột biến chạm trần miễn phí trong ngày của gói Cloud dùng chung, bố/mẹ chỉ cần vào **Tab 4 (Cài đặt)** bấm **Chuyển chế độ Cloud / Tự chủ** sang **Phần 4** để dùng hoàn toàn độc lập. *(Nếu bạn tự triển khai máy chủ riêng, xem [CLOUD_DEPLOY_GUIDE_VI.md](CLOUD_DEPLOY_GUIDE_VI.md).)*
+> Bản phát hành chính thức đã được kết nối sẵn **cấu hình Cloud mặc định** và dịch vụ gửi thông báo đẩy miễn phí — tải về là đăng ký và dùng ngay. Nếu một ngày lượng người dùng tăng đột biến chạm trần miễn phí trong ngày của gói Cloud dùng chung, bố/mẹ chỉ cần vào **Tab 4 (Cài đặt)** bấm **Chuyển chế độ Cloud / Tự chủ** sang **Phần 4** để dùng hoàn toàn độc lập (**khuyến nghị Tự chủ Firebase riêng** nếu gia đình dùng thường xuyên/cộng đồng vì mỗi gia đình được cấp riêng hạn mức miễn phí **50.000 lượt đọc / 20.000 lượt ghi mỗi ngày**). *(Nếu bạn tự triển khai máy chủ riêng, xem [CLOUD_DEPLOY_GUIDE_VI.md](CLOUD_DEPLOY_GUIDE_VI.md).)*
 
 ---
 

@@ -594,7 +594,7 @@ export function SettingsScreen({
             </div>
           </div>
           <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-kg-accent dark:bg-indigo-950/60 dark:text-kg-accentDark">
-            v3.1.1
+            v3.1.2
           </span>
         </div>
       </header>

@@ -37,7 +37,7 @@ This strictly accepts signatures produced by the official workflow `release-veri
 ## 3. Reproduce the Core PC Binaries Locally
 
 ```powershell
-git checkout v3.1.1
+git checkout v3.1.2
 .\scripts\build-reproducible.ps1 -OutputDir dist -Configuration Release
 ```
 
