@@ -10,7 +10,7 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 [![License: Source-Available / Non-Commercial](https://img.shields.io/badge/License-Source--Available%20%2F%20Non--Commercial-orange.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20iOS%20PWA-4F46E5.svg)](#quick-install-just-2-files--zero-json-ready)
 [![Version](https://img.shields.io/badge/Version-3.1.1-4F46E5.svg)](../../releases)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-196%20Passed%20(85%20xUnit%20%2B%2051%20Flutter%20%2B%2047%20Vitest%20%2B%2013%20Worker)-10B981.svg)](#key-features-pc-agent-v310--android-app-v31012--web-app-pwa-v310)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-240%20Passed%20(107%20xUnit%20%2B%2058%20Flutter%20%2B%2054%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#key-features-pc-agent-v310--android-app-v31012--web-app-pwa-v310)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](SECURITY.md)
 
 **3 Highlights:**

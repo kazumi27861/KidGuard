@@ -10,7 +10,7 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 [![License: Source-Available / Non-Commercial](https://img.shields.io/badge/License-Source--Available%20%2F%20Non--Commercial-orange.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20iOS%20PWA-4F46E5.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
 [![Version](https://img.shields.io/badge/Version-3.1.1-4F46E5.svg)](../../releases)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-196%20Passed%20(85%20xUnit%20%2B%2051%20Flutter%20%2B%2047%20Vitest%20%2B%2013%20Worker)-10B981.svg)](#tính-năng-nổi-bật-pc-agent-v310--android-app-v31012--web-app-pwa-v310)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-240%20Passed%20(107%20xUnit%20%2B%2058%20Flutter%20%2B%2054%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#tính-năng-nổi-bật-pc-agent-v310--android-app-v31012--web-app-pwa-v310)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](SECURITY.md)
 
 **3 điểm nổi bật:**
