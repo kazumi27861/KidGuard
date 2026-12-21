@@ -40,7 +40,7 @@ public sealed class FirebaseBridge : IAsyncDisposable
     private const int PipeConnectTimeoutMs = 3000;
     private const int PipeMaxRetryAttempts = 3;
     private static readonly TimeSpan ProxyPollInterval = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan DefaultCloudPollInterval = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan DefaultCloudPollInterval = TimeSpan.FromSeconds(30);
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     private static readonly object FirebaseAppInitLock = new();
@@ -180,11 +180,11 @@ public sealed class FirebaseBridge : IAsyncDisposable
     public bool IsRestModeActive => _isCloudRestMode;
 
     /// <summary>
-    /// Recommended device activity heartbeat interval: 45s in <c>cloud_shared</c> Spark-friendly mode,
+    /// Recommended device activity heartbeat interval: 5m in <c>cloud_shared</c> Spark-friendly mode,
     /// 15s in <c>self_hosted</c> mode.
     /// </summary>
     public TimeSpan RecommendedHeartbeatInterval =>
-        IsCloudSharedMode ? TimeSpan.FromSeconds(45) : TimeSpan.FromSeconds(15);
+        IsCloudSharedMode ? TimeSpan.FromMinutes(5) : TimeSpan.FromSeconds(15);
 
     public DateTime? LastConfigSyncUtc { get; private set; }
 
