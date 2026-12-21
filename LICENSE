@@ -11,15 +11,15 @@ TOM TAT TIENG VIET (BAN TOM TAT THAM KHAO)
 2. Cam thuong mai hoa & ban lai: Nghiem cam moi hanh vi sao chep, sua ten
    (rebrand), dong goi lai hoac cung cap dich vu co thu phi (SaaS/ban ban quyen)
    tu ma nguon hoac bo cai dat KidGuard khi chua co van ban dong y cua tac gia.
-3. Phan PC Agent (KidGuard_Setup_Public.exe): Duoc phat hanh duoi dang phan mem
-   mien phi dong ma nguon (Proprietary Freeware) danh rieng cho ca nhan va gia
-   dinh su dung; khong duoc phep dich nguoc hoac phan phoi thuong mai.
+3. Phan PC Agent (`pc-agent/` & `KidGuard_Setup_Public.exe`): Ma nguon duoc cong khai
+   cung bo ma nguon chung de cong dong kiem chung minh bach, chi ap dung cho muc
+   dich ca nhan, gia dinh va giao duc phi loi nhuan; nghiem cam thuong mai hoa.
 
 ================================================================================
 TERMS AND CONDITIONS (ENGLISH BINDING LICENSE)
 ================================================================================
 
-1. Grant of License for Source-Available Components (`mobile-app/`, `docs/`, `firestore.rules`, `tools/`):
+1. Grant of License for Source-Available Components (`pc-agent/`, `mobile-app/`, `web-app/`, `cloud-relay/`, `docs/`, `firestore.rules`, `tools/`):
    Permission is hereby granted, free of charge, to any individual or household
    to use, copy, modify, fork, and compile the Source-Available portions of
    this repository strictly for **Personal, Family, Home, or Non-Profit
@@ -38,10 +38,10 @@ TERMS AND CONDITIONS (ENGLISH BINDING LICENSE)
        monetized product.
 
 3. Precompiled Windows PC Agent (`KidGuard_Setup_Public.exe`):
-   The Windows PC Agent installer provided via GitHub Releases is licensed as
-   **Proprietary Freeware** for Personal and Family use only. Decompiling,
-   reverse-engineering, modifying the binary, or redistributing it for
-   commercial purposes is strictly prohibited.
+   The Windows PC Agent installer provided via GitHub Releases is built from the
+   public `pc-agent/` source in this repository and is licensed strictly for
+   Personal, Family, and Non-Profit Educational use. Commercial redistribution
+   or repackaging is strictly prohibited.
 
 4. Privacy Guarantee:
    No third-party data collection or telemetry servers are operated by the

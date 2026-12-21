@@ -78,6 +78,7 @@ public partial class AlertWindow : Window
         _requireCloseForMessage = requireClose
             || isOverTimeLimit
             || mode is AlertDisplayMode.CurfewLock or AlertDisplayMode.ParentLock or AlertDisplayMode.FocusLock;
+        ApplyBackdropForMode(mode, _requireCloseForMessage);
         DenyMessageText.Visibility = Visibility.Collapsed;
 
         string? messageBoxText = parentMessage;
@@ -492,6 +493,30 @@ public partial class AlertWindow : Window
         _cooldownTimer.Stop();
         RequestExtraTimeButton.IsEnabled = true;
         RequestExtraTimeButton.Content = "Xin bố/mẹ thêm giờ";
+    }
+
+    private void ApplyBackdropForMode(AlertDisplayMode mode, bool isForced)
+    {
+        bool useFullScreenBackdrop = mode != AlertDisplayMode.ParentMessage || isForced;
+        if (useFullScreenBackdrop)
+        {
+            SizeToContent = SizeToContent.Manual;
+            Left = SystemParameters.VirtualScreenLeft;
+            Top = SystemParameters.VirtualScreenTop;
+            Width = SystemParameters.VirtualScreenWidth;
+            Height = SystemParameters.VirtualScreenHeight;
+            MaxHeight = double.PositiveInfinity;
+            BackdropGrid.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xD9, 0x0F, 0x17, 0x2A));
+            OuterCardBorder.Width = 740;
+        }
+        else
+        {
+            BackdropGrid.Background = System.Windows.Media.Brushes.Transparent;
+            OuterCardBorder.ClearValue(WidthProperty);
+            Width = 700;
+            MaxHeight = 780;
+            SizeToContent = SizeToContent.Height;
+        }
     }
 
     private static SolidColorBrush CreateBrush(string hex)

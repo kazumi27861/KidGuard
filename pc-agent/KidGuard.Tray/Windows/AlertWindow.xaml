@@ -51,13 +51,17 @@
         </Style>
     </Window.Resources>
 
-    <Border x:Name="OuterCardBorder"
-            Margin="22"
-            Background="#FFF8FAFC"
-            BorderBrush="#4F46E5"
-            BorderThickness="2"
-            CornerRadius="20"
-            Padding="28">
+    <Grid x:Name="BackdropGrid" Background="Transparent">
+        <Border x:Name="OuterCardBorder"
+                Margin="22"
+                MaxWidth="780"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Background="#FFF8FAFC"
+                BorderBrush="#4F46E5"
+                BorderThickness="2"
+                CornerRadius="20"
+                Padding="28">
         <Border.Effect>
             <DropShadowEffect Color="#0F172A"
                               BlurRadius="26"
@@ -303,4 +307,5 @@
                        TextWrapping="Wrap" />
         </Grid>
     </Border>
+    </Grid>
 </Window>
