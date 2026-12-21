@@ -1,8 +1,8 @@
-# 📘 Hướng dẫn sử dụng chi tiết KidGuard v3.1.0 (Tiếng Việt)
+# 📘 Hướng dẫn sử dụng chi tiết KidGuard v3.1.1 (Tiếng Việt)
 
 [🇬🇧 English User Guide](USER_GUIDE_EN.md) | [🏠 Trang chủ (README)](../README.md) | [🌐 Web App iOS/PWA](https://kidguard.pages.dev) | [🚀 Triển khai Web App](../web-app/DEPLOY_WEB_VI.md) | [☁️ Triển khai Cloud 0-JSON (Maintainer)](CLOUD_DEPLOY_GUIDE_VI.md)
 
-> **Phiên bản:** PC Agent `v3.1.0` | Android App `v3.1.0+12` | Web App PWA `v3.1.0` (`web-app/`) | **Chất lượng:** 196 bài Unit Test tự động (85 xUnit + 51 Flutter + 47 Vitest + 13 Worker) | **Chế độ kết nối:** `cloud_shared` *(Mặc định — 0 file JSON)* / `self_hosted` *(Nâng cao — Tự chủ Firebase riêng)*
+> **Phiên bản:** PC Agent `v3.1.1` | Android App `v3.1.1+13` | Web App PWA `v3.1.1` (`web-app/`) | **Chất lượng:** 240 bài Unit Test tự động (107 xUnit + 58 Flutter + 54 Vitest + 21 Worker) | **Chế độ kết nối:** `cloud_shared` *(Mặc định — 0 file JSON)* / `self_hosted` *(Nâng cao — Tự chủ Firebase riêng)*
 
 ---
 
@@ -19,7 +19,7 @@ Người dùng chỉ cần tải sẵn **2 tệp** từ trang **[GitHub Releases
 | 🔧 **Chế độ Nâng cao — Tự chủ Firebase riêng (`Self-hosted`)** | 1 dự án Firebase Spark miễn phí của riêng gia đình + `firebase-admin.json` (PC) + `google-services.json` hoặc Mã QR (Android) | **~5 phút** | Toàn bộ dữ liệu nằm 100% trên dự án Firebase của gia đình bạn; `firebase-admin.json` khóa quyền cho `SYSTEM`/`Administrators`. |
 
 > [!NOTE]
-> **Sẵn sàng dùng ngay trên Release `v3.1.0`:** Bản cài công khai trên **[GitHub Releases](../../../releases)** đã được kết nối sẵn máy chủ Cloud gia đình + Cloudflare Worker FCM miễn phí — chỉ cần tải 2 tệp và tạo tài khoản Email/Mật khẩu là dùng ngay trong 30 giây. Nếu vào thời điểm lượng người dùng cộng đồng tăng đột biến chạm trần hạn mức miễn phí trong ngày của gói Firebase Spark, phụ huynh chỉ cần bấm **"Chuyển chế độ Cloud / Tự chủ"** ở **Tab 4 (Cài đặt)** để chuyển sang **Phương án B** và tiếp tục dùng miễn phí hoàn toàn độc lập không chia sẻ hạn mức. *(Chỉ fork/tự biên dịch riêng chưa chạy `.\apply-cloud-config.ps1` mới cần xem [CLOUD_DEPLOY_GUIDE_VI.md](CLOUD_DEPLOY_GUIDE_VI.md)).*
+> **Sẵn sàng dùng ngay trên Release `v3.1.1`:** Bản cài công khai trên **[GitHub Releases](../../../releases)** đã được kết nối sẵn máy chủ Cloud gia đình + Cloudflare Worker FCM miễn phí — chỉ cần tải 2 tệp và tạo tài khoản Email/Mật khẩu là dùng ngay trong 30 giây. Nếu vào thời điểm lượng người dùng cộng đồng tăng đột biến chạm trần hạn mức miễn phí trong ngày của gói Firebase Spark, phụ huynh chỉ cần bấm **"Chuyển chế độ Cloud / Tự chủ"** ở **Tab 4 (Cài đặt)** để chuyển sang **Phương án B** và tiếp tục dùng miễn phí hoàn toàn độc lập không chia sẻ hạn mức. *(Chỉ fork/tự biên dịch riêng chưa chạy `.\apply-cloud-config.ps1` mới cần xem [CLOUD_DEPLOY_GUIDE_VI.md](CLOUD_DEPLOY_GUIDE_VI.md)).*
 
 ---
 
@@ -39,7 +39,7 @@ Người dùng chỉ cần tải sẵn **2 tệp** từ trang **[GitHub Releases
    - Hệ thống tự khởi tạo cấu hình mặc định cho riêng gia đình bạn tại `/families/{uid}/config/global` và đồng bộ mã thông báo đẩy FCM.
 
 ### Bước 3: Liên kết Máy tính với Tài khoản vừa tạo
-1. Trên máy tính của con, tại cửa sổ **"Liên kết thiết bị KidGuard v3.1.0"** *(hoặc nhấp chuột phải biểu tượng KidGuard dưới khay hệ thống → chọn **"Đăng nhập / Liên kết tài khoản"**)*:
+1. Trên máy tính của con, tại cửa sổ **"Liên kết thiết bị KidGuard v3.1.1"** *(hoặc nhấp chuột phải biểu tượng KidGuard dưới khay hệ thống → chọn **"Đăng nhập / Liên kết tài khoản"**)*:
    - Chọn tab **"☁️ Dùng ngay — 0 file JSON"** → chọn **"Đăng nhập"**.
    - Nhập đúng **Email & Mật khẩu** vừa tạo trên điện thoại → bấm **"Đăng nhập"** *(nếu quên mật khẩu, cả app Android và cửa sổ PC đều có nút **"Quên mật khẩu?"** để gửi liên kết đặt lại qua email)*.
 2. Chọn **"Đăng ký máy tính mới"** (đặt tên máy dễ nhớ như `PC Phong Hoc - Be Minh` và giữ tick *Sử dụng mã phần cứng cố định* để tránh trùng khi cài lại Windows) hoặc **"Chọn thay thế máy đã có"** → bấm **"Lưu & Kích hoạt"**.
@@ -74,7 +74,7 @@ Nếu gia đình muốn tự sở hữu 100% cơ sở dữ liệu trên tài kho
 > ⚠️ **Lưu ý bảo mật:** Giữ kín tệp `firebase-admin.json` cho gia đình, tuyệt đối không gửi lên mạng công cộng hay chia sẻ cho người lạ.
 
 ### Phần 1: Cài đặt & Liên kết trên Máy tính (`Self-hosted`)
-1. Đặt **`firebase-admin.json`** (hoặc `*firebase-adminsdk*.json`) cùng thư mục với **`KidGuard_Setup_Public.exe`** rồi nhấp đúp để cài đặt; **hoặc** cài đặt trước rồi mở cửa sổ **Liên kết thiết bị KidGuard v3.1.0** → chọn tab **"🔧 Chế độ nâng cao: Dùng Firebase riêng"** → bấm **"📂 Chọn tệp..."** để nạp `firebase-admin.json`.
+1. Đặt **`firebase-admin.json`** (hoặc `*firebase-adminsdk*.json`) cùng thư mục với **`KidGuard_Setup_Public.exe`** rồi nhấp đúp để cài đặt; **hoặc** cài đặt trước rồi mở cửa sổ **Liên kết thiết bị KidGuard v3.1.1** → chọn tab **"🔧 Chế độ nâng cao: Dùng Firebase riêng"** → bấm **"📂 Chọn tệp..."** để nạp `firebase-admin.json`.
 2. Nhập Email phụ huynh (tùy chọn để kiểm tra tài khoản) và **Mã PIN phụ huynh** (mặc định ban đầu là **`1234`**).
 3. Chọn **"Đăng ký máy tính mới"** hoặc **"Chọn thay thế máy đã có"** → bấm **"Lưu & Kích hoạt"**.
 
@@ -159,7 +159,7 @@ Nếu bố/mẹ dùng **iPhone hoặc iPad**, bạn không cần tải tệp cà
 
 ### 1. Tab 1 — Tổng quan thiết bị (`DevicesScreen`)
 - **Hero Shield Banner:** Hiển thị số máy đang Trực tuyến, số trang độc hại đã chặn hôm nay và tổng thời gian giải trí trong ngày.
-- **Lọc nhanh, Duyệt 1 chạm & Mã truy cập 1 lần (`v3.1.0`):**
+- **Lọc nhanh, Duyệt 1 chạm & Mã truy cập 1 lần (`v3.1.1`):**
   - Máy Trực tuyến luôn xếp lên trên, hiển thị rõ nhãn **Đang ở Chế độ Mùa thi** hoặc **Đang trong giờ học bài** khi đang bật.
   - Khi bé xin thêm giờ hoặc bấm **"🙋 Xin bố/mẹ cho chạy tệp này"** / **"🙋 Xin bố/mẹ mở trang web vừa bị chặn"** trên PC, thẻ duyệt 1 chạm xuất hiện ngay trên Tab 1 với 3 nút: **Cho phép 1 lần (15p)**, **Luôn cho phép** (theo mã băm **SHA-256** tệp hoặc tên miền) và **Từ chối**.
   - Bấm biểu tượng **Chìa khóa (Mã truy cập 1 lần)** ngay trên thanh tiêu đề Tab 1 để xem nhanh **mã TOTP 6 số (đổi mỗi 15 phút, dùng được cả khi điện thoại offline)**.
@@ -185,11 +185,11 @@ Giao diện được chia gọn thành **3 tab phân đoạn** (*Điều khiển
 - **Nút "Bố/mẹ dùng máy" (Parent Mode):** Chọn `30 / 60 / 120 phút` (hoặc Tắt ngay) khi chính bố mẹ sử dụng máy để không bị đếm giờ, tắt cảnh báo và tạm mở VPN, DownloadGuard & YouTube Restricted.
 - **Ngân hàng phút thưởng:** Cộng nhanh `+15p Xong bài tập`, `+15p Đọc sách`, `+10p Việc nhà` hoặc `+ / -` tùy chỉnh (an toàn giao dịch, không bao giờ âm).
 - **Thống kê hôm nay & Biểu đồ 7 ngày:** Xem Donut phân bổ thời gian theo app hôm nay và biểu đồ cột xu hướng **7 ngày gần nhất** kèm so sánh trung bình tuần.
-- **Chế độ Mùa thi — Chỉ cho phép (`Exam Allowlist Mode`, `v3.1.0`):**
+- **Chế độ Mùa thi — Chỉ cho phép (`Exam Allowlist Mode`, `v3.1.1`):**
   - Bật 1 chạm (`30 / 60 / 90 / 120 phút` hoặc không giới hạn) để chặn toàn bộ Internet ngoại trừ các trang học tập được phép (`examAllowedDomains`, chỉnh nhanh ngay trong thẻ).
-- **Ngoại lệ "Chỉ hôm nay thôi" (`Today Only Override`, `v3.1.0`):**
+- **Ngoại lệ "Chỉ hôm nay thôi" (`Today Only Override`, `v3.1.1`):**
   - Thưởng thêm hạn mức ngày, lùi giờ giới nghiêm ban đêm hoặc miễn giới nghiêm **duy nhất hôm nay** (tự động hết hạn sau `00:00` để không ảnh hưởng lịch cố định các ngày sau).
-- **Hạn mức riêng từng ứng dụng (`Per-App Limits`, `v3.1.0`):**
+- **Hạn mức riêng từng ứng dụng (`Per-App Limits`, `v3.1.1`):**
   - Đặt giới hạn phút/ngày riêng cho từng game/ứng dụng (ví dụ Roblox 30p/ngày) kèm thanh tiến độ sử dụng. Khi sắp hết sẽ nhắc ở mốc 5 phút & 1 phút; khi vượt mức, KidGuard chỉ đóng **đúng ứng dụng đó** mà không khóa cả máy tính.
 - **Lịch Ngày thường & Cuối tuần:** Thiết lập riêng Hạn mức tổng ngày và Giờ giới nghiêm cho **Thứ 2 – Thứ 6** (mặc định 60p) và **Thứ 7 – Chủ nhật** (mặc định 120p, giới nghiêm `22:30 – 07:00`).
 
@@ -200,8 +200,8 @@ Giao diện được chia gọn thành **3 tab phân đoạn** (*Điều khiển
 - Kéo xuống để làm mới hoặc dùng menu `⋮` trên thanh tiêu đề để **Xóa lịch sử máy cũ không còn kết nối** (chọn từng máy đã gỡ/ngoại tuyến còn sót thẻ lọc để dọn sạch), **Xóa lịch sử cũ hơn 30 ngày**, hoặc **Xóa toàn bộ lịch sử đang lọc**.
 
 ### 4. Tab 3 — Quản lý Game & Web (`RulesScreen`)
-- **Chặn nhanh theo Dịch vụ 1 chạm (`v3.1.0`):** Lưới 2 cột bật/tắt tức thì 7 dịch vụ phổ biến (**TikTok, Roblox, Discord, Steam, Twitch, Facebook, AI Chat**) — chặn toàn bộ tên miền chính lẫn CDN mà không cần nhập tay từng domain.
-- **Ứng dụng học tập — Luôn cho phép & Trang học tập Mùa thi (`v3.1.0`):** Quản lý danh sách ứng dụng học tập miễn trừ hạn mức giải trí (`alwaysAllowedApps`) và tên miền được mở trong **Chế độ Mùa thi** (`examAllowedDomains`), đều hỗ trợ nút *Khôi phục mặc định*.
+- **Chặn nhanh theo Dịch vụ 1 chạm (`v3.1.1`):** Lưới 2 cột bật/tắt tức thì 7 dịch vụ phổ biến (**TikTok, Roblox, Discord, Steam, Twitch, Facebook, AI Chat**) — chặn toàn bộ tên miền chính lẫn CDN mà không cần nhập tay từng domain.
+- **Ứng dụng học tập — Luôn cho phép & Trang học tập Mùa thi (`v3.1.1`):** Quản lý danh sách ứng dụng học tập miễn trừ hạn mức giải trí (`alwaysAllowedApps`) và tên miền được mở trong **Chế độ Mùa thi** (`examAllowedDomains`), đều hỗ trợ nút *Khôi phục mặc định*.
 - Quản lý 6 nhóm quy tắc trực quan:
   1. **Từ khóa chặn tên miền** (có thanh tìm kiếm và nút *Nạp lại từ khóa mặc định*).
   2. **Từ khóa tiêu đề web** (chính xác hóa **Layer 4 `Ctrl+W`** tự đóng tab nhạy cảm).
@@ -213,7 +213,7 @@ Giao diện được chia gọn thành **3 tab phân đoạn** (*Điều khiển
 ### 5. Tab 4 — Cài đặt (`SettingsScreen`)
 - **Vai trò thiết bị này:** Chọn **Bố**, **Mẹ** hoặc tự đặt tên để phân biệt ai vừa duyệt giờ/khóa máy (`lastActionSummary`).
 - **Giao diện Sáng / Tối (Dark Mode)** và **Khóa App bằng Vân tay / PIN**.
-- **Mã truy cập 1 lần — TOTP 6 số (`v3.1.0`):** Hiển thị mã 6 số tự đổi mỗi 15 phút (hoạt động ngay cả khi offline nhờ lưu bộ đệm bí mật an toàn) cùng công tắc **"Chỉ dùng mã 1 lần trên PC (Tắt PIN tĩnh)"** để tăng cường bảo mật khi mở khóa trên máy tính.
+- **Mã truy cập 1 lần — TOTP 6 số (`v3.1.1`):** Hiển thị mã 6 số tự đổi mỗi 15 phút (hoạt động ngay cả khi offline nhờ lưu bộ đệm bí mật an toàn) cùng công tắc **"Chỉ dùng mã 1 lần trên PC (Tắt PIN tĩnh)"** để tăng cường bảo mật khi mở khóa trên máy tính.
 - **Bảo vệ nâng cao:**
   - Bật/tắt **Ép SafeSearch (Google/Bing/DuckDuckGo — mặc định bật)**, **Ép YouTube Restricted Mode**, **Chặn VPN & Proxy**, **Chặn trình duyệt VPN (Opera / Opera GX)**, **Chặn file `.exe`/`.msi` lạ từ Downloads & USB (`DownloadGuard`)**, và **Nhắc nghỉ mắt 20-20-20**.
   - Ở tầng hệ thống PC, `KidGuardService` tự động khóa chặt `cloud_session.dat` & `totp_secret.dat` (DPAPI) hoặc `firebase-admin.json` chỉ cho `SYSTEM` & `Administrators` qua **Named Pipe Proxy**, bịt lỗ hổng DoH / Ẩn danh / Guest trên **Chrome, Edge, Firefox, Brave, Cốc Cốc** và sửa bẫy tắt tiếng 45s.
@@ -225,7 +225,7 @@ Giao diện được chia gọn thành **3 tab phân đoạn** (*Điều khiển
   - Xem **Trạng thái thông báo đẩy (FCM)** và chạm để đồng bộ lại token FCM nếu cần.
 - **Tự động cập nhật OTA an toàn kiểm tra `SHA256`:**
   - **Trên PC (`autoUpdatePc`):** Bật công tắc **"Tự động cập nhật PC Agent"** để `KidGuard.Service` định kỳ kiểm tra GitHub Releases, xác minh mã băm **`SHA256`** đối chiếu `SHA256SUMS.txt` và tự cài đè âm thầm (giữ nguyên toàn bộ cấu hình, chế độ kết nối & phiên đăng nhập).
-  - **Trên Android:** Bấm **"Phiên bản v3.1.0+12 & Kiểm tra cập nhật"** → khi có bản mới, ứng dụng tải APK ngay trong app kèm **thanh tiến trình `%`**, tự kiểm tra `SHA256` và mở trình cài đặt Android chỉ với 1 chạm.
+  - **Trên Android:** Bấm **"Phiên bản v3.1.1+13 & Kiểm tra cập nhật"** → khi có bản mới, ứng dụng tải APK ngay trong app kèm **thanh tiến trình `%`**, tự kiểm tra `SHA256` và mở trình cài đặt Android chỉ với 1 chạm.
 - **Giới hạn mặc định toàn gia đình** & **Đổi mã PIN phụ huynh trên PC**.
 
 ---
@@ -233,9 +233,9 @@ Giao diện được chia gọn thành **3 tab phân đoạn** (*Điều khiển
 ## Phần 4: Menu Khay Hệ thống PC & Cách Gỡ Cài Đặt An Toàn
 
 Nhấp chuột phải vào biểu tượng chiếc khiên **KidGuard** cạnh đồng hồ Windows (góc dưới phải màn hình):
-- **Đăng nhập / Liên kết tài khoản** *(cần Mã truy cập 1 lần / PIN khi máy đã liên kết)*: Mở cửa sổ *Liên kết thiết bị KidGuard v3.1.0* để đăng nhập Cloud, đổi tài khoản gia đình, chuyển sang Tự chủ Firebase riêng, hoặc thay thế máy tính cũ.
+- **Đăng nhập / Liên kết tài khoản** *(cần Mã truy cập 1 lần / PIN khi máy đã liên kết)*: Mở cửa sổ *Liên kết thiết bị KidGuard v3.1.1* để đăng nhập Cloud, đổi tài khoản gia đình, chuyển sang Tự chủ Firebase riêng, hoặc thay thế máy tính cũ.
 - **Trạng thái:** Mở bảng điều khiển giao diện Windows 11 Fluent với **3 thẻ Bento KPI**, hiển thị đầy đủ một lần toàn bộ thông số (chế độ kết nối, tài khoản phụ huynh, phiên chơi, tổng hôm nay, trạng thái **Chế độ Mùa thi**, giới hạn hiệu lực hôm nay và đồng bộ) không cần thanh cuộn.
-- **🙋 Xin bố/mẹ mở trang web vừa bị chặn (`v3.1.0`):** Gửi yêu cầu mở nhanh trang web học tập vừa bị DNS chặn trong vòng 5 phút gần nhất tới điện thoại bố/mẹ để duyệt 1 chạm.
+- **🙋 Xin bố/mẹ mở trang web vừa bị chặn (`v3.1.1`):** Gửi yêu cầu mở nhanh trang web học tập vừa bị DNS chặn trong vòng 5 phút gần nhất tới điện thoại bố/mẹ để duyệt 1 chạm.
 - **Tạo mã QR ghép đôi:** Chọn tệp `google-services.json` để hiển thị mã QR ghép đôi 2 giây với App Android ở chế độ Tự chủ (chỉ chứa 4 trường client công khai, tuyệt đối không chứa `private_key`).
 - **Chế độ Bố/mẹ dùng máy (Cần Mã 1 lần / PIN):** Bật nhanh 30/60/120 phút khi bố mẹ mượn máy tính của con.
 - **Mở khóa bảo vệ để gỡ/bảo trì (Cần Mã 1 lần / PIN):** Nhập đúng mã truy cập 1 lần TOTP 6 số (hoặc mã PIN tĩnh nếu chưa tắt) để mở khóa lá chắn trong **15 phút** (cho phép thoát ứng dụng hoặc chạy **Gỡ cài đặt KidGuard**; mọi nỗ lực dùng *Your Uninstaller!* hay gỡ từ Settings khi chưa mở khóa đều bị chặn).
