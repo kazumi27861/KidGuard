@@ -37,7 +37,7 @@ This strictly accepts signatures produced by the official workflow `release-veri
 ## 3. Reproduce the Core PC Binaries Locally
 
 ```powershell
-git checkout v3.1.0
+git checkout v3.1.1
 .\scripts\build-reproducible.ps1 -OutputDir dist -Configuration Release
 ```
 
@@ -47,7 +47,6 @@ Compare `dist\reproducibility-manifest.json` against the `reproducibility-manife
 
 ## Known Limitations
 
-- NuGet restore chưa deterministic hoàn toàn nếu repo chưa có `packages.lock.json` (PRE-CHECK 1.6 xác nhận hiện có `0` file `packages.lock.json`). Đề xuất: chạy `dotnet restore --use-lock-file` một lần và commit `packages.lock.json` ở sprint sau.
 - Workflow `release-verify-and-sign.yml` chỉ ký keyless thành công khi được trigger từ sự kiện `release` hoặc `workflow_dispatch` trên ref là tag `v*` (không chạy từ `main`).
 - Path trong `reproducibility-manifest.json` được chuẩn hóa POSIX (`/` thay vì `\`) để so sánh cross-platform giữa Windows runner và Ubuntu runner.
 - `reproducibility-manifest.json` kiểm chứng các nhị phân `.NET` biên dịch từ mã nguồn, trong khi `SHA256SUMS.txt` và Cosign ký/xác thực toàn bộ tệp phát hành (bao gồm `KidGuard_Setup_Public.exe` và `KidGuard-Parent-Public.apk`).

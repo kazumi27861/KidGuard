@@ -13,10 +13,6 @@
     Note: Path trong manifest được chuẩn hóa POSIX (dùng dấu '/' thay vì '\') để so
     sánh cross-platform giữa Windows runner (build-1/build-2) và Ubuntu runner
     (verify-reproducibility).
-
-    ⚠️ NuGet restore chưa đảm bảo deterministic hoàn toàn (chưa có packages.lock.json).
-    Đề xuất: chạy `dotnet restore --use-lock-file` một lần và commit packages.lock.json
-    ở sprint sau.
 #>
 [CmdletBinding()]
 param(
@@ -40,8 +36,11 @@ $sourceDate = (git -C $repoRoot log -1 --format=%ct).Trim()
 $dotnetSdkVersion = (dotnet --version).Trim()
 $osVersion = [System.Runtime.InteropServices.RuntimeInformation]::OSDescription
 
-Write-Host "Restoring pc-agent dependencies..."
-dotnet restore $slnPath
+Write-Host "Restoring pc-agent dependencies (locked mode)..."
+dotnet restore $slnPath --locked-mode
+if ($LASTEXITCODE -ne 0) {
+    throw "dotnet restore --locked-mode failed (check packages.lock.json)"
+}
 
 $projects = @(
     @{ Name = "KidGuard.Service"; Path = "pc-agent\KidGuard.Service\KidGuard.Service.csproj" },

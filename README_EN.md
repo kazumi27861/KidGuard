@@ -1,15 +1,15 @@
 <div align="center">
 
-# 🛡️ KidGuard v3.1.0 — Family PC Parental Control & Screen-Time Suite
+# 🛡️ KidGuard v3.1.1 — Family PC Parental Control & Screen-Time Suite
 
 Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screenshots, zero keylogging, 100% public source.
 
 [🇻🇳 Tiếng Việt](README.md) | **🇬🇧 English** | [🛡️ Security](SECURITY.md) | [📊 Comparison](docs/COMPARISON.md) | [📡 Router DNS](docs/ROUTER_SETUP.md) | [❓ FAQ](docs/FAQ.md) | [🌐 Web App iOS/PWA](https://kidguard.pages.dev)
 
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/kazumi27861/KidGuard/badge)](https://scorecard.dev/viewer/?uri=github.com/kazumi27861/KidGuard)
-[![License: Non-Commercial / Source-Available](https://img.shields.io/badge/License-Non--Commercial%20%2F%20Source--Available-orange.svg)](LICENSE)
+[![License: Source-Available / Non-Commercial](https://img.shields.io/badge/License-Source--Available%20%2F%20Non--Commercial-orange.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20iOS%20PWA-4F46E5.svg)](#quick-install-just-2-files--zero-json-ready)
-[![Version](https://img.shields.io/badge/Version-3.1.0-4F46E5.svg)](../../releases)
+[![Version](https://img.shields.io/badge/Version-3.1.1-4F46E5.svg)](../../releases)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-196%20Passed%20(85%20xUnit%20%2B%2051%20Flutter%20%2B%2047%20Vitest%20%2B%2013%20Worker)-10B981.svg)](#key-features-pc-agent-v310--android-app-v31012--web-app-pwa-v310)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](SECURITY.md)
 
@@ -19,8 +19,8 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 3. **4-Layer DNS & VPN/DoH Hardening** (SafeSearch, 7-service block grid & Exam Allowlist Mode).
 
 <p>
-  <a href="../../releases"><img src="https://img.shields.io/badge/Windows%20PC-.exe%20(v3.1.0)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows PC" /></a>
-  <a href="../../releases"><img src="https://img.shields.io/badge/Android%20App-.apk%20(v3.1.0%2B12)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
+  <a href="../../releases"><img src="https://img.shields.io/badge/Windows%20PC-.exe%20(v3.1.1)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows PC" /></a>
+  <a href="../../releases"><img src="https://img.shields.io/badge/Android%20App-.apk%20(v3.1.1%2B13)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
   <a href="https://kidguard.pages.dev"><img src="https://img.shields.io/badge/iPhone%20%2F%20iPad-Web%20App%20PWA-2563EB?style=for-the-badge&logo=safari&logoColor=white" alt="Open Web App PWA" /></a>
 </p>
 
@@ -279,7 +279,7 @@ KidGuard is a **100% free**, non-commercial project built for families (with ful
 
 ## 📄 License
 
-Licensed under the [KidGuard Personal & Non-Commercial Open-Core License](LICENSE) *(Non-Commercial / Source-Available across all 4 public components)*.
+Licensed under the [KidGuard Source-Available Non-Commercial License](LICENSE) *(100% publicly auditable across all 4 components; not an OSI-approved Open Source license)*.
 
 ---
 

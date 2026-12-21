@@ -1,15 +1,15 @@
 <div align="center">
 
-# 🛡️ KidGuard v3.1.0 — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình
+# 🛡️ KidGuard v3.1.1 — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình
 
 Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh chụp màn hình, 0 keylogger, 100% minh bạch mã nguồn.
 
 **🇻🇳 Tiếng Việt** | [🇬🇧 English](README_EN.md) | [🛡️ Bảo mật (SECURITY)](SECURITY.md) | [📊 So sánh](docs/COMPARISON.md) | [📡 Router DNS](docs/ROUTER_SETUP.md) | [❓ FAQ](docs/FAQ.md) | [🌐 Web App iOS/PWA](https://kidguard.pages.dev)
 
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/kazumi27861/KidGuard/badge)](https://scorecard.dev/viewer/?uri=github.com/kazumi27861/KidGuard)
-[![License: Non-Commercial / Source-Available](https://img.shields.io/badge/License-Non--Commercial%20%2F%20Source--Available-orange.svg)](LICENSE)
+[![License: Source-Available / Non-Commercial](https://img.shields.io/badge/License-Source--Available%20%2F%20Non--Commercial-orange.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20iOS%20PWA-4F46E5.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
-[![Version](https://img.shields.io/badge/Version-3.1.0-4F46E5.svg)](../../releases)
+[![Version](https://img.shields.io/badge/Version-3.1.1-4F46E5.svg)](../../releases)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-196%20Passed%20(85%20xUnit%20%2B%2051%20Flutter%20%2B%2047%20Vitest%20%2B%2013%20Worker)-10B981.svg)](#tính-năng-nổi-bật-pc-agent-v310--android-app-v31012--web-app-pwa-v310)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](SECURITY.md)
 
@@ -19,8 +19,8 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 3. **Lọc DNS & Chặn VPN/DoH 4 lớp** (SafeSearch, chặn nhanh 7 dịch vụ & Chế độ Mùa thi).
 
 <p>
-  <a href="../../releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Windows%20PC-.exe%20(v3.1.0)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Tải Windows PC" /></a>
-  <a href="../../releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Android-.apk%20(v3.1.0%2B12)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Tải Android APK" /></a>
+  <a href="../../releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Windows%20PC-.exe%20(v3.1.1)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Tải Windows PC" /></a>
+  <a href="../../releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Android-.apk%20(v3.1.1%2B13)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Tải Android APK" /></a>
   <a href="https://kidguard.pages.dev"><img src="https://img.shields.io/badge/iPhone%20%2F%20iPad-Web%20App%20PWA-2563EB?style=for-the-badge&logo=safari&logoColor=white" alt="Mở Web App PWA" /></a>
 </p>
 
@@ -281,7 +281,7 @@ KidGuard là phần mềm **miễn phí 100%** và phi thương mại dành cho 
 
 ## 📄 Giấy phép
 
-Phát hành theo giấy phép [KidGuard Personal & Non-Commercial Open-Core License](LICENSE) *(Non-Commercial / Source-Available cho toàn bộ 4 thành phần công khai)*.
+Phát hành theo giấy phép [KidGuard Source-Available Non-Commercial License](LICENSE) *(Miễn phí phi thương mại, công khai 100% mã nguồn trên cả 4 thành phần; không phải giấy phép OSI Open Source)*.
 
 ---
 

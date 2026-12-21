@@ -1,54 +1,68 @@
-KidGuard Personal & Non-Commercial Open-Core License
+KidGuard Source-Available Non-Commercial License
 Copyright (c) 2026 KidGuard Authors
+
+NOTE: This is a **Source-Available Non-Commercial License**, NOT an OSI-approved
+Open Source license.
 
 ================================================================================
 TOM TAT TIENG VIET (BAN TOM TAT THAM KHAO)
 ================================================================================
-1. Mien phi cho ca nhan & gia dinh: Ban duoc phep tai ve, su dung, fork ma
-   nguon Android App (mobile-app/) de tu dong goi file APK chay voi du an
-   Firebase rieng cua gia dinh minh, hoac su dung cho muc dich giao duc/nghien
-   cuu phi loi nhuan.
-2. Cam thuong mai hoa & ban lai: Nghiem cam moi hanh vi sao chep, sua ten
-   (rebrand), dong goi lai hoac cung cap dich vu co thu phi (SaaS/ban ban quyen)
-   tu ma nguon hoac bo cai dat KidGuard khi chua co van ban dong y cua tac gia.
-3. Phan PC Agent (`pc-agent/` & `KidGuard_Setup_Public.exe`): Ma nguon duoc cong khai
-   cung bo ma nguon chung de cong dong kiem chung minh bach, chi ap dung cho muc
-   dich ca nhan, gia dinh va giao duc phi loi nhuan; nghiem cam thuong mai hoa.
+1. Pham vi bao phu: Ap dung dong nhat cho toan bo 4 thanh phan cua du an
+   KidGuard (`pc-agent/`, `mobile-app/`, `web-app/`, `cloud-relay/`), cung tai
+   lieu, quy tac bao mat (`firestore.rules`) va cong cu phu tro (`tools/`).
+2. Quyen duoc cap: Su dung ca nhan/gia dinh, hoc thuat/giao duc phi loi nhuan,
+   doc va kiem toan ma nguon, tu bien dich (build) tu ma nguon, fork va phan phoi
+   lai voi dieu kien giu nguyen ven van ban giay phep nay va thong bao ban quyen.
+3. Hanh vi bi nghiem cam: Ban, cho thue, dong goi thanh dich vu SaaS thuong mai
+   cho ben thu ba, thuong mai hoa trai phep, xoa thong bao ban quyen, hoac lam
+   dung ten/nhan hieu "KidGuard" de phan phoi san pham canh tranh/thu phi.
+4. Ban chat giay phep: Day la giay phep Source-Available Non-Commercial (cong
+   khai 100% ma nguon nhung phi thuong mai), KHONG phai giay phep OSI Open Source.
 
 ================================================================================
 TERMS AND CONDITIONS (ENGLISH BINDING LICENSE)
 ================================================================================
 
-1. Grant of License for Source-Available Components (`pc-agent/`, `mobile-app/`, `web-app/`, `cloud-relay/`, `docs/`, `firestore.rules`, `tools/`):
-   Permission is hereby granted, free of charge, to any individual or household
-   to use, copy, modify, fork, and compile the Source-Available portions of
-   this repository strictly for **Personal, Family, Home, or Non-Profit
-   Educational use**. You may configure your own Firebase Spark project, customize
-   parental rules, and distribute builds internally within your own household.
+1. Scope of Coverage:
+   This License governs all four components of the KidGuard project —
+   `pc-agent/` (Windows .NET 8 Service & Tray), `mobile-app/` (Android Flutter
+   App), `web-app/` (React/TypeScript PWA), and `cloud-relay/` (Cloudflare
+   Worker) — as well as `firestore.rules`, `tools/`, documentation, and official
+   release binaries built from this source.
 
-2. Commercial Use & Redistribution Restrictions:
-   You may **NOT**, without prior express written consent from the Copyright
-   Holder:
-   (a) Sell, rent, lease, sublicense, bundle, or commercially distribute the
-       Software or any derivative work;
-   (b) Use the Software, in whole or in part, to operate a paid or ad-supported
-       commercial service, managed parental-control SaaS, or commercial kiosk;
-   (c) Rebrand, remove copyright/attribution notices, or publish modified
-       versions on public app stores (such as Google Play) as a competing or
-       monetized product.
+2. Permitted Uses (Grant of License):
+   Permission is hereby granted, free of charge, to any individual, household,
+   researcher, or non-profit educational institution to:
+   (a) Use the Software and official release binaries for personal, family,
+       home, academic, or non-profit educational purposes;
+   (b) Inspect, review, and audit the complete source code;
+   (c) Compile and build the Software from source;
+   (d) Fork, modify, and redistribute the Software strictly for non-commercial
+       purposes, provided this License text and all copyright/attribution
+       notices remain intact and unmodified.
 
-3. Precompiled Windows PC Agent (`KidGuard_Setup_Public.exe`):
-   The Windows PC Agent installer provided via GitHub Releases is built from the
-   public `pc-agent/` source in this repository and is licensed strictly for
-   Personal, Family, and Non-Profit Educational use. Commercial redistribution
-   or repackaging is strictly prohibited.
+3. Prohibited Uses & Restrictions:
+   Without prior express written permission from the Copyright Holder, you may
+   NOT:
+   (a) Sell, rent, lease, sublicense, or commercially distribute the Software,
+       its source code, or any derivative work;
+   (b) Package, host, or operate the Software (in whole or in part) as a paid,
+       ad-supported, or third-party commercial SaaS product;
+   (c) Remove, obscure, or alter copyright, attribution, or license notices;
+   (d) Misuse the "KidGuard" name, logo, or trademark to rebrand, endorse, or
+       imply official affiliation for unauthorized forks or products.
 
-4. Privacy Guarantee:
-   No third-party data collection or telemetry servers are operated by the
-   Authors. Users are solely responsible for securing their own Firebase
-   project credentials (`firebase-admin.json` and `google-services.json`).
+4. Not an OSI-Approved Open Source License:
+   Although 100% of the source code for all four components is publicly
+   available for transparency and auditing, the non-commercial restriction in
+   Section 3 means this License is classified as **Source-Available
+   Non-Commercial**, not an OSI-approved Open Source license.
 
-5. Disclaimer of Warranty & Limitation of Liability:
+5. Privacy & User Responsibility:
+   Users operating `self_hosted` deployments are solely responsible for
+   securing their own Firebase credentials and configuration files.
+
+6. Disclaimer of Warranty & Limitation of Liability:
    THE SOFTWARE AND PRECOMPILED BINARIES ARE PROVIDED "AS IS", WITHOUT WARRANTY
    OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
    OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.

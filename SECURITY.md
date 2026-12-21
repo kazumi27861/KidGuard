@@ -88,7 +88,7 @@ Security & integrity verification for published releases:
 - **`SHA256SUMS.txt`:** Included with every GitHub Release for manual verification via `Get-FileHash`.
 - **Reproducible Builds & Sigstore Cosign:** See [`docs/REPRODUCIBLE_BUILDS.md`](docs/REPRODUCIBLE_BUILDS.md).
 - **Firestore isolation:** Publicly auditable in [`firestore.rules`](firestore.rules).
-- **Emergency network recovery:** Open-source script at [`tools/Restore-DNS.bat`](tools/Restore-DNS.bat).
+- **Emergency network recovery:** Source-available script at [`tools/Restore-DNS.bat`](tools/Restore-DNS.bat).
 
 ---
 
