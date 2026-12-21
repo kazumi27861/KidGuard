@@ -298,6 +298,65 @@
                         </Grid>
                     </StackPanel>
                 </Border>
+
+                <!-- Thẻ 3 (Thử nghiệm): Thỏa thuận & Quy định của con — chỉ hiện khi bật experimentalAgreementMode -->
+                <Border x:Name="AgreementSectionBorder"
+                        Style="{StaticResource KgCardBorderStyle}"
+                        Padding="14,11"
+                        Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="🤝 THỎA THUẬN &amp; QUY ĐỊNH CỦA CON"
+                                   FontSize="11"
+                                   FontWeight="Bold"
+                                   Foreground="{StaticResource KgAccent}"
+                                   Margin="0,0,0,6" />
+                        <TextBlock x:Name="AgreementQuotaSummaryText"
+                                   FontSize="12"
+                                   Foreground="{StaticResource KgTextPrimary}"
+                                   Margin="0,0,0,3" />
+                        <TextBlock x:Name="AgreementCurfewSummaryText"
+                                   FontSize="12"
+                                   Foreground="{StaticResource KgTextSecondary}"
+                                   Margin="0,0,0,6" />
+                        <Button x:Name="AgreementToggleFormButton"
+                                Content="🙋 Gửi đề xuất điều chỉnh cho bố/mẹ"
+                                HorizontalAlignment="Left"
+                                Style="{StaticResource KgPrimaryButton}"
+                                Click="AgreementToggleFormButton_Click" />
+                        <StackPanel x:Name="AgreementFormPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                            <ComboBox x:Name="AgreementTypeComboBox" SelectedIndex="0" Margin="0,0,0,6" SelectionChanged="AgreementTypeComboBox_SelectionChanged">
+                                <ComboBoxItem Content="Điều chỉnh hạn mức" Tag="extend_screen_time" />
+                                <ComboBoxItem Content="Nới giờ ngủ" Tag="extend_sleep_time" />
+                                <ComboBoxItem Content="Mở 1 ứng dụng" Tag="open_one_app" />
+                            </ComboBox>
+                            <TextBox x:Name="AgreementTargetTextBox"
+                                     Visibility="Collapsed"
+                                     Margin="0,0,0,6"
+                                     Padding="6,4"
+                                     ToolTip="Tên ứng dụng muốn xin mở" />
+                            <TextBox x:Name="AgreementNoteTextBox"
+                                     MaxLength="550"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     Height="54"
+                                     Padding="6,4"
+                                     TextChanged="AgreementNoteTextBox_TextChanged" />
+                            <Grid Margin="0,4,0,0">
+                                <TextBlock x:Name="AgreementNoteCountText" Text="0/500" FontSize="11" Foreground="{StaticResource KgTextSecondary}" VerticalAlignment="Center" />
+                                <Button x:Name="AgreementSendButton"
+                                        Content="Gửi đề xuất"
+                                        HorizontalAlignment="Right"
+                                        Style="{StaticResource KgSuccessButton}"
+                                        Click="AgreementSendButton_Click" />
+                            </Grid>
+                        </StackPanel>
+                        <TextBlock x:Name="AgreementStatusText"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource KgTextSecondary}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
 
             <!-- Thanh nút hành động -->

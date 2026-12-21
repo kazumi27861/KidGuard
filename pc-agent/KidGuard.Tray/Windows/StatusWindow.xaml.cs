@@ -15,6 +15,7 @@ public partial class StatusWindow : Window
 {
     private readonly Action? _onOpenQrPairing;
     private readonly Action? _onOpenLogin;
+    private readonly AgreementRequestViewModel _agreementVm = new();
     private LocalConfig? _lastLocalConfig;
 
     public StatusWindow(Action? onOpenQrPairing = null, Action? onOpenLogin = null)
@@ -196,6 +197,141 @@ public partial class StatusWindow : Window
         }
 
         FocusModeStatusText.Text = FormatFocusModeSummary(deviceStatus, trustedUtcNow, trustedLocalNow, isParentMode);
+
+        UpdateAgreementSection(localConfig, globalConfig, deviceStatus, dailyStats, effectiveMaxMinutes, isCloudShared);
+    }
+
+    private void UpdateAgreementSection(
+        LocalConfig localConfig,
+        GlobalConfig globalConfig,
+        DeviceStatus? deviceStatus,
+        DailyStatsSnapshot? dailyStats,
+        int effectiveMaxMinutes,
+        bool isCloudShared)
+    {
+        if (!globalConfig.ExperimentalAgreementMode)
+        {
+            _agreementVm.Configure(false);
+            AgreementSectionBorder.Visibility = Visibility.Collapsed;
+            AgreementFormPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        string relayUrl = string.Empty;
+        string idToken = string.Empty;
+        string familyUid = localConfig.CloudFamilyUid?.Trim() ?? string.Empty;
+        if (isCloudShared)
+        {
+            try
+            {
+                var sessionStore = new CloudSessionStore();
+                CloudSession? session = sessionStore.Load();
+                if (session is not null)
+                {
+                    relayUrl = session.PushRelayUrl?.Trim() ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(familyUid))
+                    {
+                        familyUid = session.LocalId?.Trim() ?? string.Empty;
+                    }
+                    // TODO(P2): Obtain a short-lived Firebase ID token via KidGuard.Service Named Pipe Proxy
+                    // (cloud_session.dat stores only RefreshToken and is ACL-locked to SYSTEM/Administrators).
+                }
+            }
+            catch
+            {
+                // Keep empty; SendAsync shows a friendly offline message
+            }
+        }
+
+        _agreementVm.Configure(
+            experimentalAgreementModeEnabled: true,
+            relayBaseUrl: relayUrl,
+            idToken: idToken,
+            familyUid: familyUid,
+            deviceId: localConfig.DeviceId);
+
+        AgreementSectionBorder.Visibility = Visibility.Visible;
+
+        int usedMinutes = (int)Math.Floor((dailyStats?.DailyTotalActiveSeconds ?? 0) / 60.0);
+        int remainingMinutes = Math.Max(0, effectiveMaxMinutes - usedMinutes);
+        int remHours = remainingMinutes / 60;
+        int remMins = remainingMinutes % 60;
+        AgreementQuotaSummaryText.Text = $"Hạn mức hôm nay: {remHours} giờ {remMins} phút còn lại ({usedMinutes}/{effectiveMaxMinutes} phút)";
+
+        string curfewText = (deviceStatus?.CurfewEnabled == true
+            && !string.IsNullOrWhiteSpace(deviceStatus.CurfewStart)
+            && !string.IsNullOrWhiteSpace(deviceStatus.CurfewEnd))
+            ? $"Giờ giới nghiêm: Từ {deviceStatus.CurfewStart} đến {deviceStatus.CurfewEnd}"
+            : "Giờ giới nghiêm: Đang tắt";
+        AgreementCurfewSummaryText.Text = curfewText;
+
+        _agreementVm.LimitedApps = (deviceStatus?.PerAppLimits?.Keys ?? Enumerable.Empty<string>())
+            .Concat(globalConfig.MonitoredGames ?? [])
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        RefreshAgreementSendButton();
+    }
+
+    private void AgreementToggleFormButton_Click(object sender, RoutedEventArgs e)
+    {
+        _agreementVm.IsFormOpen = !_agreementVm.IsFormOpen;
+        AgreementFormPanel.Visibility = _agreementVm.IsFormOpen ? Visibility.Visible : Visibility.Collapsed;
+        RefreshAgreementSendButton();
+    }
+
+    private void AgreementTypeComboBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (AgreementTypeComboBox.SelectedItem is System.Windows.Controls.ComboBoxItem item
+            && item.Tag is string tag)
+        {
+            _agreementVm.SelectedRequestType = tag;
+            bool isOpenOneApp = string.Equals(tag, "open_one_app", StringComparison.Ordinal);
+            if (AgreementTargetTextBox is not null)
+            {
+                AgreementTargetTextBox.Visibility = isOpenOneApp ? Visibility.Visible : Visibility.Collapsed;
+            }
+            RefreshAgreementSendButton();
+        }
+    }
+
+    private void AgreementNoteTextBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        _agreementVm.Note = AgreementNoteTextBox.Text ?? string.Empty;
+        if (AgreementNoteCountText is not null)
+        {
+            AgreementNoteCountText.Text = $"{_agreementVm.NoteLength}/{AgreementRequestViewModel.MaxNoteLength}";
+        }
+        RefreshAgreementSendButton();
+    }
+
+    private async void AgreementSendButton_Click(object sender, RoutedEventArgs e)
+    {
+        _agreementVm.Target = AgreementTargetTextBox.Text ?? string.Empty;
+        _agreementVm.Note = AgreementNoteTextBox.Text ?? string.Empty;
+        AgreementSendButton.IsEnabled = false;
+
+        AgreementSubmitResult result = await _agreementVm.SendAsync();
+        AgreementStatusText.Text = result.Message;
+        if (result.Succeeded)
+        {
+            AgreementFormPanel.Visibility = Visibility.Collapsed;
+            AgreementNoteTextBox.Text = string.Empty;
+        }
+        RefreshAgreementSendButton();
+    }
+
+    private void RefreshAgreementSendButton()
+    {
+        if (AgreementSendButton is not null)
+        {
+            AgreementSendButton.IsEnabled = _agreementVm.IsSendButtonEnabled;
+        }
+        if (AgreementStatusText is not null && _agreementVm.CooldownRemainingSeconds > 0)
+        {
+            AgreementStatusText.Text = _agreementVm.CooldownDisplayText;
+        }
     }
 
     private static string FormatParentAuthSummary(
