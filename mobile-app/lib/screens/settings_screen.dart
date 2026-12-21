@@ -53,6 +53,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isUpdatingOneTimeCode = false;
   bool _totpAutoInitAttempted = false;
   bool _obscurePin = true;
+  String _activeSheet = 'account';
   Timer? _totpTickTimer;
 
   @override
@@ -875,6 +876,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
           children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final entry in const [
+                    ('account', 'Tài khoản'),
+                    ('security', 'Bảo mật'),
+                    ('limits', 'Hạn mức & Sao lưu'),
+                    ('system', 'Hệ thống'),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(entry.$2),
+                        selected: _activeSheet == entry.$1,
+                        onSelected: (_) {
+                          setState(() {
+                            _activeSheet = entry.$1;
+                          });
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            if (_activeSheet == 'account') ...[
             // Khối 1: Tài khoản phụ huynh (Google Avatar + Đăng xuất)
             Container(
               decoration: appColors.cardDecoration(),
@@ -1098,8 +1127,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             ),
-            const SizedBox(height: 14),
+            ],
 
+            if (_activeSheet == 'security') ...[
             // Khối 3: Mã truy cập 1 lần (Chống nhìn trộm PIN)
             _SettingsAccordionCard(
               icon: Icons.pin_rounded,
@@ -1732,8 +1762,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             ),
-            const SizedBox(height: 14),
+            ],
 
+            if (_activeSheet == 'limits') ...[
             // Khối 5: Giới hạn chung toàn hệ thống
             _SettingsAccordionCard(
               icon: Icons.timer_rounded,
@@ -1983,8 +2014,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             ),
-            const SizedBox(height: 14),
+            ],
 
+            if (_activeSheet == 'system') ...[
             // Khối 6: Phiên bản, Chế độ kết nối, Thông báo đẩy & Kiểm tra cập nhật
             _SettingsAccordionCard(
               icon: Icons.cloud_sync_rounded,
@@ -2187,6 +2219,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ),
+            ],
           ],
         );
       },

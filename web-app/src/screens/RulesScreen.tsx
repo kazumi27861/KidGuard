@@ -242,7 +242,24 @@ function getChipStyles(tone: RuleGroupDef['chipTone']): string {
   }
 }
 
+type RulesSheetKey = 'quick' | 'web' | 'apps';
+
+const RULES_SHEETS: ReadonlyArray<{ key: RulesSheetKey; label: string }> = [
+  { key: 'quick', label: 'Chặn nhanh' },
+  { key: 'web', label: 'Từ khóa lọc web' },
+  { key: 'apps', label: 'Ứng dụng & Học tập' },
+];
+
+const WEB_SECTION_IDS = new Set([
+  'blockedDomainKeywords',
+  'blockedTitleKeywords',
+  'whitelistDomainKeywords',
+  'whitelistTitleKeywords',
+  'educationalYoutubeKeywords',
+]);
+
 export function RulesScreen({ globalConfig, onShowToast }: RulesScreenProps) {
+  const [activeSheet, setActiveSheet] = useState<RulesSheetKey>('quick');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     blockedDomainKeywords: false,
@@ -368,31 +385,55 @@ export function RulesScreen({ globalConfig, onShowToast }: RulesScreenProps) {
             </div>
           </div>
 
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm nhanh từ khóa, tên miền, game PC..."
-              className="w-full rounded-xl border border-kg-lightBorder bg-kg-lightBg py-2.5 pl-10 pr-10 text-base text-slate-900 placeholder:text-slate-400 focus:border-kg-accent focus:outline-none focus:ring-2 focus:ring-kg-accent/20 dark:border-kg-darkBorder dark:bg-kg-darkBg dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-kg-accentDark"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Xóa tìm kiếm"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
+          {/* Horizontal Sheet Tabs (History-style pills) */}
+          <div className="flex gap-2 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {RULES_SHEETS.map((sheet) => {
+              const active = activeSheet === sheet.key;
+              return (
+                <button
+                  key={sheet.key}
+                  type="button"
+                  onClick={() => setActiveSheet(sheet.key)}
+                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? 'bg-kg-accent text-white shadow-sm dark:bg-kg-accentDark'
+                      : 'border border-kg-lightBorder bg-kg-lightSubtle text-slate-700 hover:bg-slate-200/70 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-300 dark:hover:bg-slate-700/70'
+                  }`}
+                >
+                  {sheet.label}
+                </button>
+              );
+            })}
           </div>
+
+          {activeSheet !== 'quick' && (
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm nhanh từ khóa, tên miền, game PC..."
+                className="w-full rounded-xl border border-kg-lightBorder bg-kg-lightBg py-2.5 pl-10 pr-10 text-base text-slate-900 placeholder:text-slate-400 focus:border-kg-accent focus:outline-none focus:ring-2 focus:ring-kg-accent/20 dark:border-kg-darkBorder dark:bg-kg-darkBg dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-kg-accentDark"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Xóa tìm kiếm"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
       <main className="mx-auto max-w-2xl space-y-3.5 px-4 pt-4">
-        {/* Top 1-Tap Quick Service Block Grid (7 Services) */}
+        {/* Sheet 1: Top 1-Tap Quick Service Block Grid (7 Services) */}
+        {activeSheet === 'quick' && (
         <section className="rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -453,8 +494,14 @@ export function RulesScreen({ globalConfig, onShowToast }: RulesScreenProps) {
             })}
           </div>
         </section>
+        )}
 
-        {RULE_SECTIONS.map((section) => {
+        {activeSheet !== 'quick' &&
+          RULE_SECTIONS.filter((section) =>
+            activeSheet === 'web'
+              ? WEB_SECTION_IDS.has(section.id)
+              : !WEB_SECTION_IDS.has(section.id),
+          ).map((section) => {
           const sectionTotal = section.groups.reduce(
             (sum, g) => sum + globalConfig[g.field].length,
             0,

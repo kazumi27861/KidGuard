@@ -153,6 +153,15 @@ function getNotificationPermissionLabel(): {
   }
 }
 
+type SettingsSheetKey = 'account' | 'security' | 'limits' | 'system';
+
+const SETTINGS_SHEETS: ReadonlyArray<{ key: SettingsSheetKey; label: string }> = [
+  { key: 'account', label: 'Tài khoản' },
+  { key: 'security', label: 'Bảo mật' },
+  { key: 'limits', label: 'Hạn mức & Sao lưu' },
+  { key: 'system', label: 'Hệ thống' },
+];
+
 export function SettingsScreen({
   globalConfig,
   userEmail,
@@ -160,6 +169,7 @@ export function SettingsScreen({
   onSignedOut,
   onShowToast,
 }: SettingsScreenProps) {
+  const [activeSheet, setActiveSheet] = useState<SettingsSheetKey>('account');
   // 1. Role
   const [parentRole, setParentRole] = useState<string>(() => preferencesService.getParentRole());
 
@@ -600,6 +610,30 @@ export function SettingsScreen({
       </header>
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-4">
+        {/* Horizontal Sheet Tabs (History-style pills) */}
+        <div className="flex gap-2 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {SETTINGS_SHEETS.map((sheet) => {
+            const active = activeSheet === sheet.key;
+            return (
+              <button
+                key={sheet.key}
+                type="button"
+                onClick={() => setActiveSheet(sheet.key)}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? 'bg-kg-accent text-white shadow-sm dark:bg-kg-accentDark'
+                    : 'border border-kg-lightBorder bg-kg-lightSubtle text-slate-700 hover:bg-slate-200/70 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-300 dark:hover:bg-slate-700/70'
+                }`}
+              >
+                {sheet.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Sheet: Tài khoản */}
+        {activeSheet === 'account' && (
+        <>
         {/* 1. Parent Role */}
         <section className="rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
           <div className="mb-3 flex items-center gap-2.5">
@@ -656,52 +690,76 @@ export function SettingsScreen({
           </form>
         </section>
 
-        {/* 2. Theme & Web App PIN Lock */}
+        {/* 2. Theme */}
+        <section className="rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            Giao diện hiển thị
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { id: 'light', label: 'Sáng', Icon: Sun },
+                { id: 'dark', label: 'Tối', Icon: Moon },
+                { id: 'system', label: 'Hệ thống', Icon: Monitor },
+              ] as const
+            ).map(({ id, label, Icon }) => {
+              const active = theme === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleSelectTheme(id)}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition sm:text-sm ${
+                    active
+                      ? 'border-kg-accent bg-indigo-50 text-kg-accent dark:border-kg-accentDark dark:bg-indigo-950/50 dark:text-kg-accentDark'
+                      : 'border-kg-lightBorder bg-kg-lightSubtle text-slate-700 hover:bg-slate-200/70 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-300 dark:hover:bg-slate-700/70'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Sign Out */}
+        <section className="rounded-2xl border border-red-200 bg-white p-4 shadow-sm dark:border-red-500/30 dark:bg-kg-darkSurface">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-red-600 dark:text-red-400">Đăng xuất tài khoản</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Hủy đăng ký Web Push trên trình duyệt này và đăng xuất khỏi KidGuard
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setConfirmSignOutOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Đăng xuất</span>
+            </button>
+          </div>
+        </section>
+        </>
+        )}
+
+        {/* Sheet: Bảo mật — Web App PIN Lock */}
+        {activeSheet === 'security' && (
         <details className="group rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5 group-open:mb-3">
             <div className="flex items-center gap-2.5">
               <Lock className="h-5 w-5 text-kg-accent dark:text-kg-accentDark" />
               <div>
-                <h2 className="text-sm font-bold sm:text-base">Giao diện & Bảo mật Web App</h2>
+                <h2 className="text-sm font-bold sm:text-base">Khóa Web App bằng mã PIN 4 số</h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Chế độ sáng/tối và khóa mã PIN 4 số khi mở lại trình duyệt
+                  Yêu cầu nhập PIN khi mở lại ứng dụng hoặc ẩn quá 60 giây
                 </p>
               </div>
             </div>
             <span className="shrink-0 text-slate-400 transition-transform group-open:rotate-180">▾</span>
           </summary>
-
-          <div className="mb-4">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Giao diện hiển thị
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { id: 'light', label: 'Sáng', Icon: Sun },
-                  { id: 'dark', label: 'Tối', Icon: Moon },
-                  { id: 'system', label: 'Hệ thống', Icon: Monitor },
-                ] as const
-              ).map(({ id, label, Icon }) => {
-                const active = theme === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => handleSelectTheme(id)}
-                    className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition sm:text-sm ${
-                      active
-                        ? 'border-kg-accent bg-indigo-50 text-kg-accent dark:border-kg-accentDark dark:bg-indigo-950/50 dark:text-kg-accentDark'
-                        : 'border-kg-lightBorder bg-kg-lightSubtle text-slate-700 hover:bg-slate-200/70 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-300 dark:hover:bg-slate-700/70'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
 
           <div className="flex items-center justify-between gap-3 rounded-xl border border-kg-lightBorder bg-kg-lightSubtle/60 p-3 dark:border-kg-darkBorder dark:bg-kg-darkSubtle/50">
             <div className="min-w-0">
@@ -744,9 +802,11 @@ export function SettingsScreen({
             </button>
           </div>
         </details>
+        )}
 
-        {/* 3. Connection Mode & Web Push */}
-        <details className="group space-y-4 rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+        {/* Sheet: Hệ thống — Connection Mode & Web Push */}
+        {activeSheet === 'system' && (
+        <details open className="group space-y-4 rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5">
               {connectionMode === 'cloud_shared' ? (
@@ -894,9 +954,11 @@ export function SettingsScreen({
             </button>
           </div>
         </details>
+        )}
 
-        {/* 4. Family Default Limits */}
-        <details className="group rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+        {/* Sheet: Hạn mức & Sao lưu — Family Default Limits */}
+        {activeSheet === 'limits' && (
+        <details open className="group rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5 group-open:mb-3">
             <div className="flex items-center gap-2.5">
               <Sliders className="h-5 w-5 text-kg-accent dark:text-kg-accentDark" />
@@ -987,7 +1049,11 @@ export function SettingsScreen({
             </button>
           </form>
         </details>
+        )}
 
+        {/* Sheet: Bảo mật — Advanced Protection Toggles */}
+        {activeSheet === 'security' && (
+        <>
         {/* 5. Advanced Protection Toggles */}
         <details className="group rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5 group-open:mb-3">
@@ -1191,8 +1257,11 @@ export function SettingsScreen({
             </button>
           </form>
         </details>
+        </>
+        )}
 
-        {/* 7. Backup & Restore (.json) */}
+        {/* Sheet: Hạn mức & Sao lưu — Backup & Restore (.json) */}
+        {activeSheet === 'limits' && (
         <details className="group space-y-3 rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5">
@@ -1274,26 +1343,7 @@ export function SettingsScreen({
             </button>
           </div>
         </details>
-
-        {/* 8. Sign Out */}
-        <section className="rounded-2xl border border-red-200 bg-white p-4 shadow-sm dark:border-red-500/30 dark:bg-kg-darkSurface">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-bold text-red-600 dark:text-red-400">Đăng xuất tài khoản</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Hủy đăng ký Web Push trên trình duyệt này và đăng xuất khỏi KidGuard
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setConfirmSignOutOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700"
-            >
-              <LogOut className="h-4 w-4" />
-              <span>Đăng xuất</span>
-            </button>
-          </div>
-        </section>
+        )}
       </main>
 
       {/* Modal: Set/Change 4-digit Web App PIN */}

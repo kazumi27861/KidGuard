@@ -29,6 +29,7 @@ class _RulesScreenState extends State<RulesScreen> {
 
   bool _isMutating = false;
   String _domainKeywordFilter = '';
+  String _activeSheet = 'quick';
 
   @override
   void dispose() {
@@ -122,6 +123,33 @@ class _RulesScreenState extends State<RulesScreen> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
           children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final entry in const [
+                    ('quick', 'Chặn nhanh'),
+                    ('web', 'Từ khóa lọc web'),
+                    ('apps', 'Ứng dụng & Học tập'),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(entry.$2),
+                        selected: _activeSheet == entry.$1,
+                        onSelected: (_) {
+                          setState(() {
+                            _activeSheet = entry.$1;
+                          });
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            if (_activeSheet == 'quick') ...[
             // 0. Chặn nhanh theo Dịch vụ (1 chạm)
             _QuickServiceBlockCard(
               blockedServices: config.blockedServices,
@@ -137,8 +165,9 @@ class _RulesScreenState extends State<RulesScreen> {
                     : 'Đã bỏ chặn dịch vụ $label.',
               ),
             ),
-            const SizedBox(height: 12),
+            ],
 
+            if (_activeSheet == 'web') ...[
             // 1. Từ khóa chặn tên miền (blockedDomainKeywords)
             _SectionCard(
               initiallyExpanded: false,
@@ -445,8 +474,9 @@ class _RulesScreenState extends State<RulesScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            ],
 
+            if (_activeSheet == 'apps') ...[
             // 5.5 Ứng dụng học tập — Luôn cho phép (alwaysAllowedApps)
             _SectionCard(
               initiallyExpanded: false,
@@ -678,6 +708,7 @@ class _RulesScreenState extends State<RulesScreen> {
                 ),
               ],
             ),
+            ],
           ],
         );
       },
