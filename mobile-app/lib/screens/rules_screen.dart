@@ -141,7 +141,7 @@ class _RulesScreenState extends State<RulesScreen> {
 
             // 1. Từ khóa chặn tên miền (blockedDomainKeywords)
             _SectionCard(
-              initiallyExpanded: true,
+              initiallyExpanded: false,
               icon: Icons.security_rounded,
               title: 'Từ khóa chặn tên miền',
               subtitle:

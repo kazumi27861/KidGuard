@@ -1033,9 +1033,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 14),
 
             // Khối 2: Giao diện Sáng / Tối / Hệ thống
-            Container(
-              decoration: appColors.cardDecoration(),
-              padding: const EdgeInsets.all(16),
+            _SettingsAccordionCard(
+              icon: Icons.palette_rounded,
+              title: 'Giao diện hiển thị',
+              subtitle: 'Sáng / Tối / Theo hệ thống',
+              child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1094,10 +1097,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
+            ),
             const SizedBox(height: 14),
 
             // Khối 3: Mã truy cập 1 lần (Chống nhìn trộm PIN)
-            ValueListenableBuilder<String?>(
+            _SettingsAccordionCard(
+              icon: Icons.pin_rounded,
+              title: 'Mã truy cập 1 lần (Chống nhìn trộm PIN)',
+              subtitle: 'Mã 6 số TOTP ngoại tuyến đổi mỗi 15 phút',
+              child: ValueListenableBuilder<String?>(
               valueListenable: TotpGenerator.cachedSecretNotifier,
               builder: (context, cachedSecret, _) {
                 final effectiveSecret =
@@ -1291,12 +1299,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 );
               },
             ),
+            ),
             const SizedBox(height: 14),
 
             // Khối 3.5: Bảo mật Vân tay / PIN & Đổi PIN PC
-            Container(
-              decoration: appColors.cardDecoration(),
-              padding: const EdgeInsets.all(16),
+            _SettingsAccordionCard(
+              icon: Icons.security_rounded,
+              title: 'Bảo mật (Vân tay & Mã PIN)',
+              subtitle: 'Khóa ứng dụng điện thoại & đổi mã PIN trên PC',
+              child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: Form(
                 key: _pinFormKey,
                 child: Column(
@@ -1424,12 +1436,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ),
+            ),
             const SizedBox(height: 14),
 
             // Khối 4: Chống lách luật & Bảo vệ nâng cao PC
-            Container(
-              decoration: appColors.cardDecoration(),
-              padding: const EdgeInsets.all(16),
+            _SettingsAccordionCard(
+              icon: Icons.shield_rounded,
+              title: 'Bảo vệ nâng cao trên PC',
+              subtitle: 'SafeSearch, YouTube Restricted, VPN, DownloadGuard, mắt 20-20-20',
+              child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1632,12 +1648,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
+            ),
             const SizedBox(height: 14),
 
             // Tính năng thử nghiệm (Mặc định tắt) — Phase C1 & C2
-            Container(
-              decoration: appColors.cardDecoration(),
-              padding: const EdgeInsets.all(16),
+            _SettingsAccordionCard(
+              icon: Icons.science_rounded,
+              title: 'Tính năng thử nghiệm (Mặc định tắt)',
+              subtitle: 'Chế độ đồng hành mềm & Thỏa thuận với con',
+              child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1711,12 +1731,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
+            ),
             const SizedBox(height: 14),
 
             // Khối 5: Giới hạn chung toàn hệ thống
-            Container(
-              decoration: appColors.cardDecoration(),
-              padding: const EdgeInsets.all(16),
+            _SettingsAccordionCard(
+              icon: Icons.timer_rounded,
+              title: 'Giới hạn chung',
+              subtitle: 'Thời gian chơi liên tục, nghỉ & hạn mức ngày',
+              child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: Form(
                 key: _limitsFormKey,
                 child: Column(
@@ -1872,12 +1896,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ),
+            ),
             const SizedBox(height: 14),
 
             // Khối 5.5: Sao lưu & Khôi phục cấu hình (.json)
-            Container(
-              decoration: appColors.cardDecoration(),
-              padding: const EdgeInsets.all(16),
+            _SettingsAccordionCard(
+              icon: Icons.settings_backup_restore_rounded,
+              title: 'Sao lưu & Khôi phục cấu hình (.json)',
+              subtitle: 'Xuất hoặc nhập bộ lọc, hạn mức & lịch học',
+              child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1954,11 +1982,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
+            ),
             const SizedBox(height: 14),
 
             // Khối 6: Phiên bản, Chế độ kết nối, Thông báo đẩy & Kiểm tra cập nhật
-            Container(
-              decoration: appColors.cardDecoration(),
+            _SettingsAccordionCard(
+              icon: Icons.cloud_sync_rounded,
+              title: 'Kết nối, Thông báo đẩy & Cập nhật',
+              subtitle: 'Chế độ Cloud / Tự chủ, FCM & phiên bản ứng dụng',
               child: Material(
                 type: MaterialType.transparency,
                 borderRadius: BorderRadius.circular(20),
@@ -2443,6 +2474,47 @@ class _PasteBackupJsonDialogState extends State<_PasteBackupJsonDialog> {
           child: const Text('Tiếp tục'),
         ),
       ],
+    );
+  }
+}
+
+class _SettingsAccordionCard extends StatelessWidget {
+  const _SettingsAccordionCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.child,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      decoration: appColors.cardDecoration(),
+      clipBehavior: Clip.antiAlias,
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          initiallyExpanded: false,
+          leading: Icon(icon, color: appColors.accent, size: 22),
+          title: Text(
+            title,
+            style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          subtitle: Text(
+            subtitle,
+            style: textTheme.bodySmall?.copyWith(color: appColors.secondaryText),
+          ),
+          childrenPadding: EdgeInsets.zero,
+          children: [child],
+        ),
+      ),
     );
   }
 }

@@ -245,12 +245,12 @@ function getChipStyles(tone: RuleGroupDef['chipTone']): string {
 export function RulesScreen({ globalConfig, onShowToast }: RulesScreenProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
-    blockedDomainKeywords: true,
+    blockedDomainKeywords: false,
     blockedTitleKeywords: false,
-    whitelistDomainKeywords: true,
+    whitelistDomainKeywords: false,
     whitelistTitleKeywords: false,
     educationalYoutubeKeywords: false,
-    customAndEntertainment: true,
+    customAndEntertainment: false,
     alwaysAllowedApps: false,
     examAllowedDomains: false,
   });

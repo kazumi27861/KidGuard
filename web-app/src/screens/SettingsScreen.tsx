@@ -657,16 +657,19 @@ export function SettingsScreen({
         </section>
 
         {/* 2. Theme & Web App PIN Lock */}
-        <section className="rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
-          <div className="mb-3 flex items-center gap-2.5">
-            <Lock className="h-5 w-5 text-kg-accent dark:text-kg-accentDark" />
-            <div>
-              <h2 className="text-sm font-bold sm:text-base">Giao diện & Bảo mật Web App</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Chế độ sáng/tối và khóa mã PIN 4 số khi mở lại trình duyệt
-              </p>
+        <details className="group rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5 group-open:mb-3">
+            <div className="flex items-center gap-2.5">
+              <Lock className="h-5 w-5 text-kg-accent dark:text-kg-accentDark" />
+              <div>
+                <h2 className="text-sm font-bold sm:text-base">Giao diện & Bảo mật Web App</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Chế độ sáng/tối và khóa mã PIN 4 số khi mở lại trình duyệt
+                </p>
+              </div>
             </div>
-          </div>
+            <span className="shrink-0 text-slate-400 transition-transform group-open:rotate-180">▾</span>
+          </summary>
 
           <div className="mb-4">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -740,25 +743,28 @@ export function SettingsScreen({
               <span>{hasAppLockPin ? 'Đổi mã PIN 4 số Web App' : 'Thiết lập mã PIN 4 số'}</span>
             </button>
           </div>
-        </section>
+        </details>
 
         {/* 3. Connection Mode & Web Push */}
-        <section className="space-y-4 rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
-          <div className="flex items-center gap-2.5">
-            {connectionMode === 'cloud_shared' ? (
-              <Cloud className="h-5 w-5 text-kg-accent dark:text-kg-accentDark" />
-            ) : (
-              <Server className="h-5 w-5 text-emerald-500" />
-            )}
-            <div>
-              <h2 className="text-sm font-bold sm:text-base">
-                Chế độ kết nối & Thông báo đẩy Web Push
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Quản lý máy chủ Firebase và cảnh báo tức thời về điện thoại
-              </p>
+        <details className="group space-y-4 rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              {connectionMode === 'cloud_shared' ? (
+                <Cloud className="h-5 w-5 text-kg-accent dark:text-kg-accentDark" />
+              ) : (
+                <Server className="h-5 w-5 text-emerald-500" />
+              )}
+              <div>
+                <h2 className="text-sm font-bold sm:text-base">
+                  Chế độ kết nối & Thông báo đẩy Web Push
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Quản lý máy chủ Firebase và cảnh báo tức thời về điện thoại
+                </p>
+              </div>
             </div>
-          </div>
+            <span className="shrink-0 text-slate-400 transition-transform group-open:rotate-180">▾</span>
+          </summary>
 
           {/* Connection Mode Card */}
           <div className="rounded-xl border border-kg-lightBorder bg-kg-lightSubtle/60 p-3.5 dark:border-kg-darkBorder dark:bg-kg-darkSubtle/50">
@@ -887,19 +893,22 @@ export function SettingsScreen({
               <span>Bật / Đồng bộ lại thông báo đẩy</span>
             </button>
           </div>
-        </section>
+        </details>
 
         {/* 4. Family Default Limits */}
-        <section className="rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
-          <div className="mb-3 flex items-center gap-2.5">
-            <Sliders className="h-5 w-5 text-kg-accent dark:text-kg-accentDark" />
-            <div>
-              <h2 className="text-sm font-bold sm:text-base">Giới hạn mặc định toàn gia đình</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Áp dụng cho mọi máy tính không đặt giới hạn riêng
-              </p>
+        <details className="group rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5 group-open:mb-3">
+            <div className="flex items-center gap-2.5">
+              <Sliders className="h-5 w-5 text-kg-accent dark:text-kg-accentDark" />
+              <div>
+                <h2 className="text-sm font-bold sm:text-base">Giới hạn mặc định toàn gia đình</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Áp dụng cho mọi máy tính không đặt giới hạn riêng
+                </p>
+              </div>
             </div>
-          </div>
+            <span className="shrink-0 text-slate-400 transition-transform group-open:rotate-180">▾</span>
+          </summary>
 
           <form onSubmit={handleSaveLimits} className="space-y-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -977,19 +986,22 @@ export function SettingsScreen({
               <span>Lưu giới hạn mặc định</span>
             </button>
           </form>
-        </section>
+        </details>
 
         {/* 5. Advanced Protection Toggles */}
-        <section className="rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
-          <div className="mb-3 flex items-center gap-2.5">
-            <ShieldCheck className="h-5 w-5 text-emerald-500" />
-            <div>
-              <h2 className="text-sm font-bold sm:text-base">Bảo vệ nâng cao</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Tự động đồng bộ ngay tới tất cả PC của con trong gia đình
-              </p>
+        <details className="group rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5 group-open:mb-3">
+            <div className="flex items-center gap-2.5">
+              <ShieldCheck className="h-5 w-5 text-emerald-500" />
+              <div>
+                <h2 className="text-sm font-bold sm:text-base">Bảo vệ nâng cao</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Tự động đồng bộ ngay tới tất cả PC của con trong gia đình
+                </p>
+              </div>
             </div>
-          </div>
+            <span className="shrink-0 text-slate-400 transition-transform group-open:rotate-180">▾</span>
+          </summary>
 
           <div className="divide-y divide-kg-lightBorder dark:divide-kg-darkBorder">
             {PROTECTION_TOGGLES.map((item) => {
@@ -1026,18 +1038,21 @@ export function SettingsScreen({
               );
             })}
           </div>
-        </section>
+        </details>
 
         {/* 5.2. Experimental Features (Default Off — Phase C1 & C2) */}
-        <section className="rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
-          <div className="mb-3">
-            <h2 className="text-sm font-bold sm:text-base">
-              Tính năng thử nghiệm (Mặc định tắt)
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Dành cho gia đình có con lớn muốn đồng hành mềm hoặc thỏa thuận quy định
-            </p>
-          </div>
+        <details className="group rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5 group-open:mb-3">
+            <div>
+              <h2 className="text-sm font-bold sm:text-base">
+                Tính năng thử nghiệm (Mặc định tắt)
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Dành cho gia đình có con lớn muốn đồng hành mềm hoặc thỏa thuận quy định
+              </p>
+            </div>
+            <span className="shrink-0 text-slate-400 transition-transform group-open:rotate-180">▾</span>
+          </summary>
           <div className="divide-y divide-kg-lightBorder dark:divide-kg-darkBorder">
             {EXPERIMENTAL_TOGGLES.map((item) => {
               const enabled = Boolean(globalConfig[item.key]);
@@ -1073,21 +1088,24 @@ export function SettingsScreen({
               );
             })}
           </div>
-        </section>
+        </details>
 
         {/* 5.5. One-Time Access Code (Anti-Shoulder-Surfing TOTP) */}
-        <section className="space-y-3.5 rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
-          <div className="flex items-center gap-2.5">
-            <KeyRound className="h-5 w-5 text-kg-accent dark:text-kg-accentDark" />
-            <div>
-              <h2 className="text-sm font-bold sm:text-base">
-                Mã truy cập 1 lần (Chống nhìn trộm PIN)
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Mã 6 số đổi tự động mỗi 15 phút, dùng mở khóa PC ngay cả khi ngoại tuyến
-              </p>
+        <details className="group space-y-3.5 rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <KeyRound className="h-5 w-5 text-kg-accent dark:text-kg-accentDark" />
+              <div>
+                <h2 className="text-sm font-bold sm:text-base">
+                  Mã truy cập 1 lần (Chống nhìn trộm PIN)
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Mã 6 số đổi tự động mỗi 15 phút, dùng mở khóa PC ngay cả khi ngoại tuyến
+                </p>
+              </div>
             </div>
-          </div>
+            <span className="shrink-0 text-slate-400 transition-transform group-open:rotate-180">▾</span>
+          </summary>
 
           <TotpCodeDisplay
             secretFromConfig={globalConfig.parentTotpSecret}
@@ -1123,19 +1141,22 @@ export function SettingsScreen({
               />
             </button>
           </div>
-        </section>
+        </details>
 
         {/* 6. Change PC Parent PIN */}
-        <section className="rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
-          <div className="mb-3 flex items-center gap-2.5">
-            <KeyRound className="h-5 w-5 text-amber-500" />
-            <div>
-              <h2 className="text-sm font-bold sm:text-base">Đổi mã PIN phụ huynh trên PC</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Dùng để mở khóa cài đặt hoặc thoát tạm KidGuard trực tiếp trên máy tính Windows
-              </p>
+        <details className="group rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5 group-open:mb-3">
+            <div className="flex items-center gap-2.5">
+              <KeyRound className="h-5 w-5 text-amber-500" />
+              <div>
+                <h2 className="text-sm font-bold sm:text-base">Đổi mã PIN phụ huynh trên PC</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Dùng để mở khóa cài đặt hoặc thoát tạm KidGuard trực tiếp trên máy tính Windows
+                </p>
+              </div>
             </div>
-          </div>
+            <span className="shrink-0 text-slate-400 transition-transform group-open:rotate-180">▾</span>
+          </summary>
 
           <form onSubmit={handleUpdatePcPin} className="space-y-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1169,19 +1190,22 @@ export function SettingsScreen({
               <span>Cập nhật mã PIN PC</span>
             </button>
           </form>
-        </section>
+        </details>
 
         {/* 7. Backup & Restore (.json) */}
-        <section className="space-y-3 rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
-          <div className="flex items-center gap-2.5">
-            <FileJson className="h-5 w-5 text-kg-accent dark:text-kg-accentDark" />
-            <div>
-              <h2 className="text-sm font-bold sm:text-base">Sao lưu & Khôi phục cấu hình (.json)</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Xuất toàn bộ giới hạn, bộ lọc và tùy chọn bảo vệ để lưu trữ hoặc chuyển máy
-              </p>
+        <details className="group space-y-3 rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <FileJson className="h-5 w-5 text-kg-accent dark:text-kg-accentDark" />
+              <div>
+                <h2 className="text-sm font-bold sm:text-base">Sao lưu & Khôi phục cấu hình (.json)</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Xuất toàn bộ giới hạn, bộ lọc và tùy chọn bảo vệ để lưu trữ hoặc chuyển máy
+                </p>
+              </div>
             </div>
-          </div>
+            <span className="shrink-0 text-slate-400 transition-transform group-open:rotate-180">▾</span>
+          </summary>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
@@ -1249,7 +1273,7 @@ export function SettingsScreen({
               <span>Khôi phục cấu hình</span>
             </button>
           </div>
-        </section>
+        </details>
 
         {/* 8. Sign Out */}
         <section className="rounded-2xl border border-red-200 bg-white p-4 shadow-sm dark:border-red-500/30 dark:bg-kg-darkSurface">
