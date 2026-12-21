@@ -65,7 +65,7 @@
 1. Trên máy tính của con, tại cửa sổ **Liên kết thiết bị KidGuard** *(hoặc nhấp chuột phải vào biểu tượng khiên dưới khay hệ thống → **Đăng nhập / Liên kết tài khoản**)*:
    - Chọn **Dùng ngay — 0 file JSON** → nhập đúng **Email & Mật khẩu** vừa tạo trên điện thoại → bấm **Đăng nhập** *(có sẵn nút **Quên mật khẩu?** để đặt lại qua email)*.
 2. Chọn **Đăng ký máy tính mới** (đặt tên dễ nhớ như `PC Phong Hoc - Be Minh` và giữ tùy chọn cố định theo phần cứng để không sinh máy trùng khi cài lại Windows) → bấm **Lưu & Kích hoạt**.
-3. **Hoàn tất!** Máy tính tự đồng bộ trạng thái nền mỗi **5 phút** ở chế độ Cloud Gia Đình (**15 giây** ở chế độ Tự chủ riêng) và gửi cảnh báo tức thì ngay khi mở ứng dụng khác, đổi trạng thái hoặc phát hiện truy cập bị chặn.
+3. **Hoàn tất!** Máy tính tự đồng bộ trạng thái nền mỗi **30 giây** ở chế độ Cloud Gia Đình (**15 giây** ở chế độ Tự chủ riêng) và gửi cảnh báo tức thì ngay khi mở ứng dụng khác, đổi trạng thái hoặc phát hiện truy cập bị chặn.
 
 - **Dùng song song 2 điện thoại (Bố và Mẹ):** Bố dùng Android còn Mẹ dùng iPhone (hoặc cả hai dùng cùng hệ điều hành) chỉ cần đăng nhập **chung 1 tài khoản Email & Mật khẩu**, sau đó vào **Tab 4 (Cài đặt)** đặt vai trò **Bố** / **Mẹ** để biết ai vừa duyệt giờ.
 - **Phân biệt rõ 2 loại mã khóa để không nhầm:**
@@ -108,21 +108,20 @@ Chia gọn thành 3 mục (*Điều khiển*, *Thống kê*, *Lịch & Giới h�
 - Kéo xuống để làm mới; mở menu **3 chấm (`⋮`)** ở góc trên để xóa lịch sử máy cũ không còn kết nối, xóa lịch sử cũ hơn 30 ngày hoặc xóa toàn bộ mục đang lọc.
 
 ### Tab 3 — Quản lý Game & Web
-- **Chặn nhanh 1 chạm 7 dịch vụ:** Bật/tắt tức thì **TikTok, Roblox, Discord, Steam, Twitch, Facebook, AI Chat**.
-- **Ứng dụng học tập luôn cho phép** và **Trang học tập Mùa thi** (đều có nút khôi phục mặc định).
-- **6 nhóm quy tắc lọc dễ tìm kiếm:** từ khóa chặn tên miền, từ khóa tiêu đề web (tự động đóng tab khi tiêu đề trang chứa từ khóa xấu), ngoại lệ tên miền cho phép, ngoại lệ tiêu đề trang học tập, từ khóa YouTube học tập, và tên miền chặn riêng / game PC theo dõi.
+Được chia thành 3 thẻ ngang gọn gàng (*Chặn nhanh* • *Từ khóa lọc web* • *Ứng dụng & Học tập*):
+- **Chặn nhanh:** Bật/tắt tức thì 7 dịch vụ (**TikTok, Roblox, Discord, Steam, Twitch, Facebook, AI Chat**).
+- **Từ khóa lọc web:** Quản lý các nhóm quy tắc lọc dễ tìm kiếm gồm từ khóa chặn tên miền, từ khóa tiêu đề web (tự động đóng tab khi tiêu đề trang chứa từ khóa xấu), ngoại lệ tên miền cho phép, ngoại lệ tiêu đề trang học tập, và tên miền chặn riêng.
+- **Ứng dụng & Học tập:** Cấu hình **Ứng dụng học tập luôn cho phép**, **Trang học tập Mùa thi** (đều có nút khôi phục mặc định), **từ khóa YouTube học tập**, và danh sách **game PC theo dõi**.
 
 ### Tab 4 — Cài đặt
-- **Vai trò thiết bị này** (*Bố / Mẹ / Tùy chỉnh*), **Giao diện Sáng / Tối**, và **Khóa ứng dụng bằng Vân tay / PIN**.
-- **Mã truy cập 1 lần TOTP 6 số:** Xem mã đổi mỗi 15 phút (hoạt động cả khi mất mạng) và công tắc **Chỉ dùng mã 1 lần trên PC (Tắt PIN tĩnh)**.
-- **Bảo vệ nâng cao:** Bật/tắt ép tìm kiếm an toàn **SafeSearch** (Google/Bing/DuckDuckGo), **YouTube Restricted Mode**, **Chặn VPN & Proxy**, **Chặn trình duyệt VPN (Opera / Opera GX)**, **Chặn tệp `.exe`/`.msi` lạ từ Downloads & USB**, và **Nhắc nghỉ mắt 20-20-20**. *(Trên Windows, hệ thống tự động chống chế độ Ẩn danh/Guest trên Chrome, Edge, Firefox, Brave, Cốc Cốc và chống tình trạng trình duyệt bị tự tắt tiếng để lách bộ đếm giờ.)*
-- **Tính năng thử nghiệm (Mặc định tắt):** Dành cho gia đình có con lớn muốn đồng hành mềm (xem hướng dẫn chi tiết tại [AGREEMENT_MODE.md](AGREEMENT_MODE.md)):
+Được chia thành 4 thẻ ngang rõ ràng (*Tài khoản* • *Bảo mật* • *Hạn mức & Sao lưu* • *Hệ thống*):
+- **Tài khoản:** Vai trò thiết bị này (*Bố / Mẹ / Tùy chỉnh*), chế độ kết nối hiện tại (chuyển đổi qua lại giữa Cloud / Tự chủ), và đồng bộ lại thông báo đẩy khi cần.
+- **Bảo mật:** Khóa ứng dụng bằng Vân tay / PIN, **Mã truy cập 1 lần TOTP 6 số** (đổi mỗi 15 phút, hoạt động cả khi mất mạng; có công tắc **Chỉ dùng mã 1 lần trên PC (Tắt PIN tĩnh)**), **Đổi mã PIN phụ huynh trên PC**, **Bảo vệ nâng cao** (ép **SafeSearch** Google/Bing/DuckDuckGo, **YouTube Restricted Mode**, **Chặn VPN & Proxy**, **Chặn trình duyệt VPN Opera / Opera GX**, **Chặn tệp `.exe`/`.msi` lạ từ Downloads & USB**, **Nhắc nghỉ mắt 20-20-20**), và **Tính năng thử nghiệm (Mặc định tắt)** — xem [AGREEMENT_MODE.md](AGREEMENT_MODE.md):
   - **Chế độ đồng hành mềm (Audit-only):** Chỉ ghi nhận sự kiện cục bộ và gửi cảnh báo thay vì chặn cứng.
   - **Agreement Mode (Thỏa thuận với con):** Hiện mục *Thỏa thuận & Quy định của con* trong cửa sổ Trạng thái trên PC để con xem rõ quy định và gửi đề xuất điều chỉnh cho bố/mẹ (chống gửi lặp 15 phút).
-- **Sao lưu & Khôi phục cấu hình (`.json`):** Xuất và nhập lại bộ lọc, hạn mức, lịch học nhanh chóng mà **không bao giờ xuất hay ghi đè mã PIN, khóa TOTP hay mã thông báo đẩy**.
-- **Chế độ kết nối & Thông báo đẩy:** Xem chế độ hiện tại, chuyển đổi qua lại giữa Cloud / Tự chủ, và bấm đồng bộ lại thông báo đẩy khi cần.
-- **Tự động cập nhật có kiểm tra an toàn SHA-256:** Bật/tắt tự cập nhật ngầm cho PC và bấm kiểm tra/tải bản APK mới trực tiếp trong ứng dụng Android.
-- **Giới hạn chung gia đình** và **Đổi mã PIN phụ huynh trên PC**.
+- **Hạn mức & Sao lưu:** **Giới hạn chung gia đình** và **Sao lưu & Khôi phục cấu hình (`.json`)** (xuất và nhập lại bộ lọc, hạn mức, lịch học nhanh chóng mà **không bao giờ xuất hay ghi đè mã PIN, khóa TOTP hay mã thông báo đẩy**).
+- **Hệ thống:** **Giao diện Sáng / Tối**, và **Tự động cập nhật có kiểm tra an toàn SHA-256** (bật/tắt tự cập nhật ngầm cho PC và bấm kiểm tra/tải bản APK mới trực tiếp trong ứng dụng Android).
+*(Trên Windows, hệ thống tự động chống chế độ Ẩn danh/Guest trên Chrome, Edge, Firefox, Brave, Cốc Cốc và chống tình trạng trình duyệt bị tự tắt tiếng để lách bộ đếm giờ.)*
 
 ### Menu Khay hệ thống PC & Cách gỡ cài đặt an toàn
 Nhấp chuột phải vào biểu tượng chiếc khiên **KidGuard** cạnh đồng hồ Windows:

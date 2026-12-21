@@ -65,7 +65,7 @@
 1. On the child's PC, in the **Link KidGuard Device** window *(or right-click the tray shield → **Đăng nhập / Liên kết tài khoản**)*:
    - Choose **Use now — 0 JSON files** → sign in with the **exact same Email & Password** created on your phone *(with **Forgot password?** available)*.
 2. Choose **Register new PC** (give it a friendly name like `Study PC - Minh` and keep hardware-ID binding checked to prevent duplicates after reinstalling Windows) → click **Save & Activate**.
-3. **Done!** The PC syncs status every **5 minutes** in Family Cloud mode (**15 seconds** in Self-Hosted mode), and sends instant updates whenever the active app, lock state, or blocked alerts change.
+3. **Done!** The PC syncs status every **30 seconds** in Family Cloud mode (**15 seconds** in Self-Hosted mode), and sends instant updates whenever the active app, lock state, or blocked alerts change.
 
 - **Using both Mom's and Dad's phones:** Install the Android APK or iPhone Web App on both phones, sign in with the **same Email & Password**, and set each device's role (**Dad / Mom**) in **Tab 4 (Settings)**.
 - **Two different PINs — don't mix them up:**
@@ -108,21 +108,20 @@ Organized into 3 clean tabs (*Controls*, *Stats*, *Schedules & Limits*):
 - Pull down to refresh; open **3-dot menu (`⋮`)** to remove logs from old disconnected PCs, purge logs older than 30 days, or clear the filtered view.
 
 ### Tab 3 — Games & Web Rules
-- **1-Tap 7-Service Block Grid:** Toggle **TikTok, Roblox, Discord, Steam, Twitch, Facebook, AI Chat** instantly.
-- **Always Allowed Study Apps** & **Exam Mode Study Sites** (with one-tap restore defaults).
-- **6 Searchable Rule Groups:** blocked domain keywords, blocked page title keywords (automatically closes matching tabs), domain whitelist exceptions, study page title exceptions, educational YouTube keywords, and custom blocked domains / monitored PC games.
+Organized into 3 clean horizontal sheet tabs (*Quick Block* • *Web Filter Keywords* • *Apps & Study* — in Vietnamese UI: *Chặn nhanh* • *Từ khóa lọc web* • *Ứng dụng & Học tập*):
+- **Quick Block:** Toggle **TikTok, Roblox, Discord, Steam, Twitch, Facebook, AI Chat** instantly.
+- **Web Filter Keywords:** Searchable rule groups for blocked domain keywords, blocked page title keywords (automatically closes matching tabs), domain whitelist exceptions, study page title exceptions, and custom blocked domains.
+- **Apps & Study:** Manage **Always Allowed Study Apps**, **Exam Mode Study Sites** (with one-tap restore defaults), **educational YouTube keywords**, and **monitored PC games**.
 
 ### Tab 4 — Settings
-- **This Device's Role** (*Dad / Mom / Custom*), **Light / Dark Mode**, and **Biometric / PIN App Lock**.
-- **6-Digit Offline TOTP One-Time Code:** View rotating codes (works offline) and toggle **One-time code only on PC (Disable static PIN)**.
-- **Advanced Protection:** Toggle **SafeSearch** (Google/Bing/DuckDuckGo), **YouTube Restricted Mode**, **Block VPN & Proxy**, **Block VPN Browsers (Opera / Opera GX)**, **Block unknown `.exe`/`.msi` from Downloads & USB**, and **20-20-20 Eye Care Reminders**. *(On Windows, KidGuard also blocks Incognito/Guest across Chrome, Edge, Firefox, Brave, and Cốc Cốc, and prevents muting the browser to dodge the timer.)*
-- **Experimental Features (Default Off):** Designed for older children (see [AGREEMENT_MODE.md](AGREEMENT_MODE.md)):
+Organized into 4 clean horizontal sheet tabs (*Account* • *Security* • *Limits & Backup* • *System* — in Vietnamese UI: *Tài khoản* • *Bảo mật* • *Hạn mức & Sao lưu* • *Hệ thống*):
+- **Account:** **This Device's Role** (*Dad / Mom / Custom*), active **Connection Mode** (switch between Cloud / Self-Hosted), and **Push Notification** resync.
+- **Security:** **Biometric / PIN App Lock**, **6-Digit Offline TOTP One-Time Code** (rotates every 15 minutes, works offline, with **One-time code only on PC (Disable static PIN)**), **Change PC Parent PIN**, **Advanced Protection** (**SafeSearch** for Google/Bing/DuckDuckGo, **YouTube Restricted Mode**, **Block VPN & Proxy**, **Block VPN Browsers Opera / Opera GX**, **Block unknown `.exe`/`.msi` from Downloads & USB**, and **20-20-20 Eye Care Reminders**), and **Experimental Features (Default Off)** — see [AGREEMENT_MODE.md](AGREEMENT_MODE.md):
   - **Audit-Only Mode:** Logs bypass events locally and sends alerts without hard-blocking.
   - **Agreement Mode:** Shows *Thỏa thuận & Quy định của con* in the PC Status window so kids can read rules and send adjustment proposals (15-minute anti-spam cooldown).
-- **JSON Backup & Restore:** Export and restore rules, quotas, and schedules **without ever exporting or overwriting your PIN, TOTP secret, or push tokens**.
-- **Connection Mode & Push Notifications:** Inspect active mode, switch between Cloud / Self-Hosted, and resync push notifications.
-- **SHA-256 Verified Auto-Updates:** Enable silent PC auto-updates and check/install Android APK updates in-app.
-- **Global Family Limits** & **Change PC Parent PIN**.
+- **Limits & Backup:** **Global Family Limits** and **JSON Backup & Restore** (export and restore rules, quotas, and schedules **without ever exporting or overwriting your PIN, TOTP secret, or push tokens**).
+- **System:** **Light / Dark Mode**, and **SHA-256 Verified Auto-Updates** (toggle silent PC auto-updates and check/install Android APK updates in-app).
+*(On Windows, KidGuard also blocks Incognito/Guest across Chrome, Edge, Firefox, Brave, and Cốc Cốc, and prevents muting the browser to dodge the timer.)*
 
 ### PC System Tray & Safe Uninstallation
 Right-click the **KidGuard** shield icon near the Windows clock:
