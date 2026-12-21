@@ -109,7 +109,7 @@ test('GET /health returns 200 service status JSON and security headers', async (
   assert.deepEqual(body, {
     ok: true,
     service: 'kidguard-fcm-relay',
-    version: '3.0.0',
+    version: '3.1.1',
   });
 });
 

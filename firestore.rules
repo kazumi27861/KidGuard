@@ -686,6 +686,12 @@ service cloud.firestore {
         allow create: if isFamilyOwner(familyUid) && isValidBlockedLog(request.resource.data);
         allow update: if false;
       }
+
+      // Tenant Agreement Mode proposals (Phase P1a/P1c)
+      match /agreementRequests/{requestId} {
+        allow read, delete: if isFamilyOwner(familyUid);
+        allow create, update: if isFamilyOwner(familyUid);
+      }
     }
 
     // 6. Default deny-all rule for any other path

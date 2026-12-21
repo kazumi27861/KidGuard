@@ -17,6 +17,13 @@ export const MAX_PARENT_FCM_TOKENS = 50;
 export const RATE_LIMIT_MAX_REQUESTS = 60;
 export const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 export const AGREEMENT_COOLDOWN_MS = 15 * 60 * 1000;
+export const AGREEMENT_MAX_NOTE_LENGTH = 500;
+export const AGREEMENT_IDEMPOTENCY_TTL_MS = 60 * 1000;
+export const AGREEMENT_REQUEST_TYPES = new Set([
+  'extend_screen_time',
+  'extend_sleep_time',
+  'open_one_app',
+]);
 export const FCM_ANDROID_CHANNEL_ID = 'kidguard_alerts';
 const FCM_SEND_CONCURRENCY = 6;
 
@@ -364,6 +371,166 @@ export function checkAgreementCooldown(
   limiter = defaultAgreementRateLimiter
 ) {
   return limiter.consume(String(key ?? '').trim(), nowTimestampMs);
+}
+
+/**
+ * Builds standard CORS headers for browser/PWA requests.
+ * Reused across OPTIONS preflight and JSON responses on `/agreement-request`.
+ * @param {Request} request
+ * @param {Record<string, any>} [env]
+ * @returns {Record<string, string>}
+ */
+export function buildCorsHeaders(request, env = {}) {
+  const origin = request?.headers?.get?.('Origin') ?? '';
+  const configuredWebAppUrl = typeof env?.WEB_APP_URL === 'string' ? env.WEB_APP_URL.trim() : '';
+  let allowedOrigin = '*';
+  if (origin && configuredWebAppUrl) {
+    try {
+      const configuredOrigin = new URL(configuredWebAppUrl).origin;
+      if (origin === configuredOrigin || origin.startsWith('http://localhost:')) {
+        allowedOrigin = origin;
+      }
+    } catch {
+      allowedOrigin = '*';
+    }
+  }
+  return {
+    'Access-Control-Allow-Origin': allowedOrigin,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Idempotency-Key',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  };
+}
+
+/**
+ * Lightweight in-memory idempotency cache (60s TTL).
+ * Note: Cloudflare Workers without KV/D1 are stateless across cold starts/isolates;
+ * bind KV or D1 in production if strict cross-isolate persistence is required.
+ * @param {number} [ttlMs]
+ */
+export function createIdempotencyStore(ttlMs = AGREEMENT_IDEMPOTENCY_TTL_MS) {
+  /** @type {Map<string, { expiresAt: number, response: { status: string, requestId: string } }>} */
+  const cache = new Map();
+  return {
+    get(key, nowTimestampMs = Date.now()) {
+      const entry = cache.get(key);
+      if (!entry) return null;
+      if (nowTimestampMs >= entry.expiresAt) {
+        cache.delete(key);
+        return null;
+      }
+      return entry.response;
+    },
+    set(key, response, nowTimestampMs = Date.now()) {
+      for (const [k, v] of cache.entries()) {
+        if (nowTimestampMs >= v.expiresAt) cache.delete(k);
+      }
+      cache.set(key, { expiresAt: nowTimestampMs + ttlMs, response });
+    },
+    clear() {
+      cache.clear();
+    },
+  };
+}
+
+export const defaultAgreementIdempotencyStore = createIdempotencyStore();
+
+/**
+ * Validates payload for `POST /agreement-request`.
+ * @param {unknown} raw
+ * @returns {{ valid: true, data: { familyUid: string, deviceId: string, requestType: string, target: string, note: string } } | { valid: false, missing: string[] }}
+ */
+export function validateAgreementRequestPayload(raw) {
+  const missing = [];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { valid: false, missing: ['familyUid', 'deviceId', 'requestType'] };
+  }
+  const obj = /** @type {Record<string, unknown>} */ (raw);
+  const familyUid = typeof obj.familyUid === 'string' ? obj.familyUid.trim() : '';
+  const deviceId = typeof obj.deviceId === 'string' ? obj.deviceId.trim() : '';
+  const requestType = typeof obj.requestType === 'string' ? obj.requestType.trim() : '';
+  const target = typeof obj.target === 'string' ? obj.target.trim() : '';
+  const noteRaw = typeof obj.note === 'string' ? obj.note.trim() : '';
+
+  if (!familyUid) missing.push('familyUid');
+  if (!deviceId) missing.push('deviceId');
+  if (!requestType || !AGREEMENT_REQUEST_TYPES.has(requestType)) missing.push('requestType');
+  if (requestType === 'open_one_app' && !target) missing.push('target');
+  if (noteRaw.length > AGREEMENT_MAX_NOTE_LENGTH) missing.push('note');
+
+  if (missing.length > 0) {
+    return { valid: false, missing };
+  }
+
+  return {
+    valid: true,
+    data: { familyUid, deviceId, requestType, target, note: noteRaw },
+  };
+}
+
+/**
+ * Builds Firestore v1 REST collection URL for `families/{uid}/agreementRequests`.
+ * @param {string} projectId
+ * @param {string} uid
+ * @returns {string}
+ */
+export function buildAgreementRequestCollectionUrl(projectId, uid) {
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId
+  )}/databases/(default)/documents/families/${encodeURIComponent(uid)}/agreementRequests`;
+}
+
+/**
+ * Persists a pending agreement request document via Firestore v1 REST.
+ * @param {object} params
+ * @returns {Promise<string>} Created document ID
+ */
+export async function createAgreementRequestDoc({
+  projectId,
+  uid,
+  googleAccessToken,
+  payload,
+  nowIso,
+  fetchImpl = globalThis.fetch,
+}) {
+  const url = buildAgreementRequestCollectionUrl(projectId, uid);
+  const body = {
+    fields: {
+      deviceId: { stringValue: payload.deviceId },
+      requestType: { stringValue: payload.requestType },
+      target: { stringValue: payload.target || '' },
+      note: { stringValue: payload.note || '' },
+      status: { stringValue: 'pending' },
+      createdAt: { timestampValue: nowIso },
+      lastAgreementRequestAt: { timestampValue: nowIso },
+    },
+  };
+
+  const resp = await fetchImpl(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${googleAccessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!resp.ok) {
+    throw new HttpError(502, `Failed to write agreement request (${resp.status}).`);
+  }
+
+  const created = await resp.json();
+  const name = typeof created?.name === 'string' ? created.name : '';
+  const id = name ? name.split('/').pop() : `req_${Date.now()}`;
+  return id || `req_${Date.now()}`;
+}
+
+function formatAgreementPushLabel(requestType, target) {
+  if (requestType === 'extend_screen_time') return 'điều chỉnh hạn mức giờ chơi';
+  if (requestType === 'extend_sleep_time') return 'nới giờ ngủ hôm nay';
+  if (requestType === 'open_one_app') return target ? `mở ứng dụng ${target}` : 'mở 1 ứng dụng';
+  return 'điều chỉnh quy định';
 }
 
 /**
@@ -879,6 +1046,176 @@ async function handleSendPush(request, env, deps = {}) {
 }
 
 /**
+ * Handles `POST /agreement-request` with Firebase ID token verification,
+ * per-familyUri (NOT per-device) 15-minute cooldown, optional 60s idempotency,
+ * Firestore persistence, and FCM parent push notification.
+ *
+ * Note: Self-hosted families (`self_hosted`) bypass this shared relay unless
+ * they explicitly deploy and configure their own Worker instance.
+ * Rate-limit & idempotency state are stored in-memory when no KV/D1 binding is
+ * configured in `wrangler.toml` (stateless Workers reset in-memory state on
+ * cold start / across isolates).
+ *
+ * @param {Request} request
+ * @param {Record<string, any>} env
+ * @param {object} [deps]
+ * @returns {Promise<Response>}
+ */
+async function handleAgreementRequest(request, env, deps = {}) {
+  const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
+  const nowMs = deps.nowMs ?? (() => Date.now());
+  const agreementRateLimiter = deps.agreementRateLimiter ?? defaultAgreementRateLimiter;
+  const idempotencyStore = deps.idempotencyStore ?? defaultAgreementIdempotencyStore;
+  const corsHeaders = buildCorsHeaders(request, env);
+
+  const idToken = extractBearerToken(request);
+  if (!idToken) {
+    return jsonResponse(
+      { ok: false, error: 'Unauthorized: missing or malformed Authorization Bearer token.' },
+      401,
+      corsHeaders
+    );
+  }
+
+  let uid;
+  try {
+    uid = await verifyFirebaseIdToken(idToken, env?.FIREBASE_WEB_API_KEY, fetchImpl);
+  } catch (err) {
+    if (err instanceof HttpError) {
+      return jsonResponse({ ok: false, error: err.message }, err.status, {
+        ...corsHeaders,
+        ...err.headers,
+      });
+    }
+    return jsonResponse({ ok: false, error: 'Unauthorized.' }, 401, corsHeaders);
+  }
+
+  let rawBody;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return jsonResponse(
+      { error: 'invalid_payload', missing: ['body'] },
+      400,
+      corsHeaders
+    );
+  }
+
+  const validation = validateAgreementRequestPayload(rawBody);
+  if (!validation.valid) {
+    return jsonResponse(
+      { error: 'invalid_payload', missing: validation.missing },
+      400,
+      corsHeaders
+    );
+  }
+
+  const payload = validation.data;
+  if (payload.familyUid !== uid) {
+    return jsonResponse(
+      { ok: false, error: 'Forbidden: familyUid does not match authenticated token.' },
+      403,
+      corsHeaders
+    );
+  }
+
+  const now = nowMs();
+  const idempotencyKey = (request.headers?.get?.('X-Idempotency-Key') ?? '').trim();
+  const scopedIdemKey = idempotencyKey ? `${uid}:${idempotencyKey}` : '';
+  if (scopedIdemKey) {
+    const cached = idempotencyStore.get(scopedIdemKey, now);
+    if (cached) {
+      return jsonResponse(cached, 200, corsHeaders);
+    }
+  }
+
+  // Per-familyUid rate limit (NOT per-deviceId) to prevent multi-device spam bypass.
+  const rateResult = checkAgreementCooldown(payload.familyUid, now, agreementRateLimiter);
+  if (!rateResult.allowed) {
+    return jsonResponse(
+      {
+        error: 'rate_limited',
+        retryAfter: rateResult.retryAfterSec,
+        message: 'Con vừa gửi đề xuất, hãy chờ thêm.',
+      },
+      429,
+      {
+        ...corsHeaders,
+        'Retry-After': String(rateResult.retryAfterSec),
+      }
+    );
+  }
+
+  let serviceAccount;
+  try {
+    serviceAccount = parseServiceAccountJson(env?.FIREBASE_SERVICE_ACCOUNT_JSON);
+  } catch {
+    return jsonResponse(
+      { ok: false, error: 'Server misconfigured: invalid or missing FIREBASE_SERVICE_ACCOUNT_JSON.' },
+      500,
+      corsHeaders
+    );
+  }
+
+  let accessToken;
+  try {
+    const tokenResult = await getGoogleAccessToken(serviceAccount, { fetchImpl, nowMs });
+    accessToken = tokenResult.accessToken;
+  } catch {
+    return jsonResponse(
+      { ok: false, error: 'Failed to mint Google OAuth2 access token.' },
+      502,
+      corsHeaders
+    );
+  }
+
+  const nowIso = new Date(now).toISOString();
+  const requestId = await createAgreementRequestDoc({
+    projectId: serviceAccount.project_id,
+    uid,
+    googleAccessToken: accessToken,
+    payload,
+    nowIso,
+    fetchImpl,
+  });
+
+  const tokens = await readParentFcmTokens({
+    projectId: serviceAccount.project_id,
+    uid,
+    googleAccessToken: accessToken,
+    fetchImpl,
+  });
+
+  if (tokens.length > 0) {
+    const label = formatAgreementPushLabel(payload.requestType, payload.target);
+    await sendFcmMessages({
+      projectId: serviceAccount.project_id,
+      uid,
+      tokens,
+      title: `🤝 [${payload.deviceId}] Đề xuất thỏa thuận mới`,
+      body: payload.note
+        ? `Con xin ${label}: "${payload.note}"`
+        : `Con xin ${label}. Mở KidGuard để duyệt.`,
+      data: {
+        type: 'AGREEMENT_REQUEST',
+        requestId,
+        deviceId: payload.deviceId,
+        requestType: payload.requestType,
+      },
+      webAppUrl: typeof env?.WEB_APP_URL === 'string' ? env.WEB_APP_URL.trim() : '',
+      googleAccessToken: accessToken,
+      fetchImpl,
+    });
+  }
+
+  const responsePayload = { status: 'ok', requestId };
+  if (scopedIdemKey) {
+    idempotencyStore.set(scopedIdemKey, responsePayload, now);
+  }
+  return jsonResponse(responsePayload, 200, corsHeaders);
+}
+
+/**
  * Main HTTP router for the KidGuard FCM Relay Worker.
  * @param {Request} request
  * @param {Record<string, any>} [env]
@@ -914,6 +1251,21 @@ export async function handleRequest(request, env = {}, deps = {}) {
         );
       }
       return await handleSendPush(request, env, deps);
+    }
+
+    if (pathname === '/agreement-request') {
+      const corsHeaders = buildCorsHeaders(request, env);
+      if (method === 'OPTIONS') {
+        return new Response(null, { status: 204, headers: corsHeaders });
+      }
+      if (method !== 'POST') {
+        return jsonResponse(
+          { ok: false, error: 'Method not allowed.' },
+          405,
+          { ...corsHeaders, Allow: 'POST, OPTIONS' }
+        );
+      }
+      return await handleAgreementRequest(request, env, deps);
     }
 
     return jsonResponse({ ok: false, error: 'Not found.' }, 404);
