@@ -61,6 +61,7 @@ public sealed class ActivityMonitor : IDisposable
     public const int IdlePauseThresholdSeconds = 120;
     private const uint WebBrowserIdlePauseThresholdSeconds = 45;
     public const int HeartbeatIntervalSeconds = 15;
+    public const int EntertainmentHeartbeatIntervalSeconds = 60;
     public const int TitleShieldCooldownSeconds = 30;
     public const int ProcessScanIntervalTicks = 2;
     public const double ClockTamperThresholdSeconds = 180.0;
@@ -661,9 +662,12 @@ public sealed class ActivityMonitor : IDisposable
 
             bool appChanged = !string.Equals(_currentApp, _lastSyncedApp, StringComparison.OrdinalIgnoreCase);
             bool entertainmentChanged = _isEntertainmentOpen != _lastSyncedEntertainmentOpen;
-            double heartbeatIntervalSeconds = Math.Max(
+            double baseHeartbeatSeconds = Math.Max(
                 ScanIntervalSeconds,
                 (_getHeartbeatInterval?.Invoke() ?? TimeSpan.FromSeconds(HeartbeatIntervalSeconds)).TotalSeconds);
+            double heartbeatIntervalSeconds = _isCountingActive
+                ? Math.Min(baseHeartbeatSeconds, EntertainmentHeartbeatIntervalSeconds)
+                : baseHeartbeatSeconds;
             bool heartbeatDue = (DateTime.UtcNow - _lastSyncedUtc).TotalSeconds >= heartbeatIntervalSeconds;
 
             shouldSync = forceSync || alertChanged || appChanged || entertainmentChanged || heartbeatDue;
