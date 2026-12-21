@@ -303,8 +303,6 @@ export function buildMissingGlobalConfigDefaults(
     weekendDailyLimitMinutes: defaults.weekendDailyLimitMinutes,
     weekdayDailyQuotaMinutes: defaults.weekdayDailyQuotaMinutes,
     weekendDailyQuotaMinutes: defaults.weekendDailyQuotaMinutes,
-    experimentalAuditOnlyMode: defaults.experimentalAuditOnlyMode,
-    experimentalAgreementMode: defaults.experimentalAgreementMode,
   };
 
   if (!existing || Object.keys(existing).length === 0) {

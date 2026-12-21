@@ -12,12 +12,12 @@ describe('Experimental flags (Phase C1 & C2)', () => {
     expect(cfg.experimentalAgreementMode).toBe(false);
   });
 
-  it('backfill missing experimental flags as false for legacy Firestore documents', () => {
+  it('do not auto-write experimental flags on init for legacy Firestore documents', () => {
     const missing = buildMissingGlobalConfigDefaults({
       maxContinuousMinutes: 30,
       resetBreakMinutes: 15,
     });
-    expect(missing.experimentalAuditOnlyMode).toBe(false);
-    expect(missing.experimentalAgreementMode).toBe(false);
+    expect('experimentalAuditOnlyMode' in missing).toBe(false);
+    expect('experimentalAgreementMode' in missing).toBe(false);
   });
 });

@@ -54,6 +54,8 @@ rules_version = '2';
 //   - alwaysAllowedApps: list<string> (max 200 items) - apps excluded from quota/limits
 //   - blockedServices: list<string> (max 50 items) - quick-toggle blocked service IDs
 //   - examAllowedDomains: list<string> (max 500 items) - domains allowed during exam allowlist mode
+//   - experimentalAuditOnlyMode: bool - experimental audit-only mode
+//   - experimentalAgreementMode: bool - experimental agreement mode
 //
 // Collection: devices (root) or families/{familyUid}/devices
 // Document ID: {deviceId} (Admin SDK in self_hosted; familyUid auth in cloud_shared)
@@ -269,7 +271,9 @@ service cloud.firestore {
                'requireOneTimeCodeOnPc',
                'alwaysAllowedApps',
                'blockedServices',
-               'examAllowedDomains'
+               'examAllowedDomains',
+               'experimentalAuditOnlyMode',
+               'experimentalAgreementMode'
              ]) &&
              isValidOptionalInt(data, 'maxContinuousMinutes', 1, 1440) &&
              isValidOptionalInt(data, 'resetBreakMinutes', 1, 1440) &&
@@ -289,7 +293,9 @@ service cloud.firestore {
              isValidOptionalNullableTotpSecret(data, 'parentTotpSecret') &&
              isValidOptionalList(data, 'alwaysAllowedApps', 200) &&
              isValidOptionalList(data, 'blockedServices', 50) &&
-             isValidOptionalList(data, 'examAllowedDomains', 500);
+             isValidOptionalList(data, 'examAllowedDomains', 500) &&
+             isValidOptionalBool(data, 'experimentalAuditOnlyMode') &&
+             isValidOptionalBool(data, 'experimentalAgreementMode');
     }
 
     // Validate devices/{deviceId} document on parent update
