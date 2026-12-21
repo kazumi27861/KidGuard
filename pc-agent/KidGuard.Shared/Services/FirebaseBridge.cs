@@ -180,11 +180,11 @@ public sealed class FirebaseBridge : IAsyncDisposable
     public bool IsRestModeActive => _isCloudRestMode;
 
     /// <summary>
-    /// Recommended device activity heartbeat interval: 5m in <c>cloud_shared</c> Spark-friendly mode,
+    /// Recommended device activity heartbeat interval: 30s in <c>cloud_shared</c> mode,
     /// 15s in <c>self_hosted</c> mode.
     /// </summary>
     public TimeSpan RecommendedHeartbeatInterval =>
-        IsCloudSharedMode ? TimeSpan.FromMinutes(5) : TimeSpan.FromSeconds(15);
+        IsCloudSharedMode ? TimeSpan.FromSeconds(30) : TimeSpan.FromSeconds(15);
 
     public DateTime? LastConfigSyncUtc { get; private set; }
 
