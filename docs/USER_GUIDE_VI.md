@@ -130,7 +130,7 @@ Nhấp chuột phải vào biểu tượng chiếc khiên **KidGuard** cạnh đ
 - **Xin bố/mẹ mở trang web vừa bị chặn:** Con gửi yêu cầu mở nhanh trang học tập vừa bị chặn trong 5 phút gần nhất.
 - **Tạo mã QR ghép đôi:** Tạo mã QR chỉ chứa thông tin kết nối công khai để điện thoại quét trong 2 giây (dùng cho chế độ Tự chủ).
 - **Chế độ Bố/mẹ dùng máy (Cần PIN / Mã 1 lần):** Bật nhanh `30 / 60 / 120 phút`.
-- **Mở khóa bảo vệ để gỡ/bảo trì (Cần PIN / Mã 1 lần — BẮT BUỘC trước khi gỡ):** Từ `v3.2.0`, KidGuard chạy ở mức quyền hệ thống (`SYSTEM`) nên ngay cả tài khoản Administrator cũng bị Windows chặn nút **Stop / End Task / Gỡ cài đặt** khi lá chắn đang khóa. Để gỡ cài đặt hoặc bảo trì, bố/mẹ **bắt buộc** bấm mục này để mở khóa an toàn trong **15 phút** trước khi chạy trình gỡ cài đặt. Khi gỡ hợp lệ, KidGuard tự động xóa tác vụ dự phòng, trả DNS về tự động (DHCP) và xóa các thiết lập trình duyệt. *(Lưu ý: `KidGuard.Tray` không còn nằm trong mục **Startup Apps** của Windows vì được dịch vụ nền tự khởi chạy trực tiếp.)*
+- **Mở khóa bảo vệ để gỡ/bảo trì (Cần PIN / Mã 1 lần — BẮT BUỘC trước khi gỡ hoặc cài đè):** Từ `v3.2.0`, KidGuard bảo vệ dịch vụ và tiến trình ở mức quyền `SYSTEM` (`UserSessionTrayLauncher`, khóa Service/Process DACL và `KidGuardSystemWatchdog` 2 phút), nên ngay cả tài khoản Administrator cũng bị Windows chặn **Stop / End Task / Gỡ cài đặt / Cài đè** (lỗi `Access is denied`) khi lá chắn đang khóa. Để gỡ hoặc cài lại thủ công, bố/mẹ **bắt buộc** bấm mục này để mở khóa an toàn trong **15 phút** trước khi chạy trình cài đặt/gỡ cài đặt. Khi cài đặt mới, bộ cài **không tự ý sửa IP/DNS tĩnh** của card mạng hệ thống; khi gỡ hợp lệ, KidGuard tự động xóa tác vụ dự phòng và xóa các thiết lập trình duyệt. *(Lưu ý: `KidGuard.Tray` không còn nằm trong mục **Startup Apps** của Windows vì được dịch vụ nền tự khởi chạy trực tiếp.)*
 
 ---
 
@@ -194,6 +194,10 @@ Mã QR từ PC và tệp `google-services.json` của Android chỉ chứa 4 th�
 | Không nhận được thông báo đẩy ở chế độ Cloud | Vào **Tab 4 (Cài đặt)** chạm mục trạng thái thông báo đẩy để đồng bộ lại; nếu tự triển khai máy chủ, xem [cloud-relay/DEPLOY_VI.md](../cloud-relay/DEPLOY_VI.md). |
 | Điện thoại báo *"KHÔNG nạp hoặc quét tệp `firebase-admin.json`"* | Bạn đã chọn nhầm tệp dành cho máy tính PC. Trên điện thoại, hãy chọn **`google-services.json`** hoặc quét mã QR từ PC. |
 | Đăng nhập thất bại ở chế độ Tự chủ | Kiểm tra lại trên Firebase Console đã bật **Email/Password**, đã tạo **Firestore Database**, và đã **Publish** đúng tệp [`firestore.rules`](../firestore.rules). |
+| Đăng nhập báo sai email/mật khẩu ở chế độ Cloud | Nếu mới dùng Cloud gia đình lần đầu (hoặc trước đây dùng Firebase riêng), hãy chuyển sang tab **Tạo tài khoản mới** hoặc chuyển sang **Chế độ Tự chủ Firebase riêng**. |
+| Tab 1 báo lỗi kết nối thay vì hiện danh sách máy | Bấm nút **Thử lại** ngay trên thông báo lỗi ở Tab 1 (KidGuard tách riêng lỗi mạng/Firestore với trạng thái chưa có máy kết nối). |
+| Cài đè `KidGuard-Parent-Public.apk` trên Android báo lỗi *"App not installed"* | Nếu máy từng cài bản debug hoặc bản ký khác khóa, hãy **gỡ bản KidGuard cũ** trên điện thoại rồi cài lại tệp APK mới. |
+| Cài đè trên PC báo `DeleteFile failed; code 5 (Access is denied)` | Bấm **Cancel**, mở Khay hệ thống KidGuard → **Mở khóa bảo vệ để gỡ/bảo trì (15 phút)** → nhập PIN/TOTP rồi chạy lại bộ cài. |
 | Cần xem nhật ký khi biểu tượng khay hệ thống không lên | Mở tệp `C:\ProgramData\KidGuard\tray_startup.log`. |
 | Mất mạng sau khi tắt nóng máy lúc đang bảo trì | Chạy tệp **`tools\Restore-DNS.bat`** với quyền Administrator để trả DNS về tự động (DHCP) và dọn chính sách trình duyệt ngay lập tức. |
 | Muốn dọn máy cũ sau khi cài lại Windows | Dùng menu **3 chấm (`⋮`)** hoặc **nhấn giữ** chọn xóa trên **Tab 1**. |

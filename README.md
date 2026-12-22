@@ -10,17 +10,17 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 [![License: Source-Available / Non-Commercial](https://img.shields.io/badge/License-Source--Available%20%2F%20Non--Commercial-orange.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20iOS%20PWA-4F46E5.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
 [![Version](https://img.shields.io/badge/Version-3.2.0-4F46E5.svg)](../../releases)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-240%20Passed%20(107%20xUnit%20%2B%2058%20Flutter%20%2B%2054%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#tính-năng-nổi-bật-pc-agent-v312--android-app-v31214--web-app-pwa-v312)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-263%20Passed%20(124%20xUnit%20%2B%2061%20Flutter%20%2B%2057%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#tính-năng-nổi-bật-pc-agent-v320--android-app-v32015--web-app-pwa-v320)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](SECURITY.md)
 
 **3 điểm nổi bật:**
 1. **Con xin phép — Bố mẹ duyệt 1 chạm xác thực SHA-256 tệp** (`DownloadGuard` & mở nhanh trang học tập bị chặn nhầm).
 2. **Mã truy cập 1 lần TOTP 6 số ngoại tuyến** (RFC 6238, đổi mỗi 15 phút) chống nhìn trộm mã PIN trên PC.
-3. **Lọc DNS & Chặn VPN/DoH 4 lớp** (SafeSearch, chặn nhanh 7 dịch vụ & Chế độ Mùa thi).
+3. **Lọc DNS & Chống tắt 4 lớp quyền `SYSTEM`** (`UserSessionTrayLauncher`, khóa Service/Process DACL, Watchdog 2 phút & Mở khóa bảo trì 15 phút).
 
 <p>
   <a href="../../releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Windows%20PC-.exe%20(v3.2.0)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Tải Windows PC" /></a>
-  <a href="../../releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Android-.apk%20(v3.2.0%2B14)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Tải Android APK" /></a>
+  <a href="../../releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Android-.apk%20(v3.2.0%2B15)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Tải Android APK" /></a>
   <a href="https://kidguard.pages.dev"><img src="https://img.shields.io/badge/iPhone%20%2F%20iPad-Web%20App%20PWA-2563EB?style=for-the-badge&logo=safari&logoColor=white" alt="Mở Web App PWA" /></a>
 </p>
 
@@ -87,14 +87,14 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 | 📷 **Chế độ Tự chủ & Ghép đôi Mã QR 2 giây (`Self-hosted`)** | Giữ nguyên 100% luồng tự chủ Firebase Spark: bấm **"Tạo mã QR ghép đôi"** ở khay hệ thống PC (chỉ nhúng 4 trường client công khai `apiKey`, `appId`, `messagingSenderId`, `projectId` — tuyệt đối **không** chứa `private_key`) → trên Android bấm **"Quét mã QR từ máy tính"** để kết nối trong **2 giây**, có thể chuyển qua lại Cloud / Tự chủ bất kỳ lúc nào ở Tab 4. |
 | 🔄 **Tự động cập nhật OTA an toàn kiểm tra `SHA256`** | • **Trên PC:** `KidGuard.Service` tự động kiểm tra bản mới trên GitHub Releases, tải về, xác minh toàn vẹn **`SHA256`** với `SHA256SUMS.txt` rồi cài đè âm thầm mà giữ nguyên cấu hình & chế độ kết nối (`autoUpdatePc` ở Tab 4).<br>• **Trên Android:** Tải và cài trực tiếp tệp APK ngay trong ứng dụng kèm thanh tiến trình `%` và tự kiểm tra mã `SHA256`. |
 | 🌐 **Web App PWA cho iPhone / iOS & Desktop (`web-app/`)** | Phụ huynh dùng iPhone/iPad mở **Safari → https://kidguard.pages.dev → Thêm vào Màn hình chính** để dùng như ứng dụng độc lập **không cần App Store**. Hỗ trợ đầy đủ **Thông báo đẩy Web Push (iOS 16.4+)**, khóa **PIN 4 số**, chế độ **Cloud 0-JSON** lẫn **Tự chủ Firebase riêng (Quét QR Safari / JSON)** và đồng bộ 100% tính năng `v3.2.0` với App Android. |
-| 🧪 **Chất lượng kiểm chứng 240 bài Unit Test tự động** | Bao phủ đồng bộ 4 nền tảng: **85 bài xUnit** (.NET 8 PC Core, TOTP RFC 6238, SHA-256 Approval, AppQuota, DNS Pro 7-step & Cloud REST/DPAPI), **51 bài Flutter Test** (Android UI, TOTP cross-platform, ShutdownRegistry, Cloud/Tự chủ), **47 bài Vitest** (Web App PWA TOTP, Backup/Restore secret strip, Service Worker, Reward Bank, best-effort summary) và **13 bài Node.js Test** (Cloudflare Worker JWT, rate-limit, FCM HTTP v1 + Web Push deep-link & token pruning). |
+| 🧪 **Chất lượng kiểm chứng 263 bài Unit Test tự động** | Bao phủ đồng bộ 4 nền tảng: **124 bài xUnit** (.NET 8 PC Core, TOTP RFC 6238, SHA-256 Approval, AppQuota, DNS Pro, IPv4-first HTTP, Named Pipe diagnostics, 4-layer `SYSTEM` anti-tamper & Cloud REST/DPAPI), **61 bài Flutter Test** (Android UI, Auth error mapper, mode persistence, TOTP cross-platform, ShutdownRegistry, Cloud/Tự chủ), **57 bài Vitest** (Web App PWA Auth mapper, mode persistence, TOTP, Backup/Restore secret strip, Service Worker, Reward Bank) và **21 bài Node.js Test** (Cloudflare Worker JWT, rate-limit, cooldown 15m, FCM HTTP v1 + Web Push deep-link & token pruning). |
 | ⏱️ **Hạn mức phiên & Tổng ngày (T2–CN)** | Giới hạn phiên chơi liên tục (30p/nghỉ 15p) **và** hạn mức tổng trong ngày tách riêng **Ngày thường (T2–T6, mặc định 60p)** & **Cuối tuần (T7–CN, mặc định 120p)**; hỗ trợ **Giờ giới nghiêm (Curfew)** riêng cuối tuần (`22:30 – 07:00`). |
 | 📅 **Lịch "Giờ học bài" lặp theo tuần & YouTube học tập** | Tạo nhiều lịch học tự động theo thứ trong tuần (**T2–CN**, giờ bắt đầu – kết thúc) để PC tự vào **Focus Mode** đúng giờ học; hỗ trợ bật nhanh 1 chạm (`30/45/60/90p`) và chế độ **YouTube học tập** cho phép video bài giảng khớp `educationalYoutubeKeywords` mà không trừ hạn mức (video giải trí tự đóng sau **~2 giây**). |
 | 🧱 **Chặn cài đặt phần mềm lạ (`DownloadGuard`)** | Tự động ngăn chạy file `.exe`, `.msi` và các script lạ (`.bat`, `.cmd`, `.ps1`, `.vbs`...) khởi chạy từ thư mục **`Downloads`** và ổ **`USB`** khi chưa bật **Chế độ Bố/mẹ dùng máy**. |
 | 📊 **Tổng kết tuần tự động (`Weekly Digest`) & Sao lưu JSON** | Tối Chủ nhật từ **20:00**, tự tổng hợp thời gian dùng máy, ứng dụng dùng nhiều, số lần chặn thành **Bento card** kèm thông báo đẩy `WEEKLY_DIGEST`; hỗ trợ **Xuất / Khôi phục cấu hình (`.json`)** ở Tab 4 mà không ghi đè PIN hay token FCM. |
 | ⭐ **Ngân hàng phút thưởng & Vai trò Bố/Mẹ** | Thưởng phút nhanh (`+15p Xong bài tập`, `+15p Đọc sách`, `+10p Việc nhà`) theo Firestore Transaction chống âm/trừ đôi; định danh thiết bị **Bố** / **Mẹ** (`lastActionSummary`) và bật **Chế độ Phụ huynh** (`30/60/120p`). |
 | 🛡️ **Phòng thủ Web 4 lớp, Chống lách luật & Bảo mật nâng cao** | • DNS Gia đình (`1.1.1.3` + `94.140.14.15` + IPv6 `::1`), ép SafeSearch, ép **YouTube Restricted Mode** (`restrictmoderate.youtube.com`, TTL 30s), **Layer 4 `Ctrl+W`** kết hợp **Từ khóa tiêu đề ngoại lệ** (`whitelistTitleKeywords`).<br>• **Bịt DoH / Ẩn danh / Guest & Trình duyệt VPN** (Chrome, Edge, Firefox, Brave, Cốc Cốc; tùy chọn chặn **Opera / Opera GX**), **Lá chắn VPN/Proxy (`VpnShield`)**, **Chống chỉnh đồng hồ (`NetworkTimeService`)**, **Sửa bẫy tắt tiếng 45s**, **Nhắc nghỉ mắt 20-20-20** và **Chống gỡ cài đặt bằng mã PIN**. |
-| 🚀 **Tự khởi động chuẩn UniKey & Độ bền Offline** | `KidGuard.Tray` chạy quyền `asInvoker` qua `HKLM\...\Run` (`--autostart`), hiện khay hệ thống tức thì trước khi chờ mạng; hàng đợi `offline_queue` tách riêng Service/Tray tự đẩy bù khi có mạng lại; khóa App Android bằng **Vân tay / PIN**. |
+| 🛡️ **Chống tắt 4 lớp quyền `SYSTEM` & Độ bền kết nối (`v3.2.0`)** | • **Ẩn khỏi Startup Apps:** `KidGuard.Service` (`SYSTEM`) tự khởi chạy `KidGuard.Tray` vào phiên người dùng qua `UserSessionTrayLauncher` (`CreateProcessAsUser`), không cần khóa `HKLM\...\Run`.<br>• **Khóa DACL & Watchdog:** `SystemDaclGuard` khóa quyền Stop/End Task ngay cả với tài khoản Administrator; `KidGuardSystemWatchdog` kiểm tra mỗi 2 phút; hỗ trợ **Mở khóa bảo trì 15 phút** bằng PIN/TOTP và tự nhả khóa khi cập nhật OTA.<br>• **Kết nối bền vững:** `Ipv4HttpClientFactory` ưu tiên IPv4 (`8s` connect / `25s` request), chẩn đoán lỗi rõ ràng qua Named Pipe `60s`, **bộ cài không tự ý đổi IP/DNS card mạng của máy**, và tách riêng lỗi stream với danh sách rỗng kèm nút **Thử lại** trên Mobile/Web App. |
 
 ---
 
@@ -115,7 +115,7 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 flowchart LR
     subgraph PC["💻 Máy tính của con (Windows 10/11 x64 — v3.2.0)"]
         SVC["KidGuard.Service (.NET 8 SYSTEM)<br/>• DNS Pro (SafeSearch, 7 Dịch vụ & Mùa thi) & DownloadGuard SHA-256<br/>• Cloud REST Bridge + DPAPI cloud_session.dat & totp_secret.dat<br/>• Hoặc Admin SDK + Named Pipe Proxy (self_hosted)"]
-        TRAY["KidGuard.Tray (WPF asInvoker HKLM Run)<br/>• Dual-Mode Login, Per-App Limits, Always Allowed, Today Override<br/>• Xin phép 1 chạm (Tệp/Web), Eye Care 20-20-20 & Mã 1 lần TOTP"]
+        TRAY["KidGuard.Tray (WPF Session Launcher)<br/>• Dual-Mode Login, Per-App Limits, Always Allowed, Today Override<br/>• Xin phép 1 chạm (Tệp/Web), Eye Care 20-20-20 & Mã 1 lần TOTP"]
         SVC <-->|"Named Pipe Proxy + runtime_state.json"| TRAY
     end
 

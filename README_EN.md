@@ -10,17 +10,17 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 [![License: Source-Available / Non-Commercial](https://img.shields.io/badge/License-Source--Available%20%2F%20Non--Commercial-orange.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20iOS%20PWA-4F46E5.svg)](#quick-install-just-2-files--zero-json-ready)
 [![Version](https://img.shields.io/badge/Version-3.2.0-4F46E5.svg)](../../releases)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-240%20Passed%20(107%20xUnit%20%2B%2058%20Flutter%20%2B%2054%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#key-features-pc-agent-v312--android-app-v31214--web-app-pwa-v312)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-263%20Passed%20(124%20xUnit%20%2B%2061%20Flutter%20%2B%2057%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#key-features-pc-agent-v320--android-app-v32015--web-app-pwa-v320)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](SECURITY.md)
 
 **3 Highlights:**
 1. **1-Tap Child Request & Parent Approval with SHA-256 Verification** (`DownloadGuard` & blocked study sites).
 2. **Offline 6-Digit TOTP Parent Access Code** (RFC 6238, rotates every 15 minutes) to defeat PIN shoulder-surfing.
-3. **4-Layer DNS & VPN/DoH Hardening** (SafeSearch, 7-service block grid & Exam Allowlist Mode).
+3. **4-Layer DNS & `SYSTEM`-Level Anti-Tamper** (`UserSessionTrayLauncher`, Service/Process DACL lock, 2-min Watchdog & 15-min Maintenance Unlock).
 
 <p>
   <a href="../../releases"><img src="https://img.shields.io/badge/Windows%20PC-.exe%20(v3.2.0)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows PC" /></a>
-  <a href="../../releases"><img src="https://img.shields.io/badge/Android%20App-.apk%20(v3.2.0%2B14)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
+  <a href="../../releases"><img src="https://img.shields.io/badge/Android%20App-.apk%20(v3.2.0%2B15)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
   <a href="https://kidguard.pages.dev"><img src="https://img.shields.io/badge/iPhone%20%2F%20iPad-Web%20App%20PWA-2563EB?style=for-the-badge&logo=safari&logoColor=white" alt="Open Web App PWA" /></a>
 </p>
 
@@ -87,14 +87,14 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 | 📷 **Self-Hosted Mode & 2-Second QR Pairing (`self_hosted`)** | Full v2.x self-hosted Firebase Spark support preserved: click **"Tạo mã QR ghép đôi"** (*Generate Pairing QR*) in the PC System Tray (encodes **only 4 public client fields**: `apiKey`, `appId`, `messagingSenderId`, `projectId` — **never** `private_key`) → scan in Android in **2 seconds**. Switch seamlessly between Cloud and Self-Hosted in Tab 4. |
 | 🔄 **SHA-256 Verified OTA Auto-Updates** | • **Windows PC:** `KidGuard.Service` checks GitHub Releases, downloads the new installer, verifies its **`SHA256`** hash against `SHA256SUMS.txt`, and silently upgrades in place while preserving your config & connection mode (`autoUpdatePc` toggle in Tab 4).<br>• **Android App:** Downloads and installs release APKs directly in-app with a live `%` progress bar and automatic `SHA256` verification. |
 | 🌐 **iPhone / iOS & Desktop Web App PWA (`web-app/`)** | Parents on iPhone or iPad simply open **Safari → https://kidguard.pages.dev → Add to Home Screen** for a native-feeling standalone app with **no App Store install**. Supports **iOS 16.4+ Web Push notifications**, a **4-digit PIN app lock**, both **Zero-JSON Cloud** and **Self-Hosted Firebase (Safari QR scanner / JSON)**, and full `v3.2.0` 4-tab parity with Android. |
-| 🧪 **240 Automated Unit Tests Across All 4 Stacks** | Verified end-to-end across **107 xUnit tests** (.NET 8 PC Core, RFC 6238 TOTP, SHA-256 Approvals, AppQuota, 7-step DNS Pro & Cloud REST/DPAPI), **58 Flutter tests** (Android UI, cross-platform TOTP, ShutdownRegistry, Cloud/Self-hosted), **54 Vitest tests** (Web App PWA TOTP, Backup/Restore secret stripping, Service Worker, Reward Bank, best-effort summary), and **13 Node.js tests** (Cloudflare Worker auth, JWT, rate-limit, FCM HTTP v1 + Web Push deep-link & token pruning). |
+| 🧪 **263 Automated Unit Tests Across All 4 Stacks** | Verified end-to-end across **124 xUnit tests** (.NET 8 PC Core, RFC 6238 TOTP, SHA-256 Approvals, AppQuota, DNS Pro, IPv4-first HTTP, Named Pipe diagnostics, 4-layer `SYSTEM` anti-tamper & Cloud REST/DPAPI), **61 Flutter tests** (Android UI, Auth error mapper, mode persistence, cross-platform TOTP, ShutdownRegistry, Cloud/Self-hosted), **57 Vitest tests** (Web App PWA Auth mapper, mode persistence, TOTP, Backup/Restore secret stripping, Service Worker, Reward Bank), and **21 Node.js tests** (Cloudflare Worker auth, JWT, rate-limit, 15m agreement cooldown, FCM HTTP v1 + Web Push deep-link & token pruning). |
 | ⏱️ **Session Limits, Daily Quotas & Curfews** | Continuous session timer (30m play / 15m break reset) **plus** separate daily totals for **Weekdays (Mon–Fri, default 60m)** and **Weekends (Sat–Sun, default 120m)**, with dedicated weekday and weekend **Curfew** windows (`22:30 – 07:00`). |
 | 📅 **Recurring Weekly Focus Schedules & Educational YouTube** | Configure automatic weekly **Focus Mode ("Giờ học bài")** schedules (Mon–Sun, start–end time) or start one-tap `30 / 45 / 60 / 90` min Focus Mode; **Educational YouTube** lets study videos matching `educationalYoutubeKeywords` play without deducting quota while closing entertainment tabs in **~2 seconds**. |
 | 🧱 **Untrusted Installer & Script Blocking (`DownloadGuard`)** | Blocks unknown `.exe`, `.msi`, and scripts (`.bat`, `.cmd`, `.ps1`, `.vbs`, etc.) launched from **`Downloads`** and **`USB`** drives whenever **Parent Mode** is off. |
 | 📊 **Automatic Weekly Digest & JSON Backup/Restore** | Every **Sunday from 20:00**, compiles a weekly usage & safety summary into a **Bento card** on Device Details plus a **`WEEKLY_DIGEST`** push notification; export/restore rules, quotas, and Focus schedules via `.json` in Tab 4 without overwriting PINs or FCM tokens. |
 | ⭐ **Reward Bank & Parent Role Identity** | Parents grant instant reward minutes (`+15m Homework`, `+15m Reading`, `+10m Chores`) via Firestore Transactions; tag each parent phone (**Dad** / **Mom** / custom) for `lastActionSummary`, and use **Parent Mode** (`30/60/120m`) when parents borrow the PC. |
 | 🛡️ **4-Layer Web Filtering & Anti-Bypass Hardening** | • Family DNS proxy (`1.1.1.3` + `94.140.14.15` + IPv6 `::1`), forced SafeSearch, forced **YouTube Restricted Mode** (`restrictmoderate.youtube.com`, 30s TTL), and **Layer-4 `Ctrl+W`** paired with **Title Whitelist Keywords** (`whitelistTitleKeywords`).<br>• Blocks DoH, Incognito/Guest across **Chrome, Edge, Firefox, Brave, Cốc Cốc**, optional **Opera / Opera GX** blocking, **`VpnShield`**, **Network Clock Tamper Detection**, **45s mute-trap fix**, **20-20-20 Eye Care**, and **PIN-Protected Anti-Uninstall**. |
-| 🚀 **UniKey-Style Auto-Startup, Offline Queue & Biometric App Lock** | `KidGuard.Tray` runs as `asInvoker` via `HKLM\...\Run` (`--autostart`), initializes the tray icon immediately before network calls, buffers logs in isolated Service/Tray offline queues, and locks the mobile app with **Biometrics / PIN**. |
+| 🛡️ **4-Layer `SYSTEM` Anti-Tamper & Connection Resilience (`v3.2.0`)** | • **Hidden from Startup Apps:** `KidGuard.Service` (`SYSTEM`) launches `KidGuard.Tray` directly into the active user session via `UserSessionTrayLauncher` (`CreateProcessAsUser`), with no `HKLM\...\Run` entry.<br>• **DACL Lock & Watchdog:** `SystemDaclGuard` blocks Stop/End Task even for Administrators; `KidGuardSystemWatchdog` checks every 2 minutes; supports **15-minute Maintenance Unlock** via PIN/TOTP and automatic unlock during OTA updates.<br>• **Network Resilience:** `Ipv4HttpClientFactory` prefers IPv4 (`8s` connect / `25s` request), `60s` Named Pipe diagnostics, **installer leaves system IP/DNS adapter settings untouched**, and Mobile/Web Tab 1 separates stream errors (with **Retry**) from truly empty device lists. |
 
 ---
 
@@ -115,7 +115,7 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 flowchart LR
     subgraph PC["💻 Child's Windows 10/11 PC (x64 — v3.2.0)"]
         SVC["KidGuard.Service (.NET 8 SYSTEM)<br/>• DNS Pro (SafeSearch, 7 Services & Exam Mode) & SHA-256 DownloadGuard<br/>• Cloud REST Bridge + DPAPI cloud_session.dat & totp_secret.dat<br/>• Or Admin SDK + Named Pipe Proxy (self_hosted)"]
-        TRAY["KidGuard.Tray (WPF asInvoker HKLM Run)<br/>• Dual-Mode Login, Per-App Limits, Always Allowed & Today Override<br/>• 1-Tap File/Web Approvals, Eye Care 20-20-20 & Offline TOTP"]
+        TRAY["KidGuard.Tray (WPF Session Launcher)<br/>• Dual-Mode Login, Per-App Limits, Always Allowed & Today Override<br/>• 1-Tap File/Web Approvals, Eye Care 20-20-20 & Offline TOTP"]
         SVC <-->|"Named Pipe Proxy + runtime_state.json"| TRAY
     end
 

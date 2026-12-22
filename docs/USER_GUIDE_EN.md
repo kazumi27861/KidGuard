@@ -130,7 +130,7 @@ Right-click the **KidGuard** shield icon near the Windows clock:
 - **Request Unblock for Recently Blocked Site:** Ask parents to unblock a study site blocked in the last 5 minutes.
 - **Generate Pairing QR:** Show a 2-second pairing QR code containing only public connection fields (Self-Hosted mode).
 - **Parent Mode (Requires PIN / One-Time Code):** Grant unrestricted access for `30 / 60 / 120 min`.
-- **Unlock Protection for Uninstall/Maintenance (Requires PIN / One-Time Code — REQUIRED before uninstalling):** Starting in `v3.2.0`, KidGuard protects its service and process at `SYSTEM` level, so Windows blocks **Stop / End Task / Uninstall** even for Administrator accounts while locked. Parents **must** click this option first to safely unlock protection for **15 minutes** before uninstalling. Clean uninstallation automatically removes the system watchdog task, restores DNS to DHCP, and clears browser policies. *(Note: `KidGuard.Tray` no longer appears in Windows **Startup Apps** because the background service launches it directly.)*
+- **Unlock Protection for Uninstall/Maintenance (Requires PIN / One-Time Code — REQUIRED before uninstalling or reinstalling):** Starting in `v3.2.0`, KidGuard protects its service and process at `SYSTEM` level (`UserSessionTrayLauncher`, Service/Process DACL lock, and 2-min `KidGuardSystemWatchdog`), so Windows blocks **Stop / End Task / Uninstall / Overwrite** (`Access is denied`) even for Administrator accounts while locked. Parents **must** click this option first to safely unlock protection for **15 minutes** before uninstalling or running the installer manually. The installer **never alters static adapter IP/DNS settings** during setup; clean uninstallation automatically removes the system watchdog task and clears browser policies. *(Note: `KidGuard.Tray` no longer appears in Windows **Startup Apps** because the background service launches it directly.)*
 
 ---
 
@@ -194,6 +194,10 @@ The PC QR code and Android `google-services.json` only carry the 4 core client f
 | Not receiving push alerts in Cloud Mode | Open **Tab 4 (Settings)** and tap the push status row to resync; for custom deployments see [cloud-relay/DEPLOY_EN.md](../cloud-relay/DEPLOY_EN.md). |
 | Phone warns *"DO NOT load `firebase-admin.json`"* | You picked the PC key by mistake. On Android, select **`google-services.json`** or scan the PC pairing QR. |
 | Self-Hosted login fails | Confirm **Email/Password** auth is enabled, **Firestore Database** is created, and [`firestore.rules`](../firestore.rules) is **Published**. |
+| Cloud login reports wrong email/password | If this is your first time using Family Cloud (or you previously used Self-Hosted Firebase), switch to **Create New Account** or switch to **Self-Hosted Mode**. |
+| Tab 1 shows a connection error instead of devices | Tap **Retry** directly on the Tab 1 error card (KidGuard separates Firestore/network errors from truly empty device lists). |
+| Reinstalling `KidGuard-Parent-Public.apk` fails with *"App not installed"* | If an older debug or differently signed APK was installed, **uninstall the old KidGuard app** first, then install the new release APK. |
+| Reinstalling on PC reports `DeleteFile failed; code 5 (Access is denied)` | Click **Cancel**, open KidGuard Tray → **Unlock Protection for Uninstall/Maintenance (15 min)** → enter PIN/TOTP, then re-run the installer. |
 | System tray icon fails to start | Check diagnostics at `C:\ProgramData\KidGuard\tray_startup.log`. |
 | No Internet after unexpected shutdown during maintenance | Run **`tools\Restore-DNS.bat`** as Administrator to restore DHCP DNS and clear browser policies immediately. |
 | Clean up old PC profiles after reinstalling Windows | Use the **3-dot menu (`⋮`)** or **long-press** batch delete in **Tab 1**. |
