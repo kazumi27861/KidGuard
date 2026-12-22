@@ -1,9 +1,9 @@
 {
   "name": "kidguard-fcm-relay",
-  "version": "3.1.2",
+  "version": "3.2.0",
   "license": "SEE LICENSE IN LICENSE",
   "private": true,
-  "description": "Zero-dependency Cloudflare Worker authenticated FCM HTTP v1 relay for KidGuard v3.1.2",
+  "description": "Zero-dependency Cloudflare Worker authenticated FCM HTTP v1 relay for KidGuard v3.2.0",
   "type": "module",
   "engines": {
     "node": ">=20.0.0"

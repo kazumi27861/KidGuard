@@ -1,78 +1,85 @@
-using System.Diagnostics;
 using KidGuard.Shared.Constants;
 
 namespace KidGuard.Service.Services;
 
 /// <summary>
-/// Monitors KidGuard.Tray and relaunches it inside the active desktop session via Scheduled Task if terminated.
+/// Monitors KidGuard.Tray and relaunches it inside the active desktop session via
+/// <see cref="UserSessionTrayLauncher"/> (<c>CreateProcessAsUser</c>) if terminated,
+/// with smart cooldown and maintenance/logoff suppression to avoid false positives.
 /// </summary>
-internal static class TrayWatchdog
+public sealed class TrayWatchdogMonitor
 {
-    public static void EnsureTrayRunning(ILogger logger)
+    public static readonly TimeSpan DefaultAlertCooldown = TimeSpan.FromSeconds(60);
+
+    private readonly IUserSessionLauncher _launcher;
+    private readonly Func<DateTimeOffset> _utcNow;
+    private readonly Func<bool> _isSuppressed;
+    private readonly Action? _onTrayKilledAlert;
+    private readonly TimeSpan _alertCooldown;
+
+    private bool _hasSeenTrayInSession;
+    private DateTimeOffset _lastAlertSentUtc = DateTimeOffset.MinValue;
+
+    public TrayWatchdogMonitor(
+        IUserSessionLauncher launcher,
+        Func<DateTimeOffset>? utcNow = null,
+        Func<bool>? isSuppressed = null,
+        Action? onTrayKilledAlert = null,
+        TimeSpan? alertCooldown = null)
     {
-        if (IsProcessRunning(KidGuardConstants.TrayProcessName))
-        {
-            return;
-        }
-
-        // Only launch the Tray UI when an interactive desktop shell (explorer.exe) is present
-        if (!IsProcessRunning("explorer"))
-        {
-            return;
-        }
-
-        try
-        {
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = "schtasks.exe",
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
-            startInfo.ArgumentList.Add("/run");
-            startInfo.ArgumentList.Add("/tn");
-            startInfo.ArgumentList.Add(KidGuardConstants.TrayStartupTaskName);
-
-            using Process? process = Process.Start(startInfo);
-            if (process is not null)
-            {
-                process.WaitForExit(5000);
-                if (process.ExitCode == 0)
-                {
-                    logger.LogWarning("KidGuard.Tray was not running; triggered Scheduled Task '{TaskName}'.",
-                        KidGuardConstants.TrayStartupTaskName);
-                }
-                else
-                {
-                    string err = process.StandardError.ReadToEnd().Trim();
-                    logger.LogDebug("schtasks /run {TaskName} exited with code {Code}: {Err}",
-                        KidGuardConstants.TrayStartupTaskName,
-                        process.ExitCode,
-                        err);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Failed to invoke Scheduled Task '{TaskName}'.", KidGuardConstants.TrayStartupTaskName);
-        }
+        _launcher = launcher ?? throw new ArgumentNullException(nameof(launcher));
+        _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+        _isSuppressed = isSuppressed ?? (() => false);
+        _onTrayKilledAlert = onTrayKilledAlert;
+        _alertCooldown = alertCooldown ?? DefaultAlertCooldown;
     }
 
-    private static bool IsProcessRunning(string processName)
+    public TrayLaunchOutcome Tick(string? trayExePath = null)
     {
-        Process[] processes = Process.GetProcessesByName(processName);
-        try
+        if (_isSuppressed())
         {
-            return processes.Length > 0;
+            return TrayLaunchOutcome.NoActiveSession;
         }
-        finally
+
+        TrayLaunchOutcome outcome = _launcher.EnsureTrayRunningInActiveSessions(trayExePath);
+        switch (outcome)
         {
-            foreach (Process proc in processes)
-            {
-                proc.Dispose();
-            }
+            case TrayLaunchOutcome.AlreadyRunning:
+                _hasSeenTrayInSession = true;
+                break;
+
+            case TrayLaunchOutcome.Launched:
+                if (_hasSeenTrayInSession)
+                {
+                    DateTimeOffset now = _utcNow();
+                    if (now - _lastAlertSentUtc >= _alertCooldown)
+                    {
+                        _lastAlertSentUtc = now;
+                        _onTrayKilledAlert?.Invoke();
+                    }
+                }
+
+                _hasSeenTrayInSession = true;
+                break;
+
+            case TrayLaunchOutcome.NoActiveSession:
+            case TrayLaunchOutcome.NoUserToken:
+                _hasSeenTrayInSession = false;
+                break;
         }
+
+        return outcome;
+    }
+}
+
+internal static class TrayWatchdog
+{
+    public static TrayLaunchOutcome EnsureTrayRunning(ILogger logger, IUserSessionLauncher? launcher = null)
+    {
+        IUserSessionLauncher effectiveLauncher = launcher ?? new UserSessionTrayLauncher(
+            logInfo: msg => logger.LogWarning("{Message}", msg),
+            logDebug: msg => logger.LogDebug("{Message}", msg));
+
+        return effectiveLauncher.EnsureTrayRunningInActiveSessions();
     }
 }

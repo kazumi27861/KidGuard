@@ -2,7 +2,7 @@
 
 [🇻🇳 Hướng dẫn tiếng Việt](USER_GUIDE_VI.md) | [🏠 Home](../README_EN.md) | [🌐 iPhone/iPad Web App](https://kidguard.pages.dev) | [🛡️ Security](../SECURITY.md) | [❓ FAQ](FAQ.md) | [📊 Comparison](COMPARISON.md) | [📡 Router DNS](ROUTER_SETUP.md) | [🔐 Verify Releases](REPRODUCIBLE_BUILDS.md)
 
-> **Version:** PC Agent `v3.1.2` | Android App `v3.1.2+14` | Web App PWA `v3.1.2`  
+> **Version:** PC Agent `v3.2.0` | Android App `v3.2.0+15` | Web App PWA `v3.2.0`  
 > **Connection Modes:** **Family Cloud** *(Default — zero config files)* | **Self-Hosted Firebase** *(Advanced)*
 
 ---
@@ -130,7 +130,7 @@ Right-click the **KidGuard** shield icon near the Windows clock:
 - **Request Unblock for Recently Blocked Site:** Ask parents to unblock a study site blocked in the last 5 minutes.
 - **Generate Pairing QR:** Show a 2-second pairing QR code containing only public connection fields (Self-Hosted mode).
 - **Parent Mode (Requires PIN / One-Time Code):** Grant unrestricted access for `30 / 60 / 120 min`.
-- **Unlock Protection for Uninstall/Maintenance (Requires PIN / One-Time Code):** Unlocks the shield for **15 minutes** so you can exit or uninstall cleanly. Uninstalling automatically restores DNS to DHCP and clears browser policies.
+- **Unlock Protection for Uninstall/Maintenance (Requires PIN / One-Time Code — REQUIRED before uninstalling):** Starting in `v3.2.0`, KidGuard protects its service and process at `SYSTEM` level, so Windows blocks **Stop / End Task / Uninstall** even for Administrator accounts while locked. Parents **must** click this option first to safely unlock protection for **15 minutes** before uninstalling. Clean uninstallation automatically removes the system watchdog task, restores DNS to DHCP, and clears browser policies. *(Note: `KidGuard.Tray` no longer appears in Windows **Startup Apps** because the background service launches it directly.)*
 
 ---
 

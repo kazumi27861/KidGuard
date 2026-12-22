@@ -39,7 +39,8 @@ public sealed class BypassEventLogger
         "service_stopped",
         "dns_changed",
         "vpn_detected",
-        "doh_attempt"
+        "doh_attempt",
+        "tray_killed"
     };
 
     private static readonly HashSet<string> AllowedSeverities = new(StringComparer.Ordinal)

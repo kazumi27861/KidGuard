@@ -1,4 +1,4 @@
-# KidGuard v3.1.2 — Authenticated FCM Push Relay (Cloudflare Workers Free Tier)
+# KidGuard v3.2.0 — Authenticated FCM Push Relay (Cloudflare Workers Free Tier)
 # Free tier allowance: 100,000 requests/day, zero npm dependencies.
 #
 # Required encrypted Worker secrets (NEVER commit these to git):

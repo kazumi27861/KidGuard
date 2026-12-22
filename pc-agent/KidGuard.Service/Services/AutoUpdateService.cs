@@ -24,6 +24,7 @@ public sealed class AutoUpdateService : IDisposable
 
     private readonly ILogger<AutoUpdateService> _logger;
     private readonly Action<string, string>? _notifyTray;
+    private readonly Action? _prepareForInstall;
     private readonly HttpClient _apiClient;
     private readonly HttpClient _downloadClient;
     private readonly string _logPath;
@@ -34,10 +35,12 @@ public sealed class AutoUpdateService : IDisposable
     public AutoUpdateService(
         ILogger<AutoUpdateService> logger,
         Action<string, string>? notifyTray = null,
-        string? logPath = null)
+        string? logPath = null,
+        Action? prepareForInstall = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _notifyTray = notifyTray;
+        _prepareForInstall = prepareForInstall;
         _logPath = string.IsNullOrWhiteSpace(logPath)
             ? KidGuardConstants.AutoUpdateLogPath
             : logPath;
@@ -314,6 +317,8 @@ public sealed class AutoUpdateService : IDisposable
             {
                 return false;
             }
+
+            _prepareForInstall?.Invoke();
 
             var startInfo = new ProcessStartInfo
             {

@@ -44,6 +44,9 @@ public sealed class Worker : BackgroundService
     private AutoUpdateService? _autoUpdateService;
     private TotpSecretStore? _totpSecretStore;
     private DownloadApprovalManager? _downloadApprovalManager;
+    private TamperProtectionCoordinator? _tamperProtection;
+    private volatile bool _watchdogPausedForMaintenance;
+    private volatile bool _isServiceStopping;
     private CloudSessionStore? _cloudSessionStore;
     private BypassEventLogger? _bypassEventLogger;
     private string _lastSourceSignature = string.Empty;
@@ -87,6 +90,13 @@ public sealed class Worker : BackgroundService
 
         _localConfig = LocalConfigManager.LoadOrCreate();
         _bypassEventLogger = new BypassEventLogger();
+        _tamperProtection = new TamperProtectionCoordinator(
+            new SystemDaclGuard(KidGuardConstants.ServiceName),
+            new MaintenanceUnlockState(),
+            markHealthyStop: () => _bypassEventLogger?.MarkHealthyStop(),
+            setWatchdogPaused: paused => _watchdogPausedForMaintenance = paused);
+        _tamperProtection.InitializeOnStartup();
+        WatchdogCheckRunner.EnsureServiceRecoveryConfigured(_logger);
         _cloudSessionStore = new CloudSessionStore();
         _cachedPushRelayHost = ResolvePushRelayHost();
         _totpSecretStore = new TotpSecretStore();
@@ -124,7 +134,8 @@ public sealed class Worker : BackgroundService
         Task firebaseProxyPipeTask = _firebaseProxyPipeServer.RunAsync(stoppingToken);
         _autoUpdateService = new AutoUpdateService(
             _loggerFactory.CreateLogger<AutoUpdateService>(),
-            (title, body) => _firebaseProxyPipeServer?.EnqueueTrayNotification(title, body));
+            (title, body) => _firebaseProxyPipeServer?.EnqueueTrayNotification(title, body),
+            prepareForInstall: () => _tamperProtection?.PrepareAndLaunchOtaUpdate(() => true));
 
         // 1. Enforce browser DoH & Incognito policies so Chrome/Edge/Firefox use the local DNS proxy
         GlobalConfig initialConfig = _firebaseBridge.CurrentConfig;
@@ -168,11 +179,16 @@ public sealed class Worker : BackgroundService
             onUnlockProtection: expiresUtc =>
             {
                 _logger.LogInformation("Protection unlocked via Tray until {ExpiresUtc:O}.", expiresUtc);
+                TimeSpan remaining = expiresUtc > DateTime.UtcNow
+                    ? expiresUtc - DateTime.UtcNow
+                    : TimeSpan.FromMinutes(KidGuardConstants.ProtectionUnlockMinutes);
+                _tamperProtection?.ActivateMaintenanceUnlock(remaining);
                 ApplyEffectiveProtectionPolicies(flushDnsOnTransition: true);
             },
             onLockProtection: () =>
             {
                 _logger.LogInformation("Protection re-locked via Tray.");
+                _tamperProtection?.ClearAndRelock();
                 ApplyEffectiveProtectionPolicies(flushDnsOnTransition: true);
             });
 
@@ -202,6 +218,7 @@ public sealed class Worker : BackgroundService
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
+        _isServiceStopping = true;
         _logger.LogInformation("KidGuard Service stopping; restoring adapter DNS to DHCP...");
         try
         {
@@ -1042,27 +1059,78 @@ public sealed class Worker : BackgroundService
 
     private bool IsProtectionUnlocked()
     {
-        return ProtectionUnlockTokenManager.IsProtectionUnlocked(_localConfig?.DeviceId, out _);
+        _tamperProtection?.EnforceLockIfExpired();
+        return _watchdogPausedForMaintenance
+            || ProtectionUnlockTokenManager.IsProtectionUnlocked(_localConfig?.DeviceId, out _);
     }
 
     private async Task RunTrayWatchdogLoopAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        var monitor = new TrayWatchdogMonitor(
+            new UserSessionTrayLauncher(
+                logInfo: msg => _logger.LogWarning("{Message}", msg),
+                logDebug: msg => _logger.LogDebug("{Message}", msg)),
+            isSuppressed: () => _isServiceStopping || IsProtectionUnlocked(),
+            onTrayKilledAlert: () => _ = HandleTrayKilledAlertAsync(stoppingToken));
+
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(4));
         try
         {
             while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
             {
-                if (IsProtectionUnlocked())
-                {
-                    continue;
-                }
-
-                TrayWatchdog.EnsureTrayRunning(_logger);
+                monitor.Tick();
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
             // Normal shutdown
+        }
+    }
+
+    private async Task HandleTrayKilledAlertAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            _bypassEventLogger?.TryLog(
+                _firebaseBridge?.CurrentConfig.ExperimentalAuditOnlyMode ?? false,
+                "tray_killed",
+                "KidGuard.Tray.exe was terminated and automatically relaunched by KidGuardService.",
+                severity: "warn");
+
+            const string pushTitle = "⚠️ Cảnh báo tắt ứng dụng bảo vệ";
+            const string alertMessage = "KidGuard Tray vừa bị đóng đột ngột và đã tự động mở lại.";
+            var pushData = new Dictionary<string, string>
+            {
+                ["type"] = KidGuardConstants.NotificationTypeTamperAlert,
+                ["deviceId"] = _localConfig?.DeviceId ?? string.Empty,
+                ["deviceName"] = _localConfig?.DeviceName ?? Environment.MachineName,
+                ["category"] = KidGuardConstants.SecurityAlertCategory
+            };
+
+            bool writtenDirectly = false;
+            if (_blockedLogService is not null)
+            {
+                writtenDirectly = await _blockedLogService.RecordSecurityAlertAsync(
+                    alertMessage,
+                    KidGuardConstants.SecurityAlertCategory,
+                    stoppingToken,
+                    pushTitle,
+                    alertMessage,
+                    pushData).ConfigureAwait(false);
+            }
+
+            if (writtenDirectly && _firebaseBridge is { IsInitialized: true })
+            {
+                await _firebaseBridge.SendPushNotificationAsync(
+                    pushTitle,
+                    alertMessage,
+                    pushData,
+                    stoppingToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+        {
+            _logger.LogDebug(ex, "Failed to report tray_killed alert.");
         }
     }
 

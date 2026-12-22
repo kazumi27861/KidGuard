@@ -248,35 +248,39 @@ function Invoke-Install {
     }
 
     & sc.exe description $ServiceName "KidGuard local DNS filtering proxy, blocklist updater, and tray watchdog service." | Out-Null
-    & sc.exe failure $ServiceName reset= 86400 actions= restart/5000/restart/5000/restart/5000 | Out-Null
+    & sc.exe failure $ServiceName reset= 0 actions= restart/1000/restart/1000/restart/1000 | Out-Null
+    & sc.exe failureflag $ServiceName 1 | Out-Null
     Set-Service -Name $ServiceName -StartupType Automatic -Confirm:$false -ErrorAction SilentlyContinue
 
-    # Tao Scheduled Task du phong cho Watchdog (BUILTIN\Users Interactive, KHONG dung SYSTEM hay Highest)
+    # Don sach Scheduled Task & Registry Run cu cua KidGuardTray (tu v3.2.0 Service tu khoi chay Tray qua CreateProcessAsUser, an khoi Startup Apps)
     try {
-        $taskAction = New-ScheduledTaskAction -Execute $trayExePath -Argument '--autostart' -WorkingDirectory $InstallDir
-        $taskTrigger = New-ScheduledTaskTrigger -AtLogOn
-        $taskPrincipal = New-ScheduledTaskPrincipal -GroupId 'BUILTIN\Users' -LogonType Interactive
-        $taskSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
-        Register-ScheduledTask -TaskName $TaskName -Action $taskAction -Trigger $taskTrigger -Principal $taskPrincipal -Settings $taskSettings -Force -Confirm:$false | Out-Null
-        Write-InstallLog "Da dang ky Scheduled Task '$TaskName' (BUILTIN\Users, Interactive, asInvoker)."
+        Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
     }
     catch {
-        & schtasks.exe /create /f /tn $TaskName /tr "`"$trayExePath`" --autostart" /sc onlogon | Out-Null
-        Write-InstallLog "Da dang ky Scheduled Task '$TaskName' bang schtasks.exe."
+        & schtasks.exe /delete /f /tn $TaskName 2>$null | Out-Null
     }
+    foreach ($legacyRunPath in @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run',
+        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
+    )) {
+        Remove-ItemProperty -LiteralPath $legacyRunPath -Name 'KidGuardTray' -Force -Confirm:$false -ErrorAction SilentlyContinue
+    }
+    Write-InstallLog "Da don sach cac khoa Startup Apps / Scheduled Task cu ('$TaskName', HKLM/HKCU Run)."
 
-    # Dang ky them HKLM Run giong UniKey de bao dam KidGuard.Tray tu khoi dong voi quyen asInvoker
-    $runKeyPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
-    $runValueName = 'KidGuardTray'
+    # Dang ky Scheduled Task du phong quyen SYSTEM (KidGuardSystemWatchdog, chay --watchdog-check moi 2 phut)
+    $watchdogTaskName = 'KidGuardSystemWatchdog'
     try {
-        if (-not (Test-Path -LiteralPath $runKeyPath)) {
-            New-Item -Path $runKeyPath -Force -Confirm:$false | Out-Null
-        }
-        Set-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -Value "`"$trayExePath`" --autostart" -Force -Confirm:$false
-        Write-InstallLog "Da dang ky Registry Run '$runKeyPath\$runValueName' voi --autostart."
+        $wdAction = New-ScheduledTaskAction -Execute $serviceExePath -Argument '--watchdog-check' -WorkingDirectory $InstallDir
+        $wdStartupTrigger = New-ScheduledTaskTrigger -AtStartup
+        $wdRepeatTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 2) -RepetitionDuration ([TimeSpan]::MaxValue)
+        $wdPrincipal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+        $wdSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden -ExecutionTimeLimit (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
+        Register-ScheduledTask -TaskName $watchdogTaskName -Action $wdAction -Trigger @($wdStartupTrigger, $wdRepeatTrigger) -Principal $wdPrincipal -Settings $wdSettings -Force -Confirm:$false | Out-Null
+        Write-InstallLog "Da dang ky Scheduled Task du phong '$watchdogTaskName' (SYSTEM, Highest, 2 phut)."
     }
     catch {
-        Write-InstallLog "CANH BAO: Khong the ghi Registry Run '$runKeyPath': $($_.Exception.Message)"
+        & schtasks.exe /create /f /tn $watchdogTaskName /tr "`"$serviceExePath`" --watchdog-check" /sc minute /mo 2 /ru "NT AUTHORITY\SYSTEM" /rl HIGHEST 2>$null | Out-Null
+        Write-InstallLog "Da dang ky Scheduled Task '$watchdogTaskName' bang schtasks.exe."
     }
 
     try {
@@ -345,14 +349,16 @@ function Invoke-Uninstall {
         Write-InstallLog "Da dung va xoa dich vu '$ServiceName'."
     }
 
-    # 2. Xoa Scheduled Task KidGuardTrayStartup, Registry Run va tat tien trinh KidGuard.Tray
-    try {
-        Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
+    # 2. Xoa Scheduled Task (KidGuardTrayStartup & KidGuardSystemWatchdog), Registry Run va tat tien trinh KidGuard
+    foreach ($tn in @($TaskName, 'KidGuardSystemWatchdog')) {
+        try {
+            Unregister-ScheduledTask -TaskName $tn -Confirm:$false -ErrorAction SilentlyContinue
+        }
+        catch {
+            & schtasks.exe /delete /f /tn $tn 2>$null | Out-Null
+        }
     }
-    catch {
-        & schtasks.exe /delete /f /tn $TaskName | Out-Null
-    }
-    Write-InstallLog "Da xoa Scheduled Task '$TaskName'."
+    Write-InstallLog "Da xoa Scheduled Task '$TaskName' va 'KidGuardSystemWatchdog'."
 
     foreach ($runRegPath in @(
         'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run',

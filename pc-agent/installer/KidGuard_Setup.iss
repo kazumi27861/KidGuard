@@ -11,7 +11,7 @@
 [Setup]
 AppId={{8C9E5A3B-4E12-4F7D-9B21-6A5E0F3C1D84}
 AppName=KidGuard
-AppVersion=3.1.2
+AppVersion=3.2.0
 AppPublisher=KidGuard
 DefaultDirName={autopf}\KidGuard
 DisableWelcomePage=yes
@@ -67,14 +67,12 @@ Source: "setup-actions.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "embedded\firebase-admin.json"; DestDir: "{commonappdata}\KidGuard"; DestName: "firebase-admin.json"; Flags: ignoreversion onlyifdoesntexist
 #endif
 
-[Registry]
-Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "KidGuardTray"; ValueData: """{app}\KidGuard.Tray.exe"" --autostart"; Flags: uninsdeletevalue
-
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\setup-actions.ps1"" -Action Install -DeviceName ""{code:GetDeviceName}"" -FirebaseKeyPath ""{code:GetFirebaseKeyPath}"" -InstallDir ""{app}"""; StatusMsg: "Đang cấu hình dịch vụ, bảo mật thư mục và DNS KidGuard..."; Flags: runhidden waituntilterminated; AfterInstall: RestoreLocalConfigAfterSilentUpgrade
 Filename: "{app}\KidGuard.Tray.exe"; StatusMsg: "Đang khởi động KidGuard..."; Flags: nowait runasoriginaluser
 
 [UninstallRun]
+Filename: "schtasks.exe"; Parameters: "/Delete /TN ""KidGuardSystemWatchdog"" /F"; RunOnceId: "KidGuardDeleteSystemWatchdog"; Flags: runhidden waituntilterminated
 Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\setup-actions.ps1"" -Action Uninstall -InstallDir ""{app}"""; RunOnceId: "KidGuardUninstallCleanup"; Flags: runhidden waituntilterminated
 
 [Code]

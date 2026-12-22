@@ -17,65 +17,42 @@ public static class WindowsStartupManager
     private const string RunValueName = "KidGuardTray";
 
     /// <summary>
-    /// Returns true if KidGuardTray is configured to start automatically via HKCU Run, HKLM Run,
-    /// or an enabled KidGuardTrayStartup Scheduled Task.
+    /// Returns true when KidGuardService auto-startup is enabled in local config
+    /// (since v3.2.0 KidGuardService launches KidGuard.Tray directly without Startup Apps entries).
     /// </summary>
     public static bool IsEnabled()
     {
-        return HasRegistryRunEntry(Registry.CurrentUser)
-            || HasRegistryRunEntry(Registry.LocalMachine)
-            || IsScheduledTaskEnabled();
+        return LocalConfigManager.LoadOrCreate().AutoStartWithWindows;
     }
 
     /// <summary>
-    /// Enables or disables Windows auto-startup for KidGuardTray.
-    /// Returns true when the requested startup state is active after the update.
+    /// Cleans up legacy HKCU/HKLM Run and Scheduled Task entries so KidGuard.Tray stays hidden
+    /// from Windows Settings -> Startup Apps, and persists AutoStartWithWindows in local config.
     /// </summary>
     public static bool SetEnabled(bool enabled)
     {
-        if (enabled)
-        {
-            string? executablePath = GetExecutablePath();
-            if (!string.IsNullOrWhiteSpace(executablePath))
-            {
-                SetRegistryRunValue(Registry.CurrentUser, $"\"{executablePath}\" --autostart");
-            }
-
-            TrySetScheduledTaskEnabled(enabled: true);
-            return IsEnabled();
-        }
-
-        DeleteRegistryRunValue(Registry.CurrentUser);
-        DeleteRegistryRunValue(Registry.LocalMachine);
-        TrySetScheduledTaskEnabled(enabled: false);
-        return !IsEnabled();
+        CleanupLegacyStartupEntries();
+        LocalConfig config = LocalConfigManager.LoadOrCreate();
+        config.AutoStartWithWindows = enabled;
+        LocalConfigManager.Save(config);
+        return config.AutoStartWithWindows == enabled;
     }
 
     /// <summary>
-    /// Automatically registers HKCU Run startup when AutoStartWithWindows is enabled in local config
-    /// and neither HKLM Run nor HKCU Run points to an existing executable.
+    /// Cleans up legacy HKCU/HKLM Run entries on upgrade from v3.1.x so KidGuard.Tray no longer
+    /// appears in Windows Settings -> Startup Apps or Task Manager -> Startup apps.
     /// </summary>
     public static void EnsureEnabledOnFirstRunIfUnset(LocalConfig? localConfig = null)
     {
-        localConfig ??= LocalConfigManager.LoadOrCreate();
-        if (!localConfig.AutoStartWithWindows)
-        {
-            return;
-        }
+        _ = localConfig;
+        CleanupLegacyStartupEntries();
+    }
 
-        if (IsExistingRunEntryValid(GetRegistryRunValue(Registry.LocalMachine))
-            || IsExistingRunEntryValid(GetRegistryRunValue(Registry.CurrentUser)))
-        {
-            return;
-        }
-
-        string? executablePath = GetExecutablePath();
-        if (string.IsNullOrWhiteSpace(executablePath))
-        {
-            return;
-        }
-
-        SetRegistryRunValue(Registry.CurrentUser, $"\"{executablePath}\" --autostart");
+    public static void CleanupLegacyStartupEntries()
+    {
+        DeleteRegistryRunValue(Registry.CurrentUser);
+        DeleteRegistryRunValue(Registry.LocalMachine);
+        TrySetScheduledTaskEnabled(enabled: false);
     }
 
     private static bool IsExistingRunEntryValid(string? rawValue)

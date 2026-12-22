@@ -2,7 +2,7 @@
 
 [🇬🇧 English Guide](USER_GUIDE_EN.md) | [🏠 Trang chủ](../README.md) | [🌐 Web App iPhone/iPad](https://kidguard.pages.dev) | [🛡️ Bảo mật](../SECURITY.md) | [❓ Câu hỏi thường gặp](FAQ.md) | [📊 So sánh](COMPARISON.md) | [📡 Chặn DNS Router](ROUTER_SETUP.md) | [🔐 Xác minh bản cài](REPRODUCIBLE_BUILDS.md)
 
-> **Phiên bản:** PC Agent `v3.1.2` | Android App `v3.1.2+14` | Web App PWA `v3.1.2`  
+> **Phiên bản:** PC Agent `v3.2.0` | Android App `v3.2.0+15` | Web App PWA `v3.2.0`  
 > **Chế độ kết nối:** **Cloud Gia Đình** *(Mặc định — không cần file cấu hình)* | **Tự chủ Firebase riêng** *(Nâng cao)*
 
 ---
@@ -130,7 +130,7 @@ Nhấp chuột phải vào biểu tượng chiếc khiên **KidGuard** cạnh đ
 - **Xin bố/mẹ mở trang web vừa bị chặn:** Con gửi yêu cầu mở nhanh trang học tập vừa bị chặn trong 5 phút gần nhất.
 - **Tạo mã QR ghép đôi:** Tạo mã QR chỉ chứa thông tin kết nối công khai để điện thoại quét trong 2 giây (dùng cho chế độ Tự chủ).
 - **Chế độ Bố/mẹ dùng máy (Cần PIN / Mã 1 lần):** Bật nhanh `30 / 60 / 120 phút`.
-- **Mở khóa bảo vệ để gỡ/bảo trì (Cần PIN / Mã 1 lần):** Mở khóa trong **15 phút** để thoát ứng dụng hoặc chạy gỡ cài đặt sạch sẽ. Khi gỡ hợp lệ, KidGuard tự động trả cấu hình mạng DNS về tự động (DHCP) và xóa các thiết lập trình duyệt để máy luôn vào mạng bình thường.
+- **Mở khóa bảo vệ để gỡ/bảo trì (Cần PIN / Mã 1 lần — BẮT BUỘC trước khi gỡ):** Từ `v3.2.0`, KidGuard chạy ở mức quyền hệ thống (`SYSTEM`) nên ngay cả tài khoản Administrator cũng bị Windows chặn nút **Stop / End Task / Gỡ cài đặt** khi lá chắn đang khóa. Để gỡ cài đặt hoặc bảo trì, bố/mẹ **bắt buộc** bấm mục này để mở khóa an toàn trong **15 phút** trước khi chạy trình gỡ cài đặt. Khi gỡ hợp lệ, KidGuard tự động xóa tác vụ dự phòng, trả DNS về tự động (DHCP) và xóa các thiết lập trình duyệt. *(Lưu ý: `KidGuard.Tray` không còn nằm trong mục **Startup Apps** của Windows vì được dịch vụ nền tự khởi chạy trực tiếp.)*
 
 ---
 

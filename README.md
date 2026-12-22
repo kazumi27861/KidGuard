@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🛡️ KidGuard v3.1.2 — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình
+# 🛡️ KidGuard v3.2.0 — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình
 
 Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh chụp màn hình, 0 keylogger, 100% minh bạch mã nguồn.
 
@@ -9,7 +9,7 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/kazumi27861/KidGuard/badge)](https://scorecard.dev/viewer/?uri=github.com/kazumi27861/KidGuard)
 [![License: Source-Available / Non-Commercial](https://img.shields.io/badge/License-Source--Available%20%2F%20Non--Commercial-orange.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20iOS%20PWA-4F46E5.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
-[![Version](https://img.shields.io/badge/Version-3.1.2-4F46E5.svg)](../../releases)
+[![Version](https://img.shields.io/badge/Version-3.2.0-4F46E5.svg)](../../releases)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-240%20Passed%20(107%20xUnit%20%2B%2058%20Flutter%20%2B%2054%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#tính-năng-nổi-bật-pc-agent-v312--android-app-v31214--web-app-pwa-v312)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](SECURITY.md)
 
@@ -19,8 +19,8 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 3. **Lọc DNS & Chặn VPN/DoH 4 lớp** (SafeSearch, chặn nhanh 7 dịch vụ & Chế độ Mùa thi).
 
 <p>
-  <a href="../../releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Windows%20PC-.exe%20(v3.1.2)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Tải Windows PC" /></a>
-  <a href="../../releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Android-.apk%20(v3.1.2%2B14)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Tải Android APK" /></a>
+  <a href="../../releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Windows%20PC-.exe%20(v3.2.0)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Tải Windows PC" /></a>
+  <a href="../../releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Android-.apk%20(v3.2.0%2B14)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Tải Android APK" /></a>
   <a href="https://kidguard.pages.dev"><img src="https://img.shields.io/badge/iPhone%20%2F%20iPad-Web%20App%20PWA-2563EB?style=for-the-badge&logo=safari&logoColor=white" alt="Mở Web App PWA" /></a>
 </p>
 
@@ -70,23 +70,23 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 | 🔧 **Chế độ Nâng cao — Tự chủ Firebase riêng (`Self-hosted`)** | Gia đình muốn toàn quyền sở hữu database trên tài khoản Google riêng | Tạo 1 dự án Firebase Spark miễn phí → nạp `firebase-admin.json` lên PC & **Quét mã QR từ PC** (hoặc chọn `google-services.json`) trên Android | Dữ liệu nằm 100% trên dự án Firebase của gia đình bạn; `firebase-admin.json` khóa ACL cho `SYSTEM`/`Administrators` qua Named Pipe Proxy. |
 
 > [!NOTE]
-> **Sẵn sàng dùng ngay trên Release `v3.1.2`:** Bản phát hành chính thức trên **[GitHub Releases](../../releases)** đã được kết nối sẵn máy chủ Cloud cộng đồng + Cloudflare Worker FCM miễn phí — phụ huynh tải về là **đăng ký & dùng ngay trong 30 giây, không cần bất kỳ tệp JSON nào**. Nếu lượng người dùng tăng đột biến chạm trần hạn mức miễn phí trong ngày của gói Firebase Spark, bạn chỉ cần bấm **"Chuyển chế độ Cloud / Tự chủ"** ở **Tab 4 (Cài đặt)** sang **Phương án B** để tiếp tục dùng miễn phí không chia sẻ hạn mức (**Self-Hosted Firebase** được khuyến nghị khi dùng thường xuyên/cộng đồng vì mỗi gia đình nhận riêng hạn mức miễn phí **50.000 lượt đọc / 20.000 lượt ghi mỗi ngày**). *(Nếu bạn Fork repo để tự dựng hạ tầng riêng, hãy làm theo [`docs/CLOUD_DEPLOY_GUIDE_VI.md`](docs/CLOUD_DEPLOY_GUIDE_VI.md)).*
+> **Sẵn sàng dùng ngay trên Release `v3.2.0`:** Bản phát hành chính thức trên **[GitHub Releases](../../releases)** đã được kết nối sẵn máy chủ Cloud cộng đồng + Cloudflare Worker FCM miễn phí — phụ huynh tải về là **đăng ký & dùng ngay trong 30 giây, không cần bất kỳ tệp JSON nào**. Nếu lượng người dùng tăng đột biến chạm trần hạn mức miễn phí trong ngày của gói Firebase Spark, bạn chỉ cần bấm **"Chuyển chế độ Cloud / Tự chủ"** ở **Tab 4 (Cài đặt)** sang **Phương án B** để tiếp tục dùng miễn phí không chia sẻ hạn mức (**Self-Hosted Firebase** được khuyến nghị khi dùng thường xuyên/cộng đồng vì mỗi gia đình nhận riêng hạn mức miễn phí **50.000 lượt đọc / 20.000 lượt ghi mỗi ngày**). *(Nếu bạn Fork repo để tự dựng hạ tầng riêng, hãy làm theo [`docs/CLOUD_DEPLOY_GUIDE_VI.md`](docs/CLOUD_DEPLOY_GUIDE_VI.md)).*
 
 ---
 
-## ✨ Tính năng nổi bật (PC Agent v3.1.2 | Android App v3.1.2+14 | Web App PWA v3.1.2)
+## ✨ Tính năng nổi bật (PC Agent v3.2.0 | Android App v3.2.0+15 | Web App PWA v3.2.0)
 
 | Nhóm tính năng | Chi tiết |
 |---|---|
-| 🙋 **Con xin phép — Bố mẹ duyệt 1 chạm (`v3.1.2`)** | Khi `DownloadGuard` chặn tệp `.exe`/`.msi`/script từ `Downloads`/USB hoặc DNS chặn trang web học tập, con chỉ cần bấm **"🙋 Xin bố/mẹ cho chạy tệp này"** (hoặc menu khay hệ thống **"🙋 Xin bố/mẹ mở trang web vừa bị chặn"**). Điện thoại/Web App hiện ngay thẻ duyệt 1 chạm: **Cho phép 1 lần (15 phút)**, **Luôn cho phép** (ghim chính xác mã băm **SHA-256** của tệp — nếu tệp bị sửa đổi sẽ tự động chặn lại — hoặc thêm tên miền vào danh sách cho phép), hay **Từ chối**. |
-| 🔐 **Mã truy cập phụ huynh 1 lần Offline — TOTP 6 số (`v3.1.2`)** | Mã **TOTP 6 số chuẩn RFC 6238** tự đổi mỗi **15 phút**, hoạt động **100% offline** trên PC (khóa bí mật mã hóa **DPAPI** trong `KidGuard.Service`, không bao giờ truyền sang Tray), Android và Web App PWA. Bật tùy chọn **"Chỉ dùng mã 1 lần trên PC (Tắt PIN tĩnh)"** để tránh con nhìn trộm và dùng lại mã PIN cũ. |
-| 🎯 **Hạn mức riêng từng ứng dụng, Ứng dụng học tập & "Chỉ hôm nay thôi" (`v3.1.2`)** | • **Ứng dụng học tập — Luôn cho phép:** Các app học tập (`Word`, `Excel`, `PowerPoint`, `VS Code`, `Zoom`, `Teams`, `OneNote`...) tự động miễn trừ khỏi hạn mức giải trí.<br>• **Hạn mức riêng từng ứng dụng (`Per-App Limits`):** Giới hạn riêng từng game/ứng dụng (nhắc trước 5p/1p và chỉ đóng đúng ứng dụng vượt mức, **không khóa cả máy** để con vẫn học bài).<br>• **"Chỉ hôm nay thôi" (`Today Only Override`):** Cộng thêm hạn mức ngày, nới giờ đi ngủ hoặc miễn giới nghiêm duy nhất hôm nay — tự động hết hạn sau `00:00`. |
-| 🌐 **DNS Pro — SafeSearch, Chặn nhanh 7 Dịch vụ & Mùa thi (`v3.1.2`)** | • **SafeSearch mặc định bật** cho Google, Bing và DuckDuckGo.<br>• **Chặn nhanh 1 chạm 7 Dịch vụ:** `TikTok`, `Roblox`, `Discord`, `Steam`, `Twitch`, `Facebook`, `AI Chat` (chặn cả tên miền chính + CDN, TTL 10s).<br>• **Chế độ Mùa thi (`Exam Allowlist Mode`):** Chặn toàn bộ Internet ngoại trừ danh sách trang học tập được phép (`examAllowedDomains`). |
+| 🙋 **Con xin phép — Bố mẹ duyệt 1 chạm (`v3.2.0`)** | Khi `DownloadGuard` chặn tệp `.exe`/`.msi`/script từ `Downloads`/USB hoặc DNS chặn trang web học tập, con chỉ cần bấm **"🙋 Xin bố/mẹ cho chạy tệp này"** (hoặc menu khay hệ thống **"🙋 Xin bố/mẹ mở trang web vừa bị chặn"**). Điện thoại/Web App hiện ngay thẻ duyệt 1 chạm: **Cho phép 1 lần (15 phút)**, **Luôn cho phép** (ghim chính xác mã băm **SHA-256** của tệp — nếu tệp bị sửa đổi sẽ tự động chặn lại — hoặc thêm tên miền vào danh sách cho phép), hay **Từ chối**. |
+| 🔐 **Mã truy cập phụ huynh 1 lần Offline — TOTP 6 số (`v3.2.0`)** | Mã **TOTP 6 số chuẩn RFC 6238** tự đổi mỗi **15 phút**, hoạt động **100% offline** trên PC (khóa bí mật mã hóa **DPAPI** trong `KidGuard.Service`, không bao giờ truyền sang Tray), Android và Web App PWA. Bật tùy chọn **"Chỉ dùng mã 1 lần trên PC (Tắt PIN tĩnh)"** để tránh con nhìn trộm và dùng lại mã PIN cũ. |
+| 🎯 **Hạn mức riêng từng ứng dụng, Ứng dụng học tập & "Chỉ hôm nay thôi" (`v3.2.0`)** | • **Ứng dụng học tập — Luôn cho phép:** Các app học tập (`Word`, `Excel`, `PowerPoint`, `VS Code`, `Zoom`, `Teams`, `OneNote`...) tự động miễn trừ khỏi hạn mức giải trí.<br>• **Hạn mức riêng từng ứng dụng (`Per-App Limits`):** Giới hạn riêng từng game/ứng dụng (nhắc trước 5p/1p và chỉ đóng đúng ứng dụng vượt mức, **không khóa cả máy** để con vẫn học bài).<br>• **"Chỉ hôm nay thôi" (`Today Only Override`):** Cộng thêm hạn mức ngày, nới giờ đi ngủ hoặc miễn giới nghiêm duy nhất hôm nay — tự động hết hạn sau `00:00`. |
+| 🌐 **DNS Pro — SafeSearch, Chặn nhanh 7 Dịch vụ & Mùa thi (`v3.2.0`)** | • **SafeSearch mặc định bật** cho Google, Bing và DuckDuckGo.<br>• **Chặn nhanh 1 chạm 7 Dịch vụ:** `TikTok`, `Roblox`, `Discord`, `Steam`, `Twitch`, `Facebook`, `AI Chat` (chặn cả tên miền chính + CDN, TTL 10s).<br>• **Chế độ Mùa thi (`Exam Allowlist Mode`):** Chặn toàn bộ Internet ngoại trừ danh sách trang học tập được phép (`examAllowedDomains`). |
 | ☁️ **Cloud Gia Đình "Dùng ngay — 0 file JSON"** | Không cần tạo dự án Firebase hay sao chép bất kỳ tệp JSON nào! Cài đặt 1 chạm trên PC và Android, tạo tài khoản Email/Mật khẩu (hỗ trợ sẵn nút **"Quên mật khẩu?"** khôi phục qua email trên cả Android và PC), đặt tên máy tính và bắt đầu bảo vệ trong **30 giây**. Toàn bộ dữ liệu từng gia đình được cô lập nghiêm ngặt tại `/families/{familyUid}/...` trong [`firestore.rules`](firestore.rules). |
 | ⚡ **Cloudflare Worker FCM Relay 0đ & Bảo mật DPAPI** | • **Relay thông báo đẩy miễn phí ([`cloud-relay/`](cloud-relay/)):** Cloudflare Worker không phụ thuộc npm (100.000 lượt/ngày miễn phí) xác thực Firebase ID Token, giới hạn 60 lượt/10 phút/gia đình, dùng secret mã hóa để gửi FCM HTTP v1 và tự dọn token hết hạn.<br>• **Không nhúng `firebase-admin.json`:** Phiên đăng nhập Cloud và khóa TOTP trên PC được mã hóa cục bộ bằng **Windows DPAPI (`DataProtectionScope.LocalMachine`)** (khóa ACL chỉ cho `SYSTEM` & `Administrators`), nhịp đồng bộ thông minh 5 phút + đẩy tức thì khi đổi app/trạng thái/cảnh báo. |
 | 📷 **Chế độ Tự chủ & Ghép đôi Mã QR 2 giây (`Self-hosted`)** | Giữ nguyên 100% luồng tự chủ Firebase Spark: bấm **"Tạo mã QR ghép đôi"** ở khay hệ thống PC (chỉ nhúng 4 trường client công khai `apiKey`, `appId`, `messagingSenderId`, `projectId` — tuyệt đối **không** chứa `private_key`) → trên Android bấm **"Quét mã QR từ máy tính"** để kết nối trong **2 giây**, có thể chuyển qua lại Cloud / Tự chủ bất kỳ lúc nào ở Tab 4. |
 | 🔄 **Tự động cập nhật OTA an toàn kiểm tra `SHA256`** | • **Trên PC:** `KidGuard.Service` tự động kiểm tra bản mới trên GitHub Releases, tải về, xác minh toàn vẹn **`SHA256`** với `SHA256SUMS.txt` rồi cài đè âm thầm mà giữ nguyên cấu hình & chế độ kết nối (`autoUpdatePc` ở Tab 4).<br>• **Trên Android:** Tải và cài trực tiếp tệp APK ngay trong ứng dụng kèm thanh tiến trình `%` và tự kiểm tra mã `SHA256`. |
-| 🌐 **Web App PWA cho iPhone / iOS & Desktop (`web-app/`)** | Phụ huynh dùng iPhone/iPad mở **Safari → https://kidguard.pages.dev → Thêm vào Màn hình chính** để dùng như ứng dụng độc lập **không cần App Store**. Hỗ trợ đầy đủ **Thông báo đẩy Web Push (iOS 16.4+)**, khóa **PIN 4 số**, chế độ **Cloud 0-JSON** lẫn **Tự chủ Firebase riêng (Quét QR Safari / JSON)** và đồng bộ 100% tính năng `v3.1.2` với App Android. |
+| 🌐 **Web App PWA cho iPhone / iOS & Desktop (`web-app/`)** | Phụ huynh dùng iPhone/iPad mở **Safari → https://kidguard.pages.dev → Thêm vào Màn hình chính** để dùng như ứng dụng độc lập **không cần App Store**. Hỗ trợ đầy đủ **Thông báo đẩy Web Push (iOS 16.4+)**, khóa **PIN 4 số**, chế độ **Cloud 0-JSON** lẫn **Tự chủ Firebase riêng (Quét QR Safari / JSON)** và đồng bộ 100% tính năng `v3.2.0` với App Android. |
 | 🧪 **Chất lượng kiểm chứng 240 bài Unit Test tự động** | Bao phủ đồng bộ 4 nền tảng: **85 bài xUnit** (.NET 8 PC Core, TOTP RFC 6238, SHA-256 Approval, AppQuota, DNS Pro 7-step & Cloud REST/DPAPI), **51 bài Flutter Test** (Android UI, TOTP cross-platform, ShutdownRegistry, Cloud/Tự chủ), **47 bài Vitest** (Web App PWA TOTP, Backup/Restore secret strip, Service Worker, Reward Bank, best-effort summary) và **13 bài Node.js Test** (Cloudflare Worker JWT, rate-limit, FCM HTTP v1 + Web Push deep-link & token pruning). |
 | ⏱️ **Hạn mức phiên & Tổng ngày (T2–CN)** | Giới hạn phiên chơi liên tục (30p/nghỉ 15p) **và** hạn mức tổng trong ngày tách riêng **Ngày thường (T2–T6, mặc định 60p)** & **Cuối tuần (T7–CN, mặc định 120p)**; hỗ trợ **Giờ giới nghiêm (Curfew)** riêng cuối tuần (`22:30 – 07:00`). |
 | 📅 **Lịch "Giờ học bài" lặp theo tuần & YouTube học tập** | Tạo nhiều lịch học tự động theo thứ trong tuần (**T2–CN**, giờ bắt đầu – kết thúc) để PC tự vào **Focus Mode** đúng giờ học; hỗ trợ bật nhanh 1 chạm (`30/45/60/90p`) và chế độ **YouTube học tập** cho phép video bài giảng khớp `educationalYoutubeKeywords` mà không trừ hạn mức (video giải trí tự đóng sau **~2 giây**). |
@@ -113,7 +113,7 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 
 ```mermaid
 flowchart LR
-    subgraph PC["💻 Máy tính của con (Windows 10/11 x64 — v3.1.2)"]
+    subgraph PC["💻 Máy tính của con (Windows 10/11 x64 — v3.2.0)"]
         SVC["KidGuard.Service (.NET 8 SYSTEM)<br/>• DNS Pro (SafeSearch, 7 Dịch vụ & Mùa thi) & DownloadGuard SHA-256<br/>• Cloud REST Bridge + DPAPI cloud_session.dat & totp_secret.dat<br/>• Hoặc Admin SDK + Named Pipe Proxy (self_hosted)"]
         TRAY["KidGuard.Tray (WPF asInvoker HKLM Run)<br/>• Dual-Mode Login, Per-App Limits, Always Allowed, Today Override<br/>• Xin phép 1 chạm (Tệp/Web), Eye Care 20-20-20 & Mã 1 lần TOTP"]
         SVC <-->|"Named Pipe Proxy + runtime_state.json"| TRAY
@@ -129,12 +129,12 @@ flowchart LR
         FCM["Firebase Cloud Messaging"]
     end
 
-    subgraph MOBILE["📱 Điện thoại Android (Flutter v3.1.2+14)"]
+    subgraph MOBILE["📱 Điện thoại Android (Flutter v3.2.0+15)"]
         APP["KidGuard Parent App (Material 3)<br/>• Chế độ Cloud 0-JSON (Đăng ký/Đăng nhập 30s)<br/>• Duyệt 1 chạm, Mã 1 lần TOTP Offline & Mùa thi<br/>• Biểu đồ 7 ngày, Focus Schedules, Reward Bank & OTA SHA256"]
     end
 
-    subgraph WEB["🌐 iPhone / iPad / Desktop (Web App PWA v3.1.2)"]
-        PWA["KidGuard Web App (https://kidguard.pages.dev)<br/>• Safari Add to Home Screen (không cần App Store)<br/>• iOS 16.4+ Web Push + Khóa PIN 4 số + Mã TOTP Offline<br/>• Đồng bộ 100% 4 Tab v3.1.2 + QR Scanner Safari"]
+    subgraph WEB["🌐 iPhone / iPad / Desktop (Web App PWA v3.2.0)"]
+        PWA["KidGuard Web App (https://kidguard.pages.dev)<br/>• Safari Add to Home Screen (không cần App Store)<br/>• iOS 16.4+ Web Push + Khóa PIN 4 số + Mã TOTP Offline<br/>• Đồng bộ 100% 4 Tab v3.2.0 + QR Scanner Safari"]
     end
 
     PC <-->|"Auth REST + Firestore v1 REST (hoặc Admin SDK)"| FS
@@ -173,7 +173,7 @@ Bố mẹ dùng **iPhone (iOS 16.4 trở lên)**, **iPad** hoặc trình duyệt
 
 1. **Trên máy tính Windows của con:** Chạy **`KidGuard_Setup_Public.exe`** (cài đặt 1 chạm, không cần chọn file JSON). Sau khi cài xong, biểu tượng khiên dưới khay hệ thống hiện thông báo *"KidGuard đã sẵn sàng — hãy đăng nhập tài khoản phụ huynh"*.
 2. **Trên điện thoại Android của bố/mẹ:** Cài và mở **`KidGuard-Parent-Public.apk`** → chọn **"Dùng ngay trên Cloud miễn phí (0 file JSON)"** → chuyển sang tab **"Tạo tài khoản mới"**, nhập Email & Mật khẩu của bố/mẹ và cấp quyền thông báo.
-3. **Liên kết máy tính trong 10 giây:** Trên máy tính PC, tại cửa sổ *"Liên kết thiết bị KidGuard v3.1.2"* (hoặc nhấp chuột phải khay hệ thống → **"Đăng nhập / Liên kết tài khoản"**), chọn tab **"☁️ Dùng ngay — 0 file JSON"**, đăng nhập đúng Email & Mật khẩu vừa tạo (hỗ trợ **"Quên mật khẩu?"** nếu cần đặt lại qua email) → đặt tên máy → bấm **"Lưu & Kích hoạt"** là xong! *(Mã PIN phụ huynh mặc định trên PC là **`1234`** — hãy vào **Tab 4** đổi ngay hoặc dùng **Mã truy cập 1 lần TOTP 6 số** sau khi liên kết.)*
+3. **Liên kết máy tính trong 10 giây:** Trên máy tính PC, tại cửa sổ *"Liên kết thiết bị KidGuard v3.2.0"* (hoặc nhấp chuột phải khay hệ thống → **"Đăng nhập / Liên kết tài khoản"**), chọn tab **"☁️ Dùng ngay — 0 file JSON"**, đăng nhập đúng Email & Mật khẩu vừa tạo (hỗ trợ **"Quên mật khẩu?"** nếu cần đặt lại qua email) → đặt tên máy → bấm **"Lưu & Kích hoạt"** là xong! *(Mã PIN phụ huynh mặc định trên PC là **`1234`** — hãy vào **Tab 4** đổi ngay hoặc dùng **Mã truy cập 1 lần TOTP 6 số** sau khi liên kết.)*
 
 > *(Nếu bạn dùng bản tự biên dịch/fork chưa gắn sẵn `CloudDefaults`, app và PC sẽ hướng dẫn chuyển sang Phương án B bên dưới).*
 
@@ -239,7 +239,7 @@ Get-FileHash .\KidGuard-Parent-Public.apk -Algorithm SHA256
 - 🚀 **Hướng dẫn tự triển khai Web App PWA miễn phí (Cloudflare Pages / Firebase Hosting):** [web-app/DEPLOY_WEB_VI.md](web-app/DEPLOY_WEB_VI.md)
 - 📘 **Hướng dẫn sử dụng đầy đủ (Tiếng Việt):** [docs/USER_GUIDE_VI.md](docs/USER_GUIDE_VI.md)
 - 📗 **Complete User Guide (English):** [docs/USER_GUIDE_EN.md](docs/USER_GUIDE_EN.md)
-- ☁️ **Checklist Go-Live 5 phút cho Maintainer (Cloud 0-JSON + Release v3.1.2):** [docs/CLOUD_DEPLOY_GUIDE_VI.md](docs/CLOUD_DEPLOY_GUIDE_VI.md)
+- ☁️ **Checklist Go-Live 5 phút cho Maintainer (Cloud 0-JSON + Release v3.2.0):** [docs/CLOUD_DEPLOY_GUIDE_VI.md](docs/CLOUD_DEPLOY_GUIDE_VI.md)
 - ⚡ **Triển khai Cloudflare Worker FCM Relay (0đ):** [cloud-relay/DEPLOY_VI.md](cloud-relay/DEPLOY_VI.md) | [English](cloud-relay/DEPLOY_EN.md)
 - 📦 **Bản phát hành (PC Installer & Android APK):** [GitHub Releases](../../releases)
 
