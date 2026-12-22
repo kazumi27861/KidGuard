@@ -873,9 +873,75 @@ public partial class App : System.Windows.Application
         });
     }
 
+    private int _confirmingRemoteDelete;
+
     private void OnDeviceDeletedRemotely()
     {
-        _ = HandleDeviceUnlinkedAsync("Thiết bị đã bị phụ huynh xóa khỏi hệ thống");
+        if (Interlocked.CompareExchange(ref _confirmingRemoteDelete, 1, 0) != 0)
+        {
+            return;
+        }
+
+        _ = ConfirmAndHandleRemoteDeleteAsync();
+    }
+
+    private async Task ConfirmAndHandleRemoteDeleteAsync()
+    {
+        try
+        {
+            if (_isExiting || _firebaseBridge is null || !_localConfig.IsDeviceLinked || string.IsNullOrWhiteSpace(_localConfig.DeviceId))
+            {
+                return;
+            }
+
+            // Guard against transient NotFound / startup races: confirm 3 times spaced 10s apart.
+            const int confirmAttempts = 3;
+            for (int i = 0; i < confirmAttempts; i++)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(10));
+                if (_isExiting || _firebaseBridge is null || !_localConfig.IsDeviceLinked || string.IsNullOrWhiteSpace(_localConfig.DeviceId))
+                {
+                    return;
+                }
+
+                try
+                {
+                    bool exists = await _firebaseBridge.UpdateDeviceOnlineStatusAsync(isOnline: true);
+                    if (exists)
+                    {
+                        return;
+                    }
+                }
+                catch
+                {
+                    // Transient network/pipe error is inconclusive; never wipe local link on error.
+                    return;
+                }
+            }
+
+            // On Self-Hosted (including private builds with embedded firebase-admin.json),
+            // preserve local_config.json and auto-restore the device document instead of forcing re-login.
+            // Only an explicit UNLINK command from the parent app should wipe local_config.json immediately.
+            if (!_firebaseBridge.IsCloudSharedMode)
+            {
+                try
+                {
+                    await _firebaseBridge.RegisterDeviceAsync(replaceExisting: true);
+                    return;
+                }
+                catch
+                {
+                    // Keep local_config.json intact and retry on the next online cycle.
+                    return;
+                }
+            }
+
+            await HandleDeviceUnlinkedAsync("Thiết bị đã bị phụ huynh xóa khỏi hệ thống");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _confirmingRemoteDelete, 0);
+        }
     }
 
     private async Task HandleDeviceUnlinkedAsync(string reason)
