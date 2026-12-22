@@ -276,6 +276,7 @@ Prerequisites: [Flutter SDK (Stable)](https://docs.flutter.dev/get-started/insta
 KidGuard is a **100% free**, non-commercial project built for families (with full public source code across PC Agent, Android, Web App & Cloud Relay). If it helps keep your children safe online, you can support ongoing maintenance and new features by buying the author a coffee:
 
 - ☕ **PayPal:** `kazumi2786` — https://paypal.me/kazumi2786
+- 🏦 **BIDV Bank (Vietnam):** Account No. `4631088879`
 
 ## 📄 License
 
