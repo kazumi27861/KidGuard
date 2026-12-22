@@ -138,6 +138,7 @@ class _RulesScreenState extends State<RulesScreen> {
                         label: Text(entry.$2),
                         selected: _activeSheet == entry.$1,
                         onSelected: (_) {
+                          HapticFeedback.selectionClick();
                           setState(() {
                             _activeSheet = entry.$1;
                           });

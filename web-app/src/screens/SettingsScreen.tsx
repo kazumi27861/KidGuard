@@ -631,6 +631,7 @@ export function SettingsScreen({
           })}
         </div>
 
+        <div key={activeSheet} className="kg-tab-enter space-y-4">
         {/* Sheet: Tài khoản */}
         {activeSheet === 'account' && (
         <>
@@ -1344,6 +1345,7 @@ export function SettingsScreen({
           </div>
         </details>
         )}
+        </div>
       </main>
 
       {/* Modal: Set/Change 4-digit Web App PIN */}

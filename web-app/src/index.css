@@ -33,3 +33,24 @@
 .hero-gradient {
   background: linear-gradient(135deg, #4338ca 0%, #2563eb 55%, #0284c7 100%);
 }
+
+@keyframes kgTabEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.kg-tab-enter {
+  animation: kgTabEnter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kg-tab-enter {
+    animation: none;
+  }
+}

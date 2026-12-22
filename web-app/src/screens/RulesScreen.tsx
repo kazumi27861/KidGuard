@@ -431,7 +431,7 @@ export function RulesScreen({ globalConfig, onShowToast }: RulesScreenProps) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-2xl space-y-3.5 px-4 pt-4">
+      <main key={activeSheet} className="kg-tab-enter mx-auto max-w-2xl space-y-3.5 px-4 pt-4">
         {/* Sheet 1: Top 1-Tap Quick Service Block Grid (7 Services) */}
         {activeSheet === 'quick' && (
         <section className="rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">

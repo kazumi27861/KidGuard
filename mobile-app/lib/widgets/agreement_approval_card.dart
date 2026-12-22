@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Represents a child Agreement Mode adjustment request under
 /// `families/{uid}/agreementRequests/{requestId}`.

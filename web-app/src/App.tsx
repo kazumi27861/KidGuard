@@ -1,16 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { BellRing, Shield, X } from 'lucide-react';
 
 import { BottomNav, type MainTab } from './components/BottomNav';
 import { IosInstallPrompt } from './components/IosInstallPrompt';
 import { PinLockOverlay } from './components/PinLockOverlay';
-import { BlockedLogsScreen } from './screens/BlockedLogsScreen';
-import { DeviceDetailScreen } from './screens/DeviceDetailScreen';
-import { DevicesScreen } from './screens/DevicesScreen';
-import { LoginScreen } from './screens/LoginScreen';
-import { RulesScreen } from './screens/RulesScreen';
-import { SettingsScreen } from './screens/SettingsScreen';
 import { firebaseClient } from './services/firebaseClient';
 import { firestoreService } from './services/firestoreService';
 import { preferencesService } from './services/preferencesService';
@@ -24,6 +18,35 @@ import type {
 import { createDefaultGlobalConfig } from './utils/defaults';
 import { formatFirebaseError } from './utils/firebaseErrorFormatter';
 import { parseRouteFromSearch } from './utils/routeParser';
+
+const BlockedLogsScreen = lazy(() =>
+  import('./screens/BlockedLogsScreen').then((m) => ({ default: m.BlockedLogsScreen })),
+);
+const DeviceDetailScreen = lazy(() =>
+  import('./screens/DeviceDetailScreen').then((m) => ({ default: m.DeviceDetailScreen })),
+);
+const DevicesScreen = lazy(() =>
+  import('./screens/DevicesScreen').then((m) => ({ default: m.DevicesScreen })),
+);
+const LoginScreen = lazy(() =>
+  import('./screens/LoginScreen').then((m) => ({ default: m.LoginScreen })),
+);
+const RulesScreen = lazy(() =>
+  import('./screens/RulesScreen').then((m) => ({ default: m.RulesScreen })),
+);
+const SettingsScreen = lazy(() =>
+  import('./screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen })),
+);
+
+function ScreenLoadingFallback() {
+  return (
+    <div className="mx-auto max-w-2xl space-y-3 px-4 pt-6">
+      <div className="h-24 animate-pulse rounded-2xl bg-slate-200/80 dark:bg-slate-800/70" />
+      <div className="h-36 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/60" />
+      <div className="h-28 animate-pulse rounded-2xl bg-slate-200/60 dark:bg-slate-800/50" />
+    </div>
+  );
+}
 
 interface ForegroundPushBanner {
   id: number;
@@ -396,45 +419,61 @@ export function App() {
       ) : !currentUser ? (
         <>
           <IosInstallPrompt />
-          <LoginScreen onAuthSuccess={handleAuthSuccess} onShowToast={showToast} />
+          <Suspense fallback={<ScreenLoadingFallback />}>
+            <div className="kg-tab-enter">
+              <LoginScreen onAuthSuccess={handleAuthSuccess} onShowToast={showToast} />
+            </div>
+          </Suspense>
         </>
       ) : (
         <>
           <IosInstallPrompt />
 
-          {selectedDeviceId ? (
-            <DeviceDetailScreen
-              deviceId={selectedDeviceId}
-              globalConfig={globalConfig}
-              onBack={() => setSelectedDeviceId(null)}
-              onShowToast={showToast}
-            />
-          ) : activeTab === 'devices' ? (
-            <DevicesScreen
-              devices={devices}
-              globalConfig={globalConfig}
-              blockedLogs={blockedLogs}
-              onOpenDetail={(id) => setSelectedDeviceId(id)}
-              onShowToast={showToast}
-            />
-          ) : activeTab === 'logs' ? (
-            <BlockedLogsScreen
-              logs={blockedLogs}
-              initialCategory={logsInitialCategory}
-              initialDeviceName={logsInitialDeviceName}
-              onShowToast={showToast}
-            />
-          ) : activeTab === 'rules' ? (
-            <RulesScreen globalConfig={globalConfig} onShowToast={showToast} />
-          ) : (
-            <SettingsScreen
-              globalConfig={globalConfig}
-              userEmail={currentUser.email || ''}
-              onConnectionModeChanged={handleConnectionModeChanged}
-              onSignedOut={handleSignedOut}
-              onShowToast={showToast}
-            />
-          )}
+          <Suspense fallback={<ScreenLoadingFallback />}>
+            {selectedDeviceId ? (
+              <div key={`detail-${selectedDeviceId}`} className="kg-tab-enter">
+                <DeviceDetailScreen
+                  deviceId={selectedDeviceId}
+                  globalConfig={globalConfig}
+                  onBack={() => setSelectedDeviceId(null)}
+                  onShowToast={showToast}
+                />
+              </div>
+            ) : activeTab === 'devices' ? (
+              <div key="tab-devices" className="kg-tab-enter">
+                <DevicesScreen
+                  devices={devices}
+                  globalConfig={globalConfig}
+                  blockedLogs={blockedLogs}
+                  onOpenDetail={(id) => setSelectedDeviceId(id)}
+                  onShowToast={showToast}
+                />
+              </div>
+            ) : activeTab === 'logs' ? (
+              <div key="tab-logs" className="kg-tab-enter">
+                <BlockedLogsScreen
+                  logs={blockedLogs}
+                  initialCategory={logsInitialCategory}
+                  initialDeviceName={logsInitialDeviceName}
+                  onShowToast={showToast}
+                />
+              </div>
+            ) : activeTab === 'rules' ? (
+              <div key="tab-rules" className="kg-tab-enter">
+                <RulesScreen globalConfig={globalConfig} onShowToast={showToast} />
+              </div>
+            ) : (
+              <div key="tab-settings" className="kg-tab-enter">
+                <SettingsScreen
+                  globalConfig={globalConfig}
+                  userEmail={currentUser.email || ''}
+                  onConnectionModeChanged={handleConnectionModeChanged}
+                  onSignedOut={handleSignedOut}
+                  onShowToast={showToast}
+                />
+              </div>
+            )}
+          </Suspense>
 
           {showBottomNav && <BottomNav activeTab={activeTab} onSelectTab={handleSelectTab} />}
         </>

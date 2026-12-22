@@ -1,5 +1,5 @@
 // Dùng mock/fake Firestore hoàn toàn, không kết nối production.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kidguard_parent/widgets/agreement_approval_card.dart';
 
