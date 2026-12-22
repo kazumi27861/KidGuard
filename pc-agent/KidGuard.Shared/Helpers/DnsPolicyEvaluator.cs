@@ -250,6 +250,12 @@ public static class DnsPolicyEvaluator
             return true;
         }
 
+        if (ServiceBlockCatalog.IsDomainOrSubdomain(normalizedDomain, "firebaseapp.com")
+            || ServiceBlockCatalog.IsDomainOrSubdomain(normalizedDomain, "workers.dev"))
+        {
+            return true;
+        }
+
         return false;
     }
 

@@ -38,6 +38,7 @@ public sealed class FirebaseBridge : IAsyncDisposable
 {
     private const int FcmMulticastBatchLimit = 500;
     private const int PipeConnectTimeoutMs = 3000;
+    private const int PipeReadTimeoutMs = 45000;
     private const int PipeMaxRetryAttempts = 3;
     private static readonly TimeSpan ProxyPollInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan DefaultCloudPollInterval = TimeSpan.FromSeconds(30);
@@ -3233,7 +3234,17 @@ public sealed class FirebaseBridge : IAsyncDisposable
                 }
 
                 using var reader = new StreamReader(client, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
-                string? responseLine = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                using var readTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                readTimeoutCts.CancelAfter(PipeReadTimeoutMs);
+                string? responseLine;
+                try
+                {
+                    responseLine = await reader.ReadLineAsync(readTimeoutCts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    throw new TimeoutException("Phản hồi từ KidGuard Service qua Named Pipe quá thời gian chờ.");
+                }
                 if (string.IsNullOrWhiteSpace(responseLine))
                 {
                     throw new IOException("Empty response received from KidGuard Firebase proxy pipe.");

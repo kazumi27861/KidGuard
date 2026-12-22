@@ -81,10 +81,7 @@ public sealed class FirebaseRestAuthClient : IDisposable
     {
         if (httpClient is null)
         {
-            _httpClient = new HttpClient
-            {
-                Timeout = TimeSpan.FromSeconds(15)
-            };
+            _httpClient = Ipv4HttpClientFactory.Create(TimeSpan.FromSeconds(30));
             _ownsHttpClient = true;
         }
         else
@@ -175,7 +172,11 @@ public sealed class FirebaseRestAuthClient : IDisposable
             Encoding.UTF8,
             "application/json");
 
-        using HttpResponseMessage response = await _httpClient.PostAsync(url, content, cancellationToken).ConfigureAwait(false);
+        using HttpResponseMessage response = await PostWithDiagnosticsAsync(
+            url,
+            content,
+            "identitytoolkit.googleapis.com/v1/accounts:sendOobCode",
+            cancellationToken).ConfigureAwait(false);
         string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 
         if (!response.IsSuccessStatusCode)
@@ -214,7 +215,11 @@ public sealed class FirebaseRestAuthClient : IDisposable
             new KeyValuePair<string, string>("refresh_token", refreshToken.Trim())
         ]);
 
-        using HttpResponseMessage response = await _httpClient.PostAsync(url, content, cancellationToken).ConfigureAwait(false);
+        using HttpResponseMessage response = await PostWithDiagnosticsAsync(
+            url,
+            content,
+            "securetoken.googleapis.com/v1/token",
+            cancellationToken).ConfigureAwait(false);
         string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 
         if (!response.IsSuccessStatusCode)
@@ -421,7 +426,11 @@ public sealed class FirebaseRestAuthClient : IDisposable
             Encoding.UTF8,
             "application/json");
 
-        using HttpResponseMessage response = await _httpClient.PostAsync(url, content, cancellationToken).ConfigureAwait(false);
+        using HttpResponseMessage response = await PostWithDiagnosticsAsync(
+            url,
+            content,
+            $"identitytoolkit.googleapis.com/v1/{endpointName}",
+            cancellationToken).ConfigureAwait(false);
         string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 
         if (!response.IsSuccessStatusCode)
@@ -437,6 +446,32 @@ public sealed class FirebaseRestAuthClient : IDisposable
         FirebaseAuthResult parsed = ParseIdentityToolkitResponse(body, _utcNowProvider(), email.Trim());
         CacheTokenState(parsed);
         return parsed;
+    }
+
+    private async Task<HttpResponseMessage> PostWithDiagnosticsAsync(
+        string url,
+        HttpContent content,
+        string safeEndpointLabel,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _httpClient.PostAsync(url, content, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException(
+                $"Kết nối tới {safeEndpointLabel} quá thời gian chờ ({ex.InnerException?.Message ?? ex.Message}).",
+                ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            string detail = ex.InnerException?.Message ?? ex.Message;
+            throw new HttpRequestException(
+                $"Không thể kết nối tới {safeEndpointLabel}: {detail}",
+                ex.InnerException ?? ex,
+                ex.StatusCode);
+        }
     }
 
     private bool HasValidCachedToken(string requestedRefreshToken)

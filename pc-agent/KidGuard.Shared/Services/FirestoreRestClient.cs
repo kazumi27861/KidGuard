@@ -63,10 +63,7 @@ public sealed class FirestoreRestClient : IDisposable
     {
         if (httpClient is null)
         {
-            _httpClient = new HttpClient
-            {
-                Timeout = TimeSpan.FromSeconds(15)
-            };
+            _httpClient = Ipv4HttpClientFactory.Create(TimeSpan.FromSeconds(30));
             _ownsHttpClient = true;
         }
         else

@@ -328,13 +328,16 @@ public sealed class FirebaseProxyPipeServer
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                _logger.LogWarning("FirebaseProxyPipeServer failed op '{Op}': {ErrorType}", request.Op, ex.GetType().Name);
+                _logger.LogWarning(ex, "FirebaseProxyPipeServer failed op '{Op}'.", request.Op);
+                string detail = ex.InnerException is not null && !ex.Message.Contains(ex.InnerException.Message, StringComparison.Ordinal)
+                    ? $"{ex.Message} ({ex.InnerException.Message})"
+                    : ex.Message;
                 return new FirebasePipeResponse
                 {
                     Success = false,
                     IsInitialized = _firebaseBridge.IsInitialized,
                     IsCloudSharedMode = _firebaseBridge.IsCloudSharedMode,
-                    ErrorMessage = ex.Message
+                    ErrorMessage = detail
                 };
             }
         }
@@ -395,13 +398,16 @@ public sealed class FirebaseProxyPipeServer
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                _logger.LogWarning("FirebaseProxyPipeServer failed op '{Op}': {ErrorType}", request.Op, ex.GetType().Name);
+                _logger.LogWarning(ex, "FirebaseProxyPipeServer failed op '{Op}'.", request.Op);
+                string detail = ex.InnerException is not null && !ex.Message.Contains(ex.InnerException.Message, StringComparison.Ordinal)
+                    ? $"{ex.Message} ({ex.InnerException.Message})"
+                    : ex.Message;
                 return new FirebasePipeResponse
                 {
                     Success = false,
                     IsInitialized = _firebaseBridge.IsInitialized,
                     IsCloudSharedMode = _firebaseBridge.IsCloudSharedMode,
-                    ErrorMessage = ex.Message
+                    ErrorMessage = detail
                 };
             }
         }
