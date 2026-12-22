@@ -43,7 +43,7 @@ public sealed class AgreementRequestViewModel
         HttpClient? httpClient = null,
         Func<DateTimeOffset>? utcNow = null)
     {
-        _httpClient = httpClient ?? new HttpClient();
+        _httpClient = httpClient ?? Ipv4HttpClientFactory.Create();
         _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
     }
 

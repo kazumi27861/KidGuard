@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -667,7 +666,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await FcmService.instance.unregisterCurrentToken();
       await TotpGenerator.clearCachedSecret();
-      await FirebaseAuth.instance.signOut();
+      await FirebaseConfigService.instance.activeAuth.signOut();
       await FirebaseConfigService.instance.clearRuntimeConfig();
     } finally {
       if (mounted) {
@@ -708,7 +707,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await FcmService.instance.unregisterCurrentToken();
       await TotpGenerator.clearCachedSecret();
-      await FirebaseAuth.instance.signOut();
+      await FirebaseConfigService.instance.activeAuth.signOut();
     } finally {
       if (mounted) {
         setState(() {
@@ -831,7 +830,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final appColors = AppColors.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final currentUser = FirebaseAuth.instance.currentUser;
+    final currentUser = FirebaseConfigService.instance.activeAuth.currentUser;
     final userEmail = currentUser?.email ?? 'Phụ huynh';
     final displayName = currentUser?.displayName?.trim().isNotEmpty == true
         ? currentUser!.displayName!.trim()

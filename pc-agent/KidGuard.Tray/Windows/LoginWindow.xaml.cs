@@ -766,7 +766,14 @@ public partial class LoginWindow : Window
             _localConfig.DeviceName = targetDeviceName;
             _localConfig.LinkedParentEmail = linkedEmail;
             _localConfig.IsDeviceLinked = true;
-            LocalConfigManager.Save(_localConfig);
+            try
+            {
+                LocalConfigManager.Save(_localConfig);
+            }
+            catch (UnauthorizedAccessException) when (_firebaseBridge.UseServicePipeProxy)
+            {
+                // KidGuard.Tray runs asInvoker; KidGuard.Service (SYSTEM) persists local_config.json via RegisterDeviceAsync.
+            }
 
             await _firebaseBridge.RegisterDeviceAsync(effectiveReplaceExisting);
 

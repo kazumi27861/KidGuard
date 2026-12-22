@@ -329,16 +329,7 @@ public sealed class FirebaseProxyPipeServer
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 _logger.LogWarning(ex, "FirebaseProxyPipeServer failed op '{Op}'.", request.Op);
-                string detail = ex.InnerException is not null && !ex.Message.Contains(ex.InnerException.Message, StringComparison.Ordinal)
-                    ? $"{ex.Message} ({ex.InnerException.Message})"
-                    : ex.Message;
-                return new FirebasePipeResponse
-                {
-                    Success = false,
-                    IsInitialized = _firebaseBridge.IsInitialized,
-                    IsCloudSharedMode = _firebaseBridge.IsCloudSharedMode,
-                    ErrorMessage = detail
-                };
+                return BuildErrorPipeResponse(ex);
             }
         }
 
@@ -399,16 +390,7 @@ public sealed class FirebaseProxyPipeServer
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 _logger.LogWarning(ex, "FirebaseProxyPipeServer failed op '{Op}'.", request.Op);
-                string detail = ex.InnerException is not null && !ex.Message.Contains(ex.InnerException.Message, StringComparison.Ordinal)
-                    ? $"{ex.Message} ({ex.InnerException.Message})"
-                    : ex.Message;
-                return new FirebasePipeResponse
-                {
-                    Success = false,
-                    IsInitialized = _firebaseBridge.IsInitialized,
-                    IsCloudSharedMode = _firebaseBridge.IsCloudSharedMode,
-                    ErrorMessage = detail
-                };
+                return BuildErrorPipeResponse(ex);
             }
         }
 
@@ -1153,6 +1135,15 @@ public sealed class FirebaseProxyPipeServer
                 {
                     _localConfig.IsDeviceLinked = true;
                 }
+
+                try
+                {
+                    LocalConfigManager.Save(_localConfig);
+                }
+                catch
+                {
+                    // Best-effort persistence under SYSTEM
+                }
             }
         }
     }
@@ -1259,6 +1250,49 @@ public sealed class FirebaseProxyPipeServer
         }
 
         return items;
+    }
+
+    private FirebasePipeResponse BuildErrorPipeResponse(Exception ex)
+    {
+        Exception root = ex.GetBaseException();
+        string detail = ex.InnerException is not null && !ex.Message.Contains(ex.InnerException.Message, StringComparison.Ordinal)
+            ? $"{ex.Message} ({ex.InnerException.Message})"
+            : ex.Message;
+
+        int? statusCode = ex switch
+        {
+            FirestoreRestException fsEx => (int)fsEx.StatusCode,
+            HttpRequestException httpEx when httpEx.StatusCode.HasValue => (int)httpEx.StatusCode.Value,
+            _ when ex.InnerException is HttpRequestException innerHttp && innerHttp.StatusCode.HasValue => (int)innerHttp.StatusCode.Value,
+            _ when ex.InnerException is System.Net.Sockets.SocketException sockEx => (int)sockEx.SocketErrorCode,
+            _ when root is System.Net.Sockets.SocketException rootSock => (int)rootSock.SocketErrorCode,
+            _ => null
+        };
+
+        string? endpoint = ExtractSafeErrorEndpoint(ex.ToString());
+        return new FirebasePipeResponse
+        {
+            Success = false,
+            IsInitialized = _firebaseBridge.IsInitialized,
+            IsCloudSharedMode = _firebaseBridge.IsCloudSharedMode,
+            ErrorMessage = detail,
+            ErrorType = root.GetType().Name,
+            ErrorEndpoint = endpoint,
+            HttpStatusCode = statusCode
+        };
+    }
+
+    private static string? ExtractSafeErrorEndpoint(string text)
+    {
+        if (text.Contains("identitytoolkit.googleapis.com", StringComparison.OrdinalIgnoreCase))
+            return "identitytoolkit.googleapis.com";
+        if (text.Contains("securetoken.googleapis.com", StringComparison.OrdinalIgnoreCase))
+            return "securetoken.googleapis.com";
+        if (text.Contains("firestore.googleapis.com", StringComparison.OrdinalIgnoreCase))
+            return "firestore.googleapis.com";
+        if (text.Contains("workers.dev", StringComparison.OrdinalIgnoreCase))
+            return "workers.dev";
+        return null;
     }
 
     private static Timestamp ToUtcTimestamp(DateTime dt)

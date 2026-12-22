@@ -10,6 +10,7 @@ import '../models/blocked_log.dart';
 import '../models/device_status.dart';
 import '../models/global_config.dart';
 import '../utils/best_effort.dart';
+import 'firebase_config_service.dart';
 import 'firestore_path_provider.dart';
 import 'parent_role_service.dart';
 import 'totp_generator.dart';
@@ -44,7 +45,7 @@ class FirestoreService {
   Future<void>? _pendingEnsureGlobalConfig;
   String? _pendingEnsurePath;
 
-  FirebaseFirestore get _db => FirebaseFirestore.instance;
+  FirebaseFirestore get _db => FirebaseConfigService.instance.activeFirestore;
 
   FirestorePathProvider get _paths => FirestorePathProvider.instance;
 
@@ -107,6 +108,17 @@ class FirestoreService {
       _db.collection(_paths.blockedLogsCollectionPath);
 
   Stream<List<DeviceStatus>> watchDevices() {
+    if (FirebaseConfigService.instance.isCloudSharedMode &&
+        (FirebaseConfigService.instance.cloudFamilyUid?.trim().isEmpty ??
+            true)) {
+      return Stream.error(
+        FirebaseException(
+          plugin: 'cloud_firestore',
+          code: 'unauthenticated',
+          message: 'Phiên đăng nhập Cloud chưa sẵn sàng. Vui lòng đăng nhập lại.',
+        ),
+      );
+    }
     return _devicesCol.snapshots().map((snapshot) {
       final now = DateTime.now();
       final devices = snapshot.docs

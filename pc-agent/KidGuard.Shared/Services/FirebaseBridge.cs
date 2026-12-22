@@ -38,7 +38,7 @@ public sealed class FirebaseBridge : IAsyncDisposable
 {
     private const int FcmMulticastBatchLimit = 500;
     private const int PipeConnectTimeoutMs = 3000;
-    private const int PipeReadTimeoutMs = 45000;
+    private const int PipeReadTimeoutMs = 60000;
     private const int PipeMaxRetryAttempts = 3;
     private static readonly TimeSpan ProxyPollInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan DefaultCloudPollInterval = TimeSpan.FromSeconds(30);

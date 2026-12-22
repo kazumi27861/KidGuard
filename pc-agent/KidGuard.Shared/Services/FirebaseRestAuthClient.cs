@@ -81,7 +81,7 @@ public sealed class FirebaseRestAuthClient : IDisposable
     {
         if (httpClient is null)
         {
-            _httpClient = Ipv4HttpClientFactory.Create(TimeSpan.FromSeconds(30));
+            _httpClient = Ipv4HttpClientFactory.Create();
             _ownsHttpClient = true;
         }
         else
@@ -350,9 +350,9 @@ public sealed class FirebaseRestAuthClient : IDisposable
         return normalized switch
         {
             "EMAIL_EXISTS" => "Địa chỉ email này đã được đăng ký trước đó. Hãy chuyển sang mục Đăng nhập hoặc dùng email khác.",
-            "EMAIL_NOT_FOUND" => "Không tìm thấy tài khoản phụ huynh với email này. Hãy kiểm tra lại email hoặc tạo tài khoản mới.",
-            "INVALID_PASSWORD" => "Mật khẩu không đúng. Vui lòng kiểm tra lại và thử lại.",
-            "INVALID_LOGIN_CREDENTIALS" => "Email hoặc mật khẩu không đúng. Vui lòng kiểm tra lại thông tin đăng nhập.",
+            "EMAIL_NOT_FOUND" => "Không tìm thấy tài khoản phụ huynh với email này. Nếu bạn mới dùng Cloud gia đình lần đầu, hãy chuyển sang tab 'Đăng ký tài khoản mới' hoặc kiểm tra lại email.",
+            "INVALID_PASSWORD" => "Mật khẩu không đúng. Vui lòng kiểm tra lại (hoặc chuyển sang tab 'Đăng ký tài khoản mới' nếu chưa có tài khoản Cloud).",
+            "INVALID_LOGIN_CREDENTIALS" => "Email hoặc mật khẩu không đúng. Nếu bạn mới dùng Cloud gia đình lần đầu (chưa có tài khoản Cloud), hãy chuyển sang tab 'Đăng ký tài khoản mới'.",
             "WEAK_PASSWORD" => "Mật khẩu quá yếu (cần ít nhất 6 ký tự).",
             "TOO_MANY_ATTEMPTS_TRY_LATER" => "Bạn đã thử quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.",
             "USER_DISABLED" => "Tài khoản phụ huynh này đã bị vô hiệu hóa trên Firebase.",

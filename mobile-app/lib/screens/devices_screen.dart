@@ -452,9 +452,25 @@ class DevicesScreenState extends State<DevicesScreen> {
               return Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
-                  child: Text(
-                    'Không thể tải danh sách thiết bị: ${FirebaseErrorFormatter.format(devicesSnap.error!)}',
-                    textAlign: TextAlign.center,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.cloud_off_rounded, size: 48),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Không thể tải danh sách thiết bị: ${FirebaseErrorFormatter.format(devicesSnap.error!)}',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: () {
+                          setState(() {});
+                          _handleRefresh();
+                        },
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Thử lại'),
+                      ),
+                    ],
                   ),
                 ),
               );

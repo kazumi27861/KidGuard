@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using KidGuard.Shared.Constants;
+using KidGuard.Shared.Services;
 
 namespace KidGuard.Service.Services;
 
@@ -530,10 +531,7 @@ public sealed class AutoUpdateService : IDisposable
 
     private static HttpClient CreateHttpClient(TimeSpan timeout)
     {
-        var client = new HttpClient
-        {
-            Timeout = timeout
-        };
+        var client = Ipv4HttpClientFactory.Create(timeout);
         client.DefaultRequestHeaders.UserAgent.Add(
             new ProductInfoHeaderValue("KidGuard-PC", KidGuardConstants.AppVersion));
         client.DefaultRequestHeaders.Accept.Add(

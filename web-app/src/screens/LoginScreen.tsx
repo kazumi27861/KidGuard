@@ -36,6 +36,28 @@ interface LoginScreenProps {
 
 type AuthTab = 'login' | 'signup';
 
+const AUTH_TIMEOUT_MS = 25_000;
+
+function withAuthTimeout<T>(promise: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      const timeoutErr = new Error('Kết nối tới máy chủ quá thời gian chờ. Vui lòng kiểm tra mạng và thử lại.');
+      timeoutErr.name = 'TimeoutError';
+      reject(timeoutErr);
+    }, AUTH_TIMEOUT_MS);
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
 export function LoginScreen({ onAuthSuccess, onShowToast }: LoginScreenProps) {
   const [authTab, setAuthTab] = useState<AuthTab>('login');
   const [email, setEmail] = useState('');
@@ -105,8 +127,8 @@ export function LoginScreen({ onAuthSuccess, onShowToast }: LoginScreenProps) {
     try {
       const credential =
         authTab === 'login'
-          ? await signInWithEmailAndPassword(auth, cleanEmail, password)
-          : await createUserWithEmailAndPassword(auth, cleanEmail, password);
+          ? await withAuthTimeout(signInWithEmailAndPassword(auth, cleanEmail, password))
+          : await withAuthTimeout(createUserWithEmailAndPassword(auth, cleanEmail, password));
 
       firebaseClient.syncAuthenticatedUid(credential.user.uid);
       await firestoreService.ensureGlobalConfigInitialized();
@@ -140,7 +162,7 @@ export function LoginScreen({ onAuthSuccess, onShowToast }: LoginScreenProps) {
     setResetSending(true);
     setResetError('');
     try {
-      await sendPasswordResetEmail(auth, targetEmail);
+      await withAuthTimeout(sendPasswordResetEmail(auth, targetEmail));
       setForgotOpen(false);
       onShowToast(`Đã gửi liên kết đặt lại mật khẩu tới ${targetEmail}.`);
     } catch (err) {

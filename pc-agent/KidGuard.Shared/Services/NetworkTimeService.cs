@@ -21,10 +21,7 @@ public sealed class NetworkTimeService : IDisposable
 
     public NetworkTimeService()
     {
-        _httpClient = new HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(5)
-        };
+        _httpClient = Ipv4HttpClientFactory.Create(TimeSpan.FromSeconds(5));
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("KidGuard-TimeSync/1.0");
     }
 

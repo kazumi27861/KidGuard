@@ -74,7 +74,9 @@ export function App() {
   const [initReady, setInitReady] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [connectionVersion, setConnectionVersion] = useState(0);
+  const [syncVersion, setSyncVersion] = useState(0);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [devicesError, setDevicesError] = useState<string | null>(null);
 
   const [isPinLocked, setIsPinLocked] = useState<boolean>(() =>
     preferencesService.isAppLockEnabled(),
@@ -251,6 +253,7 @@ export function App() {
   useEffect(() => {
     if (!currentUser || !firebaseClient.isInitialized) {
       setDevices([]);
+      setDevicesError(null);
       setBlockedLogs([]);
       setGlobalConfig(createDefaultGlobalConfig());
       setSelectedDeviceId(null);
@@ -279,11 +282,16 @@ export function App() {
 
     const unsubDevices = firestoreService.watchDevices(
       (list) => {
-        if (!cancelled) setDevices(list);
+        if (!cancelled) {
+          setDevicesError(null);
+          setDevices(list);
+        }
       },
       (err) => {
         if (!cancelled) {
-          showToast(formatFirebaseError(err, 'Lỗi đồng bộ danh sách máy tính.'));
+          const msg = formatFirebaseError(err, 'Lỗi đồng bộ danh sách máy tính.');
+          setDevicesError(msg);
+          showToast(msg);
         }
       },
     );
@@ -323,7 +331,7 @@ export function App() {
       unsubDevices();
       unsubLogs();
     };
-  }, [currentUser, connectionVersion, showToast]);
+  }, [currentUser, connectionVersion, syncVersion, showToast]);
 
   // Cleanup timers on unmount
   useEffect(() => {
@@ -443,6 +451,11 @@ export function App() {
               <div key="tab-devices" className="kg-tab-enter">
                 <DevicesScreen
                   devices={devices}
+                  devicesError={devicesError}
+                  onRetryDevices={() => {
+                    setDevicesError(null);
+                    setSyncVersion((v) => v + 1);
+                  }}
                   globalConfig={globalConfig}
                   blockedLogs={blockedLogs}
                   onOpenDetail={(id) => setSelectedDeviceId(id)}

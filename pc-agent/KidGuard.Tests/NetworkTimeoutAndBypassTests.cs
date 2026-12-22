@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using KidGuard.Shared.Helpers;
 using KidGuard.Shared.Services;
 using Xunit;
@@ -46,5 +48,31 @@ public sealed class NetworkTimeoutAndBypassTests
         Assert.Equal("SystemBypass", firebaseApp.Reason);
         Assert.Equal(DnsPolicyAction.Allow, workersDev.Action);
         Assert.Equal("SystemBypass", workersDev.Reason);
+    }
+
+    [Fact]
+    public void Ipv4HttpClientFactory_UsesExpected25sRequestAnd8sConnectTimeouts()
+    {
+        using HttpClient client = Ipv4HttpClientFactory.Create();
+        Assert.Equal(TimeSpan.FromSeconds(25), client.Timeout);
+        Assert.Equal(TimeSpan.FromSeconds(8), Ipv4HttpClientFactory.DefaultConnectTimeout);
+    }
+
+    [Fact]
+    public void FirebaseErrorFormatter_DistinguishesTimeoutDnsTlsWrongPasswordAndPipeErrors()
+    {
+        string timeoutMsg = FirebaseErrorFormatter.FormatFriendlyError(new TimeoutException("Request timed out"));
+        string dnsMsg = FirebaseErrorFormatter.FormatFriendlyError(new SocketException((int)SocketError.HostNotFound));
+        string tlsMsg = FirebaseErrorFormatter.FormatFriendlyError(
+            new HttpRequestException("SSL failure", new AuthenticationException("RemoteCertificateNameMismatch")));
+        string authMsg = FirebaseErrorFormatter.FormatFriendlyError("INVALID_LOGIN_CREDENTIALS");
+        string pipeMsg = FirebaseErrorFormatter.FormatFriendlyError(
+            new TimeoutException("Phản hồi từ KidGuard Service qua Named Pipe quá thời gian chờ."));
+
+        Assert.Contains("quá thời gian chờ", timeoutMsg);
+        Assert.Contains("DNS", dnsMsg);
+        Assert.Contains("SSL/TLS", tlsMsg);
+        Assert.Contains("Đăng ký tài khoản mới", authMsg);
+        Assert.Contains("Named Pipe", pipeMsg);
     }
 }

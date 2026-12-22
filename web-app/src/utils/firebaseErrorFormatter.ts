@@ -11,10 +11,16 @@ export function formatFirebaseError(
     case 'auth/invalid-email':
       return 'Địa chỉ email không hợp lệ.';
     case 'auth/user-not-found':
-      return 'Không tìm thấy tài khoản với email này.';
     case 'auth/wrong-password':
     case 'auth/invalid-credential':
-      return 'Email hoặc mật khẩu không đúng.';
+      return 'Email hoặc mật khẩu không đúng. Nếu bạn mới dùng Cloud gia đình lần đầu (hoặc trước đây tạo tài khoản trên Firebase riêng), hãy chuyển sang tab Tạo tài khoản mới hoặc chọn Chế độ Firebase riêng ở bên dưới.';
+    case 'auth/operation-not-allowed':
+      return 'Chưa bật đăng nhập Email/Mật khẩu trong Firebase Console (Authentication → Sign-in method).';
+    case 'auth/user-disabled':
+      return 'Tài khoản phụ huynh này đã bị vô hiệu hóa trên Firebase.';
+    case 'auth/invalid-api-key':
+    case 'auth/app-not-authorized':
+      return 'Khóa cấu hình Firebase (API Key / App ID) không hợp lệ. Hãy quét lại mã QR từ PC hoặc nạp lại cấu hình.';
     case 'auth/email-already-in-use':
       return 'Email này đã được đăng ký tài khoản.';
     case 'auth/weak-password':
@@ -33,6 +39,9 @@ export function formatFirebaseError(
   }
 
   if (msg) {
+    if (/timed out|timeout|quá thời gian chờ/i.test(msg) || (errObj as { name?: string }).name === 'TimeoutError') {
+      return 'Kết nối tới máy chủ quá thời gian chờ. Vui lòng kiểm tra mạng và thử lại.';
+    }
     if (/unauthorized-domain/i.test(msg)) {
       return 'Tên miền web hiện tại chưa được thêm vào Authorized Domains trong Firebase Authentication.';
     }

@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
 using KidGuard.Shared.Constants;
+using KidGuard.Shared.Services;
 
 namespace KidGuard.Shared.Helpers;
 
@@ -13,10 +14,7 @@ public static class GitHubUpdateChecker
 
     private static HttpClient CreateHttpClient()
     {
-        var client = new HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(10)
-        };
+        var client = Ipv4HttpClientFactory.Create(TimeSpan.FromSeconds(10));
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("KidGuard", KidGuardConstants.AppVersion));
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return client;

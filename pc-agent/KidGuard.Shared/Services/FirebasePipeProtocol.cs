@@ -715,6 +715,15 @@ public sealed class FirebasePipeResponse
     [JsonPropertyName("errorMessage")]
     public string? ErrorMessage { get; set; }
 
+    [JsonPropertyName("errorType")]
+    public string? ErrorType { get; set; }
+
+    [JsonPropertyName("errorEndpoint")]
+    public string? ErrorEndpoint { get; set; }
+
+    [JsonPropertyName("httpStatusCode")]
+    public int? HttpStatusCode { get; set; }
+
     [JsonPropertyName("globalConfig")]
     public GlobalConfig? GlobalConfig { get; set; }
 

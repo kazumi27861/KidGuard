@@ -81,15 +81,34 @@ class _AuthGateState extends State<_AuthGate> {
   @override
   void initState() {
     super.initState();
-    final initialUser = FirebaseAuth.instance.currentUser;
-    FirebaseConfigService.instance.syncCloudFamilyUid(initialUser?.uid);
-    _authSub = FirebaseAuth.instance.authStateChanges().listen(
-      _handleAuthStateChanged,
+    FirebaseConfigService.instance.appGenerationNotifier.addListener(
+      _bindAuthStream,
     );
+    _bindAuthStream();
+  }
+
+  void _bindAuthStream() {
+    _authSub?.cancel();
+    final auth = FirebaseConfigService.instance.activeAuth;
+    final initialUser = auth.currentUser;
+    FirebaseConfigService.instance.syncCloudFamilyUid(initialUser?.uid);
+    _ensuredCloudUid = null;
+    if (mounted) {
+      setState(() {
+        _currentUser = initialUser;
+        _authResolved = true;
+      });
+    } else {
+      _currentUser = initialUser;
+    }
+    _authSub = auth.authStateChanges().listen(_handleAuthStateChanged);
   }
 
   @override
   void dispose() {
+    FirebaseConfigService.instance.appGenerationNotifier.removeListener(
+      _bindAuthStream,
+    );
     _authSub?.cancel();
     super.dispose();
   }

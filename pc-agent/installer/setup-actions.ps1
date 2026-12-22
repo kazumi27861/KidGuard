@@ -272,15 +272,22 @@ function Invoke-Install {
     try {
         $wdAction = New-ScheduledTaskAction -Execute $serviceExePath -Argument '--watchdog-check' -WorkingDirectory $InstallDir
         $wdStartupTrigger = New-ScheduledTaskTrigger -AtStartup
-        $wdRepeatTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 2) -RepetitionDuration ([TimeSpan]::MaxValue)
+        $wdRepeatTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 2)
         $wdPrincipal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
         $wdSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden -ExecutionTimeLimit (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
-        Register-ScheduledTask -TaskName $watchdogTaskName -Action $wdAction -Trigger @($wdStartupTrigger, $wdRepeatTrigger) -Principal $wdPrincipal -Settings $wdSettings -Force -Confirm:$false | Out-Null
+        Register-ScheduledTask -TaskName $watchdogTaskName -Action $wdAction -Trigger @($wdStartupTrigger, $wdRepeatTrigger) -Principal $wdPrincipal -Settings $wdSettings -Force | Out-Null
         Write-InstallLog "Da dang ky Scheduled Task du phong '$watchdogTaskName' (SYSTEM, Highest, 2 phut)."
     }
     catch {
-        & schtasks.exe /create /f /tn $watchdogTaskName /tr "`"$serviceExePath`" --watchdog-check" /sc minute /mo 2 /ru "NT AUTHORITY\SYSTEM" /rl HIGHEST 2>$null | Out-Null
-        Write-InstallLog "Da dang ky Scheduled Task '$watchdogTaskName' bang schtasks.exe."
+        Write-InstallLog "Canh bao dang ky ScheduledTask cmdlet: $($_.Exception.Message). Thu fallback schtasks.exe..."
+        try {
+            $trArg = '\"' + $serviceExePath + '\" --watchdog-check'
+            $proc = Start-Process -FilePath 'schtasks.exe' -ArgumentList @('/create', '/f', '/tn', $watchdogTaskName, '/tr', $trArg, '/sc', 'minute', '/mo', '2', '/ru', 'NT AUTHORITY\SYSTEM', '/rl', 'HIGHEST') -WindowStyle Hidden -Wait -PassThru
+            Write-InstallLog "Da dang ky Scheduled Task '$watchdogTaskName' bang schtasks.exe (exit=$($proc.ExitCode))."
+        }
+        catch {
+            Write-InstallLog "Canh bao: khong the dang ky Scheduled Task '$watchdogTaskName': $($_.Exception.Message)"
+        }
     }
 
     try {
@@ -315,20 +322,7 @@ function Invoke-Install {
         }
     }
 
-    # Doi DNS IPv4 (127.0.0.1) va IPv6 (::1) cho cac card mang dang hoat dong de chan ro ri IPv6
-    try {
-        Get-NetAdapter | Where-Object { $_.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Loopback' } | ForEach-Object {
-            Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses @('127.0.0.1', '::1') -Confirm:$false -ErrorAction SilentlyContinue
-            & netsh.exe interface ipv6 set dnsservers name="$($_.Name)" source=static address=::1 validate=no | Out-Null
-            Write-InstallLog "Da dat DNS IPv4 (127.0.0.1) va IPv6 (::1) cho card mang '$($_.Name)'."
-        }
-        & ipconfig.exe /flushdns | Out-Null
-    }
-    catch {
-        Write-InstallLog "Khong the cap nhat DNS qua PowerShell: $($_.Exception.Message)"
-    }
-
-    Write-InstallLog 'Hoan tat Install thanh cong (KidGuard.Tray se duoc khoi chay ngay trong phien nguoi dung).'
+    Write-InstallLog 'Hoan tat Install thanh cong (giu nguyen cau hinh mang/DNS cua he thong; KidGuard.Tray se duoc khoi chay ngay trong phien nguoi dung).'
 }
 
 function Invoke-Uninstall {

@@ -61,6 +61,8 @@ import { formatFirebaseError } from '../utils/firebaseErrorFormatter';
 
 interface DevicesScreenProps {
   devices: DeviceStatus[];
+  devicesError?: string | null;
+  onRetryDevices?: () => void;
   globalConfig: GlobalConfig;
   blockedLogs: BlockedLog[];
   onOpenDetail: (deviceId: string) => void;
@@ -175,6 +177,8 @@ function renderAppBadge(category: AppCategory) {
 
 export function DevicesScreen({
   devices,
+  devicesError,
+  onRetryDevices,
   globalConfig,
   blockedLogs,
   onOpenDetail,
@@ -599,8 +603,29 @@ export function DevicesScreen({
           </div>
         </section>
 
-        {/* Empty State */}
-        {sortedDevices.length === 0 ? (
+        {/* Error or Empty State */}
+        {sortedDevices.length === 0 && devicesError ? (
+          <div className="rounded-3xl border border-rose-200 bg-rose-50/70 p-8 text-center shadow-sm dark:border-rose-500/30 dark:bg-rose-500/10">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300">
+              <AlertTriangle className="h-7 w-7" />
+            </div>
+            <h3 className="mt-4 text-base font-bold text-slate-900 dark:text-white">
+              Không thể tải danh sách thiết bị
+            </h3>
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              {devicesError}
+            </p>
+            {onRetryDevices && (
+              <button
+                type="button"
+                onClick={onRetryDevices}
+                className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-kg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition active:scale-[0.98]"
+              >
+                Thử lại
+              </button>
+            )}
+          </div>
+        ) : sortedDevices.length === 0 ? (
           <div className="rounded-3xl border border-kg-lightBorder bg-white p-8 text-center shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-kg-accent dark:bg-indigo-500/15 dark:text-kg-accentDark">
               <Monitor className="h-7 w-7" />

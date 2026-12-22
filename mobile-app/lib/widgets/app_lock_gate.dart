@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/app_lock_service.dart';
+import '../services/firebase_config_service.dart';
 import '../theme/app_theme.dart';
 
 /// Protects signed-in app sessions with biometric / parent PIN lock on launch and after >60s in background.
@@ -36,12 +37,21 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     AppLockService.instance.isEnabledNotifier.addListener(_onLockSettingChanged);
 
-    _isSignedIn = FirebaseAuth.instance.currentUser != null;
+    FirebaseConfigService.instance.appGenerationNotifier.addListener(
+      _bindAppLockAuth,
+    );
+    _bindAppLockAuth();
+  }
+
+  void _bindAppLockAuth() {
+    _authSub?.cancel();
+    final auth = FirebaseConfigService.instance.activeAuth;
+    _isSignedIn = auth.currentUser != null;
     if (_isSignedIn && AppLockService.instance.isEnabled) {
       _activateLock();
     }
 
-    _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
+    _authSub = auth.authStateChanges().listen((user) {
       final signedIn = user != null;
       if (!mounted) {
         return;
@@ -66,6 +76,9 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     AppLockService.instance.isEnabledNotifier.removeListener(_onLockSettingChanged);
+    FirebaseConfigService.instance.appGenerationNotifier.removeListener(
+      _bindAppLockAuth,
+    );
     _authSub?.cancel();
     super.dispose();
   }

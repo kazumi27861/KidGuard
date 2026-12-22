@@ -104,10 +104,7 @@ public sealed class BlocklistManager : IDisposable
             ? KidGuardConstants.CacheDirectory
             : cacheDirectory;
 
-        _httpClient = new HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(60)
-        };
+        _httpClient = Ipv4HttpClientFactory.Create(TimeSpan.FromSeconds(60));
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("KidGuard-DNS/1.0");
     }
 

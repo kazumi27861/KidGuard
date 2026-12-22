@@ -10,8 +10,8 @@ namespace KidGuard.Shared.Services;
 /// </summary>
 public static class Ipv4HttpClientFactory
 {
-    public static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(30);
-    public static readonly TimeSpan DefaultConnectTimeout = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(25);
+    public static readonly TimeSpan DefaultConnectTimeout = TimeSpan.FromSeconds(8);
 
     public static HttpClient Create(TimeSpan? timeout = null, TimeSpan? connectTimeout = null)
     {
@@ -19,13 +19,29 @@ public static class Ipv4HttpClientFactory
         var handler = new SocketsHttpHandler
         {
             ConnectTimeout = effectiveConnectTimeout,
-            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
             ConnectCallback = async (context, cancellationToken) =>
             {
-                IPAddress[] addresses = await Dns
-                    .GetHostAddressesAsync(context.DnsEndPoint.Host, cancellationToken)
-                    .ConfigureAwait(false);
+                string host = context.DnsEndPoint.Host;
+                IPAddress[] addresses = [];
+                try
+                {
+                    addresses = await Dns
+                        .GetHostAddressesAsync(host, AddressFamily.InterNetwork, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch (SocketException)
+                {
+                    // Fall back to IPv6 below if IPv4 resolution fails or returns empty.
+                }
+
+                if (addresses.Length == 0)
+                {
+                    addresses = await Dns
+                        .GetHostAddressesAsync(host, AddressFamily.InterNetworkV6, cancellationToken)
+                        .ConfigureAwait(false);
+                }
 
                 IPAddress[] ordered = OrderAddressesIpv4First(addresses);
                 if (ordered.Length == 0)

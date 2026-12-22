@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/widgets.dart';
@@ -143,6 +145,23 @@ class FirebaseConfigService {
   String? lastError;
   String _connectionMode = modeSelfHosted;
   String? _cloudFamilyUid;
+  FirebaseApp? _activeApp;
+
+  /// Incremented whenever [activeApp] switches to a different FirebaseApp instance.
+  final ValueNotifier<int> appGenerationNotifier = ValueNotifier<int>(0);
+
+  /// Active [FirebaseApp] for the currently selected connection mode.
+  FirebaseApp get activeApp => _activeApp ?? Firebase.app();
+
+  /// [FirebaseAuth] bound to [activeApp].
+  FirebaseAuth get activeAuth => Firebase.apps.isEmpty
+      ? FirebaseAuth.instance
+      : FirebaseAuth.instanceFor(app: activeApp);
+
+  /// [FirebaseFirestore] bound to [activeApp].
+  FirebaseFirestore get activeFirestore => Firebase.apps.isEmpty
+      ? FirebaseFirestore.instance
+      : FirebaseFirestore.instanceFor(app: activeApp);
 
   /// Connection mode: `'self_hosted'` (default) or `'cloud_shared'`.
   String get connectionMode => _connectionMode;
@@ -170,7 +189,7 @@ class FirebaseConfigService {
       return CloudDefaults.projectId.trim();
     }
     if (Firebase.apps.isNotEmpty) {
-      return Firebase.app().options.projectId;
+      return activeApp.options.projectId;
     }
     return null;
   }
@@ -523,7 +542,11 @@ class FirebaseConfigService {
     if (source == StartupFirebaseSource.savedSelfHosted && saved != null) {
       try {
         if (Firebase.apps.isEmpty) {
-          await Firebase.initializeApp(options: saved.toFirebaseOptions());
+          _activeApp = await Firebase.initializeApp(
+            options: saved.toFirebaseOptions(),
+          );
+        } else {
+          _activeApp = Firebase.app();
         }
         currentConfig = saved;
         isUsingRuntimeConfig = true;
@@ -544,7 +567,11 @@ class FirebaseConfigService {
           cloudFamilyUid: _cloudFamilyUid,
         );
         if (Firebase.apps.isEmpty) {
-          await Firebase.initializeApp(options: cloudConfig.toFirebaseOptions());
+          _activeApp = await Firebase.initializeApp(
+            options: cloudConfig.toFirebaseOptions(),
+          );
+        } else {
+          _activeApp = Firebase.app();
         }
         await _persistConfigToPrefs(
           cloudConfig,
@@ -568,7 +595,11 @@ class FirebaseConfigService {
         normalizeConnectionMode(saved.connectionMode) == modeCloudShared) {
       try {
         if (Firebase.apps.isEmpty) {
-          await Firebase.initializeApp(options: saved.toFirebaseOptions());
+          _activeApp = await Firebase.initializeApp(
+            options: saved.toFirebaseOptions(),
+          );
+        } else {
+          _activeApp = Firebase.app();
         }
         currentConfig = saved;
         isUsingRuntimeConfig = true;
@@ -585,7 +616,9 @@ class FirebaseConfigService {
 
     try {
       if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp();
+        _activeApp = await Firebase.initializeApp();
+      } else {
+        _activeApp = Firebase.app();
       }
       currentConfig = null;
       isUsingRuntimeConfig = false;
@@ -689,26 +722,63 @@ class FirebaseConfigService {
     var requiresRestart = false;
 
     if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp(options: config.toFirebaseOptions());
+      _activeApp = await Firebase.initializeApp(
+        options: config.toFirebaseOptions(),
+      );
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
       await FcmService.instance.initialize();
     } else {
-      final existing = Firebase.app().options;
+      final existing = activeApp.options;
       final sameProject =
           existing.projectId == config.projectId &&
           existing.apiKey == config.apiKey &&
           existing.appId == config.appId;
       if (!sameProject) {
         try {
-          await Firebase.app().delete();
-          await Firebase.initializeApp(options: config.toFirebaseOptions());
-          FirebaseMessaging.onBackgroundMessage(
-            firebaseMessagingBackgroundHandler,
-          );
-          await FcmService.instance.initialize();
-        } catch (_) {
-          // Android Firebase SDK may prohibit deleting the [DEFAULT] app instance live.
-          requiresRestart = true;
+          await activeAuth.signOut();
+        } catch (_) {}
+
+        final matchingExisting = Firebase.apps.cast<FirebaseApp?>().firstWhere(
+          (app) =>
+              app != null &&
+              app.options.projectId == config.projectId &&
+              app.options.apiKey == config.apiKey &&
+              app.options.appId == config.appId,
+          orElse: () => null,
+        );
+
+        if (matchingExisting != null) {
+          _activeApp = matchingExisting;
+          appGenerationNotifier.value++;
+        } else {
+          try {
+            await Firebase.app().delete();
+            _activeApp = await Firebase.initializeApp(
+              options: config.toFirebaseOptions(),
+            );
+            FirebaseMessaging.onBackgroundMessage(
+              firebaseMessagingBackgroundHandler,
+            );
+            await FcmService.instance.initialize();
+            appGenerationNotifier.value++;
+          } catch (_) {
+            // Android Firebase SDK may prohibit deleting [DEFAULT]; initialize a named app instead.
+            try {
+              final appName = 'kidguard-${config.projectId}';
+              _activeApp = await Firebase.initializeApp(
+                name: appName,
+                options: config.toFirebaseOptions(),
+              );
+              appGenerationNotifier.value++;
+            } catch (e) {
+              if (e is FirebaseException && e.code == 'duplicate-app') {
+                _activeApp = Firebase.app('kidguard-${config.projectId}');
+                appGenerationNotifier.value++;
+              } else {
+                requiresRestart = true;
+              }
+            }
+          }
         }
       }
     }

@@ -75,7 +75,7 @@ class FirebaseErrorFormatter {
       case 'wrong-password':
       case 'invalid-credential':
       case 'invalid-login-credentials':
-        return 'Email hoặc mật khẩu không đúng. Vui lòng kiểm tra lại tài khoản phụ huynh trong Firebase Authentication.';
+        return 'Email hoặc mật khẩu không đúng. Nếu bạn mới dùng Cloud gia đình lần đầu (hoặc trước đây tạo tài khoản trên Firebase riêng), hãy chuyển sang tab Tạo tài khoản mới hoặc chọn Chế độ Firebase riêng ở bên dưới.';
       case 'user-disabled':
         return 'Tài khoản phụ huynh này đã bị vô hiệu hóa trên Firebase.';
       case 'too-many-requests':

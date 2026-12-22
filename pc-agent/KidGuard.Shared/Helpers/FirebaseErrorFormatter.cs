@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Security.Authentication;
 using System.Text.Json;
 using FirebaseAdmin.Auth;
 using Grpc.Core;
@@ -86,13 +87,56 @@ public static class FirebaseErrorFormatter
             };
         }
 
-        if (unwrapped is SocketException || unwrapped is HttpRequestException)
+        if (unwrapped is AuthenticationException || HasInnerException<AuthenticationException>(ex))
         {
-            return "Lỗi kết nối mạng hoặc không phân giải được tên miền (DNS). Hãy kiểm tra kết nối Internet của máy tính và thử lại.";
+            return "Lỗi chứng thực bảo mật SSL/TLS khi kết nối tới Firebase. Hãy kiểm tra ngày giờ hệ thống Windows, chứng chỉ gốc hoặc phần mềm lọc HTTPS/proxy trên máy tính.";
+        }
+
+        if (unwrapped is SocketException sockEx)
+        {
+            if (sockEx.SocketErrorCode is SocketError.HostNotFound or SocketError.TryAgain or SocketError.NoData)
+            {
+                return "Không phân giải được tên miền máy chủ Firebase (lỗi DNS). Hãy kiểm tra DNS hoặc kết nối Internet rồi thử lại.";
+            }
+
+            if (sockEx.SocketErrorCode == SocketError.TimedOut)
+            {
+                return "Kết nối tới Firebase quá thời gian chờ. Vui lòng kiểm tra tốc độ mạng Internet và thử lại.";
+            }
+
+            return "Lỗi kết nối mạng hoặc DNS tới máy chủ Firebase. Hãy kiểm tra kết nối Internet, tường lửa hoặc proxy trên máy tính rồi thử lại.";
+        }
+
+        if (unwrapped is HttpRequestException httpEx)
+        {
+            if (httpEx.InnerException is AuthenticationException)
+            {
+                return "Lỗi chứng thực bảo mật SSL/TLS khi kết nối tới Firebase. Hãy kiểm tra ngày giờ hệ thống Windows hoặc proxy HTTPS.";
+            }
+
+            if (httpEx.InnerException is SocketException innerSock)
+            {
+                return FormatFriendlyError(innerSock);
+            }
+
+            string httpMsg = CollectExceptionMessages(httpEx);
+            string matchedHttp = MatchKnownPatterns(httpMsg);
+            if (!string.IsNullOrEmpty(matchedHttp))
+            {
+                return matchedHttp;
+            }
+
+            return "Lỗi kết nối mạng tới máy chủ Firebase. Hãy kiểm tra kết nối Internet hoặc tên miền/proxy rồi thử lại.";
         }
 
         if (unwrapped is TimeoutException || unwrapped is TaskCanceledException)
         {
+            string timeoutText = CollectExceptionMessages(ex);
+            if (ContainsAny(timeoutText, "Named Pipe", "KidGuard Service", "KidGuardFirebaseProxyPipe"))
+            {
+                return "Không nhận được phản hồi kịp thời từ dịch vụ nền KidGuardService qua Named Pipe. Hãy kiểm tra dịch vụ đang chạy và thử lại.";
+            }
+
             return "Kết nối tới Firebase quá thời gian chờ. Vui lòng kiểm tra tốc độ mạng Internet và thử lại.";
         }
 
@@ -168,6 +212,26 @@ public static class FirebaseErrorFormatter
         }
 
         if (ContainsAny(text,
+            "AuthenticationException",
+            "SSL",
+            "TLS",
+            "trust relationship",
+            "certificate"))
+        {
+            return "Lỗi chứng thực bảo mật SSL/TLS khi kết nối tới Firebase. Hãy kiểm tra ngày giờ hệ thống Windows, chứng chỉ gốc hoặc phần mềm lọc HTTPS/proxy.";
+        }
+
+        if (ContainsAny(text,
+            "Name resolution failure",
+            "No such host is known",
+            "NameResolutionFailure",
+            "DNS resolution failed",
+            "HostNotFound"))
+        {
+            return "Không phân giải được tên miền máy chủ Firebase (lỗi DNS). Hãy kiểm tra DNS hoặc kết nối Internet rồi thử lại.";
+        }
+
+        if (ContainsAny(text,
             "DeadlineExceeded",
             "DEADLINE_EXCEEDED",
             "timed out",
@@ -180,15 +244,11 @@ public static class FirebaseErrorFormatter
             "Unavailable",
             "UNAVAILABLE",
             "failed to connect to all addresses",
-            "Name resolution failure",
-            "No such host is known",
-            "NameResolutionFailure",
-            "DNS resolution failed",
             "SocketException",
             "HttpRequestException",
             "Unable to connect to the remote server"))
         {
-            return "Không thể kết nối máy chủ Firebase (lỗi mạng/DNS). Hãy kiểm tra kết nối Internet, tường lửa hoặc proxy trên máy tính rồi thử lại.";
+            return "Không thể kết nối máy chủ Firebase (lỗi mạng). Hãy kiểm tra kết nối Internet, tường lửa hoặc proxy trên máy tính rồi thử lại.";
         }
 
         if (ContainsAny(text,
@@ -215,9 +275,11 @@ public static class FirebaseErrorFormatter
         if (ContainsAny(text,
             "KidGuardFirebaseProxyPipe",
             "KidGuard Service chưa kết nối",
-            "Dịch vụ KidGuard chưa kết nối"))
+            "Dịch vụ KidGuard chưa kết nối",
+            "Named Pipe",
+            "Phản hồi từ KidGuard Service"))
         {
-            return "Dịch vụ nền KidGuardService chưa sẵn sàng kết nối Firebase. Hãy kiểm tra dịch vụ đang chạy và thử lại sau vài giây.";
+            return "Dịch vụ nền KidGuardService chưa sẵn sàng kết nối Firebase qua Named Pipe. Hãy kiểm tra dịch vụ đang chạy và thử lại sau vài giây.";
         }
 
         return string.Empty;
@@ -263,6 +325,24 @@ public static class FirebaseErrorFormatter
         }
 
         return string.Join(" | ", parts);
+    }
+
+    private static bool HasInnerException<T>(Exception ex) where T : Exception
+    {
+        Exception? current = ex;
+        int depth = 0;
+        while (current is not null && depth < 6)
+        {
+            if (current is T)
+            {
+                return true;
+            }
+
+            current = current.InnerException;
+            depth++;
+        }
+
+        return false;
     }
 
     private static bool ContainsAny(string source, params string[] needles)

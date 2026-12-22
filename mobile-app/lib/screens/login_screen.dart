@@ -79,16 +79,21 @@ class _LoginScreenState extends State<LoginScreen> {
 
     try {
       final UserCredential credential;
+      final auth = FirebaseConfigService.instance.activeAuth;
       if (_authMode == _AuthMode.signUp) {
-        credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
+        credential = await auth
+            .createUserWithEmailAndPassword(
+              email: email,
+              password: password,
+            )
+            .timeout(const Duration(seconds: 25));
       } else {
-        credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
+        credential = await auth
+            .signInWithEmailAndPassword(
+              email: email,
+              password: password,
+            )
+            .timeout(const Duration(seconds: 25));
       }
 
       FirebaseConfigService.instance.syncCloudFamilyUid(credential.user?.uid);
@@ -194,7 +199,9 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      await FirebaseAuth.instance.sendPasswordResetEmail(email: submittedEmail);
+      await FirebaseConfigService.instance.activeAuth
+          .sendPasswordResetEmail(email: submittedEmail)
+          .timeout(const Duration(seconds: 25));
       if (!mounted) {
         return;
       }
