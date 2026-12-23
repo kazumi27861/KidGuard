@@ -234,7 +234,7 @@ public partial class StatusWindow : Window
                         familyUid = session.LocalId?.Trim() ?? string.Empty;
                     }
                     // TODO(P2): Obtain a short-lived Firebase ID token via KidGuard.Service Named Pipe Proxy
-                    // (cloud_session.dat stores only RefreshToken and is ACL-locked to SYSTEM/Administrators).
+                    // (cloud_session.dat stores only RefreshToken and is ACL-locked exclusively to SYSTEM).
                 }
             }
             catch

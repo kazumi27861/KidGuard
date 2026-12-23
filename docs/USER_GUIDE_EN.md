@@ -69,7 +69,7 @@
 
 - **Using both Mom's and Dad's phones:** Install the Android APK or iPhone Web App on both phones, sign in with the **same Email & Password**, and set each device's role (**Dad / Mom**) in **Tab 4 (Settings)**.
 - **Two different PINs — don't mix them up:**
-  1. **PC Parent PIN (default `1234`):** Used on the child's PC for *Parent Mode* and *Unlock Protection for Uninstall/Maintenance*. **Change it right away in Tab 4**, or enable **6-digit offline TOTP one-time code only** to prevent shoulder-surfing.
+  1. **PC Parent PIN (custom 4–6 digits):** Used on the child's PC for *Parent Mode* and *Unlock Protection for Uninstall/Maintenance*. Set a unique strong PIN in **Tab 4** (weak defaults are rejected on new setup), or enable **6-digit offline TOTP one-time code only** to prevent shoulder-surfing.
   2. **Phone App Lock:** Uses your phone's **Fingerprint / Face / device PIN** (or a separate 4-digit browser PIN on iPhone PWA) so kids cannot grant themselves extra time on an unlocked parent phone.
 - **Recommended Windows account setup:** Create a **Windows Standard User** account for your child and keep the **Administrator** password for parents. Running without admin privileges provides the strongest protection against tampering.
 
@@ -167,7 +167,7 @@ Best for families who want 100% independent database ownership on their own free
 
 ### Step 1: Install & Link on Windows PC
 1. Place `firebase-admin.json` next to `KidGuard_Setup_Public.exe` before installing, **or** open **Link Device** → **Advanced: Self-Hosted Firebase** → select `firebase-admin.json`.
-2. Enter your Parent PIN (default `1234`), choose **Register new PC** (or replace an existing one), and click **Save & Activate**.
+2. Enter your Parent PIN, choose **Register new PC** (or replace an existing one), and click **Save & Activate**.
 3. *Silent multi-PC install:* place `firebase-admin.json` alongside the installer and run `pc-agent\installer\Cai-Dat-An-Hoan-Toan.bat` (or `releases\PC\Cai-Dat-An-Hoan-Toan.bat`) as Administrator.
 
 ### Step 2: Connect Android (2-Second QR or JSON)

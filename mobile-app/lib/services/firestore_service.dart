@@ -10,6 +10,7 @@ import '../models/blocked_log.dart';
 import '../models/device_status.dart';
 import '../models/global_config.dart';
 import '../utils/best_effort.dart';
+import 'app_lock_service.dart';
 import 'firebase_config_service.dart';
 import 'firestore_path_provider.dart';
 import 'parent_role_service.dart';
@@ -1374,7 +1375,11 @@ class FirestoreService {
   }
 
   Future<void> updateParentPin(String newPin) async {
-    final hash = sha256.convert(utf8.encode(newPin)).toString().toLowerCase();
+    final validationError = AppLockService.validateNewParentPin(newPin);
+    if (validationError != null) {
+      throw FormatException(validationError);
+    }
+    final hash = sha256.convert(utf8.encode(newPin.trim())).toString().toLowerCase();
     await _globalConfigRef.set(<String, dynamic>{
       'parentPinHash': hash,
     }, SetOptions(merge: true));

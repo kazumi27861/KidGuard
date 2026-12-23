@@ -228,7 +228,33 @@ export const BLOCKED_SERVICE_CATALOG: readonly BlockedServiceDefinition[] = [
 ];
 
 export const DEFAULT_PIN_SHA256 =
-  '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4'; // SHA-256("1234")
+  '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4'; // Legacy SHA-256("1234") kept only for warning detection
+
+const WEAK_PINS = new Set([
+  '1234', '0000', '1111', '2222', '3333', '4444', '5555',
+  '6666', '7777', '8888', '9999', '4321', '123456', '000000', '111111', '654321',
+]);
+
+export function isWeakPin(pin: string): boolean {
+  const trimmed = pin.trim();
+  return !trimmed || WEAK_PINS.has(trimmed);
+}
+
+export function validateNewParentPin(pin: string): string | null {
+  const trimmed = pin.trim();
+  if (!/^\d{4,6}$/.test(trimmed)) {
+    return 'Mã PIN phụ huynh mới phải gồm từ 4 đến 6 chữ số.';
+  }
+  if (WEAK_PINS.has(trimmed)) {
+    return 'Mã PIN này quá dễ đoán (không dùng 1234, 0000, 1111...). Vui lòng chọn mã PIN riêng khó đoán hơn.';
+  }
+  return null;
+}
+
+export function isLegacyWeakPinHash(hash: string): boolean {
+  const normalized = hash.trim().toLowerCase();
+  return normalized === DEFAULT_PIN_SHA256;
+}
 
 export function createDefaultGlobalConfig(): GlobalConfig {
   return {

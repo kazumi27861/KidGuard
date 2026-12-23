@@ -1,4 +1,6 @@
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -7,7 +9,8 @@ using KidGuard.Shared.Constants;
 namespace KidGuard.Shared.Services;
 
 /// <summary>
-/// Persisted Cloud Shared session metadata encrypted at rest using Windows DPAPI (<see cref="DataProtectionScope.LocalMachine"/>).
+/// Persisted Cloud Shared session metadata encrypted at rest using Windows DPAPI
+/// (<see cref="DataProtectionScope.CurrentUser"/> under <c>NT AUTHORITY\SYSTEM</c>).
 /// </summary>
 public sealed class CloudSession
 {
@@ -54,13 +57,23 @@ public sealed class CloudSessionStore
     };
 
     private readonly string _sessionPath;
+    private readonly Func<byte[], DataProtectionScope, byte[]> _protect;
+    private readonly Func<byte[], DataProtectionScope, byte[]> _unprotect;
+    private readonly Action<string> _applyAcl;
     private readonly object _fileLock = new();
 
-    public CloudSessionStore(string? sessionPath = null)
+    public CloudSessionStore(
+        string? sessionPath = null,
+        Func<byte[], DataProtectionScope, byte[]>? protect = null,
+        Func<byte[], DataProtectionScope, byte[]>? unprotect = null,
+        Action<string>? applyAcl = null)
     {
         _sessionPath = string.IsNullOrWhiteSpace(sessionPath)
             ? KidGuardConstants.CloudSessionPath
             : sessionPath;
+        _protect = protect ?? DefaultProtect;
+        _unprotect = unprotect ?? DefaultUnprotect;
+        _applyAcl = applyAcl ?? TryApplySystemOnlyFileAcl;
     }
 
     public string SessionPath => _sessionPath;
@@ -95,46 +108,18 @@ public sealed class CloudSessionStore
 
         string json = JsonSerializer.Serialize(normalized, JsonOptions);
         byte[] plainBytes = Utf8NoBom.GetBytes(json);
-        byte[] encryptedBytes = ProtectedData.Protect(plainBytes, optionalEntropy: null, DataProtectionScope.LocalMachine);
+        byte[] encryptedBytes = _protect(plainBytes, DataProtectionScope.CurrentUser);
 
         lock (_fileLock)
         {
-            string? directory = Path.GetDirectoryName(_sessionPath);
-            if (!string.IsNullOrWhiteSpace(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            string tempPath = $"{_sessionPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
-            try
-            {
-                File.WriteAllBytes(tempPath, encryptedBytes);
-                try
-                {
-                    File.Move(tempPath, _sessionPath, overwrite: true);
-                }
-                catch (IOException)
-                {
-                    if (File.Exists(_sessionPath))
-                    {
-                        File.Replace(tempPath, _sessionPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
-                    }
-                    else
-                    {
-                        throw;
-                    }
-                }
-            }
-            finally
-            {
-                TryDeleteSilent(tempPath);
-            }
+            WriteAtomicAndLock(encryptedBytes);
         }
     }
 
     /// <summary>
-    /// Decrypts and loads <see cref="CloudSession"/> from <see cref="SessionPath"/>,
-    /// returning <c>null</c> if the file is missing, unreadable, or fails DPAPI/JSON validation.
+    /// Decrypts and loads <see cref="CloudSession"/> from <see cref="SessionPath"/>.
+    /// Tries <see cref="DataProtectionScope.CurrentUser"/> first, and transparently migrates legacy
+    /// <see cref="DataProtectionScope.LocalMachine"/> files (from &lt;= v3.2.0) to CurrentUser + SYSTEM-only ACL.
     /// </summary>
     public CloudSession? Load()
     {
@@ -158,7 +143,18 @@ public sealed class CloudSessionStore
                     return null;
                 }
 
-                byte[] plainBytes = ProtectedData.Unprotect(encryptedBytes, optionalEntropy: null, DataProtectionScope.LocalMachine);
+                byte[] plainBytes;
+                bool migratedFromLegacy = false;
+                try
+                {
+                    plainBytes = _unprotect(encryptedBytes, DataProtectionScope.CurrentUser);
+                }
+                catch (CryptographicException)
+                {
+                    plainBytes = _unprotect(encryptedBytes, DataProtectionScope.LocalMachine);
+                    migratedFromLegacy = true;
+                }
+
                 string json = Utf8NoBom.GetString(plainBytes);
                 if (string.IsNullOrWhiteSpace(json))
                 {
@@ -177,6 +173,20 @@ public sealed class CloudSessionStore
                 loaded.ProjectId ??= string.Empty;
                 loaded.ApiKey ??= string.Empty;
                 loaded.PushRelayUrl ??= string.Empty;
+
+                if (migratedFromLegacy)
+                {
+                    try
+                    {
+                        byte[] reencrypted = _protect(plainBytes, DataProtectionScope.CurrentUser);
+                        WriteAtomicAndLock(reencrypted);
+                    }
+                    catch
+                    {
+                        // Best-effort migration; still return decrypted session
+                    }
+                }
+
                 return loaded;
             }
             catch (CryptographicException)
@@ -206,6 +216,87 @@ public sealed class CloudSessionStore
         lock (_fileLock)
         {
             TryDeleteSilent(_sessionPath);
+        }
+    }
+
+    private void WriteAtomicAndLock(byte[] encryptedBytes)
+    {
+        string? directory = Path.GetDirectoryName(_sessionPath);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        string tempPath = $"{_sessionPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllBytes(tempPath, encryptedBytes);
+            try
+            {
+                File.Move(tempPath, _sessionPath, overwrite: true);
+            }
+            catch (IOException)
+            {
+                if (File.Exists(_sessionPath))
+                {
+                    File.Replace(tempPath, _sessionPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                }
+                else
+                {
+                    throw;
+                }
+            }
+
+            _applyAcl(_sessionPath);
+        }
+        finally
+        {
+            TryDeleteSilent(tempPath);
+        }
+    }
+
+    private static byte[] DefaultProtect(byte[] plainBytes, DataProtectionScope scope) =>
+        OperatingSystem.IsWindows()
+            ? ProtectedData.Protect(plainBytes, optionalEntropy: null, scope)
+            : throw new PlatformNotSupportedException("CloudSessionStore requires Windows DPAPI (ProtectedData).");
+
+    private static byte[] DefaultUnprotect(byte[] encryptedBytes, DataProtectionScope scope) =>
+        OperatingSystem.IsWindows()
+            ? ProtectedData.Unprotect(encryptedBytes, optionalEntropy: null, scope)
+            : throw new PlatformNotSupportedException("CloudSessionStore requires Windows DPAPI (ProtectedData).");
+
+    /// <summary>
+    /// Restricts NTFS file permissions exclusively to <c>NT AUTHORITY\SYSTEM</c> when running as SYSTEM.
+    /// Does not modify ACLs on dev/unprivileged accounts so unit tests never lock themselves out.
+    /// </summary>
+    internal static void TryApplySystemOnlyFileAcl(string filePath)
+    {
+        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            return;
+        }
+
+        try
+        {
+            using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+            bool isSystem = identity.User?.IsWellKnown(WellKnownSidType.LocalSystemSid) == true;
+            if (!isSystem)
+            {
+                return;
+            }
+
+            var fileInfo = new FileInfo(filePath);
+            var security = new FileSecurity();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            security.AddAccessRule(new FileSystemAccessRule(
+                new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+                FileSystemRights.FullControl,
+                AccessControlType.Allow));
+            fileInfo.SetAccessControl(security);
+        }
+        catch
+        {
+            // Best-effort ACL hardening
         }
     }
 

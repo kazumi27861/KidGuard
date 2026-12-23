@@ -97,6 +97,44 @@ class AppLockService {
     return inputHash == expectedHash;
   }
 
+  static const Set<String> _weakPins = <String>{
+    '1234', '0000', '1111', '2222', '3333', '4444', '5555',
+    '6666', '7777', '8888', '9999', '4321', '123456', '000000', '111111', '654321',
+  };
+
+  /// Returns true when [pin] is empty or a commonly guessed weak/default PIN.
+  static bool isWeakPin(String? pin) {
+    final trimmed = pin?.trim() ?? '';
+    return trimmed.isEmpty || _weakPins.contains(trimmed);
+  }
+
+  /// Validates a newly configured parent PIN (4-6 ASCII digits, non-weak).
+  /// Returns a Vietnamese error message when invalid, or `null` when valid.
+  static String? validateNewParentPin(String? pin) {
+    final trimmed = pin?.trim() ?? '';
+    if (!RegExp(r'^\d{4,6}$').hasMatch(trimmed)) {
+      return 'Mã PIN phụ huynh mới phải gồm từ 4 đến 6 chữ số.';
+    }
+    if (_weakPins.contains(trimmed)) {
+      return 'Mã PIN này quá dễ đoán (không dùng 1234, 0000, 1111...). Vui lòng chọn mã PIN riêng khó đoán hơn.';
+    }
+    return null;
+  }
+
+  /// Returns true if [hash] matches a known weak/default PIN (used to warn legacy families).
+  static bool isLegacyWeakPinHash(String? hash) {
+    final normalized = hash?.trim().toLowerCase() ?? '';
+    if (normalized.isEmpty) {
+      return false;
+    }
+    for (final weak in _weakPins) {
+      if (hashPin(weak) == normalized) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   static String hashPin(String pin) {
     return sha256.convert(utf8.encode(pin)).toString().toLowerCase();
   }

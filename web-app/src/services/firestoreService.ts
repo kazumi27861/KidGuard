@@ -43,6 +43,7 @@ import {
   buildMissingGlobalConfigDefaults,
   createDefaultGlobalConfig,
   DEFAULT_ALWAYS_ALLOWED_APPS,
+  validateNewParentPin,
   DEFAULT_BLOCKED_DOMAIN_KEYWORDS,
   DEFAULT_BLOCKED_TITLE_KEYWORDS,
   DEFAULT_EDUCATIONAL_YOUTUBE_KEYWORDS,
@@ -1207,8 +1208,9 @@ class FirestoreService {
 
   async updateParentPin(newPin: string): Promise<void> {
     const trimmed = newPin.trim();
-    if (!trimmed || trimmed.length < 4) {
-      throw new Error('Mã PIN phụ huynh PC phải có ít nhất 4 ký tự.');
+    const validationError = validateNewParentPin(trimmed);
+    if (validationError) {
+      throw new Error(validationError);
     }
     const hash = await sha256Hex(trimmed);
     await setDoc(this.globalConfigRef, { parentPinHash: hash }, { merge: true });

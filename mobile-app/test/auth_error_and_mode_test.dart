@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kidguard_parent/services/app_lock_service.dart';
 import 'package:kidguard_parent/services/firebase_config_service.dart';
 import 'package:kidguard_parent/utils/firebase_error_formatter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -71,6 +72,19 @@ void main() {
       );
       expect(FirebaseConfigService.instance.connectionMode, FirebaseConfigService.modeSelfHosted);
       expect(FirebaseConfigService.instance.cloudFamilyUid, isNull);
+    });
+  });
+
+  group('AppLockService PIN validation', () {
+    test('rejects weak/default PINs on new setup and flags legacy 1234 hash', () {
+      expect(AppLockService.isWeakPin('1234'), isTrue);
+      expect(AppLockService.validateNewParentPin('1234'), isNotNull);
+      expect(AppLockService.validateNewParentPin('0000'), isNotNull);
+      expect(AppLockService.validateNewParentPin('1111'), isNotNull);
+      expect(AppLockService.validateNewParentPin('123'), isNotNull);
+      expect(AppLockService.validateNewParentPin('2580'), isNull);
+      expect(AppLockService.isLegacyWeakPinHash(AppLockService.hashPin('1234')), isTrue);
+      expect(AppLockService.isLegacyWeakPinHash(AppLockService.hashPin('2580')), isFalse);
     });
   });
 }

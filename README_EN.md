@@ -9,8 +9,8 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/kazumi27861/KidGuard/badge)](https://scorecard.dev/viewer/?uri=github.com/kazumi27861/KidGuard)
 [![License: Source-Available / Non-Commercial](https://img.shields.io/badge/License-Source--Available%20%2F%20Non--Commercial-orange.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20iOS%20PWA-4F46E5.svg)](#quick-install-just-2-files--zero-json-ready)
-[![Version](https://img.shields.io/badge/Version-3.2.0-4F46E5.svg)](../../releases)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-263%20Passed%20(124%20xUnit%20%2B%2061%20Flutter%20%2B%2057%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#key-features-pc-agent-v320--android-app-v32015--web-app-pwa-v320)
+[![Version](https://img.shields.io/badge/Version-3.2.0-4F46E5.svg)](https://github.com/kazumi27861/KidGuard/releases)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-268%20Passed%20(127%20xUnit%20%2B%2062%20Flutter%20%2B%2058%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#key-features-pc-agent-v320--android-app-v32015--web-app-pwa-v320)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](SECURITY.md)
 
 **3 Highlights:**
@@ -19,8 +19,8 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 3. **4-Layer DNS & `SYSTEM`-Level Anti-Tamper** (`UserSessionTrayLauncher`, Service/Process DACL lock, 2-min Watchdog & 15-min Maintenance Unlock).
 
 <p>
-  <a href="../../releases"><img src="https://img.shields.io/badge/Windows%20PC-.exe%20(v3.2.0)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows PC" /></a>
-  <a href="../../releases"><img src="https://img.shields.io/badge/Android%20App-.apk%20(v3.2.0%2B15)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
+  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/Windows%20PC-.exe%20(v3.2.0)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows PC" /></a>
+  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/Android%20App-.apk%20(v3.2.0%2B15)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
   <a href="https://kidguard.pages.dev"><img src="https://img.shields.io/badge/iPhone%20%2F%20iPad-Web%20App%20PWA-2563EB?style=for-the-badge&logo=safari&logoColor=white" alt="Open Web App PWA" /></a>
 </p>
 
@@ -31,7 +31,7 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 2. Install `KidGuard-Parent-Public.apk` on Android (or open https://kidguard.pages.dev in iPhone Safari → *Add to Home Screen*).
 3. Select **Family Cloud (Zero JSON)** → **Create Account** with your parent Email & Password.
 4. On the PC, sign in with that same Email & Password → name the PC → click **Save & Activate**.
-5. Change the default PIN (`1234`) in **Tab 4 (Settings)** or enable **Offline 6-Digit TOTP One-Time Code**.
+5. Set a **custom parent PIN (4–6 digits, no weak defaults)** in **Tab 4 (Settings)** or enable **Offline 6-Digit TOTP One-Time Code**.
 
 ### 📊 Quick Comparison *(see full breakdown in [`docs/COMPARISON.md`](docs/COMPARISON.md))*
 
@@ -70,7 +70,7 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 | 🔧 **Advanced — Self-Hosted Firebase (`self_hosted`)** | Families who want 100% private ownership on their own Google Firebase project | Create 1 free Firebase Spark project → load `firebase-admin.json` on PC & **Scan PC QR Code** (or load `google-services.json`) on Android | All telemetry stays strictly inside your own Firebase project; `firebase-admin.json` is ACL-locked to `SYSTEM`/`Administrators` behind a hardened Named Pipe Proxy. |
 
 > [!NOTE]
-> **Live out of the box on Release `v3.2.0`:** Official builds on **[GitHub Releases](../../releases)** come pre-connected to the free community Firebase Cloud + Cloudflare Worker FCM relay — parents simply **sign up and start in 30 seconds with zero JSON files**. If traffic spikes ever hit the shared Firebase Spark daily free quota, simply tap **"Chuyển chế độ Cloud / Tự chủ"** in **Tab 4 (Settings)** to switch to **Option B** and keep running 100% free with your own dedicated quota. *(For fork maintainers deploying their own separate backend, see [`docs/CLOUD_DEPLOY_GUIDE_VI.md`](docs/CLOUD_DEPLOY_GUIDE_VI.md)).*
+> **Live out of the box on Release `v3.2.0`:** Official builds on **[GitHub Releases](https://github.com/kazumi27861/KidGuard/releases)** come pre-connected to the free community Firebase Cloud + Cloudflare Worker FCM relay — parents simply **sign up and start in 30 seconds with zero JSON files**. If traffic spikes ever hit the shared Firebase Spark daily free quota, simply tap **"Chuyển chế độ Cloud / Tự chủ"** in **Tab 4 (Settings)** to switch to **Option B** and keep running 100% free with your own dedicated quota. *(For fork maintainers deploying their own separate backend, see [`docs/CLOUD_DEPLOY_GUIDE_VI.md`](docs/CLOUD_DEPLOY_GUIDE_VI.md)).*
 
 ---
 
@@ -83,18 +83,18 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 | 🎯 **Per-App Limits, Always Allowed Apps & "Today Only" (`v3.2.0`)** | • **Always Allowed Study Apps:** Exempt educational tools (`Word`, `Excel`, `PowerPoint`, `VS Code`, `Zoom`, `Teams`, `OneNote`, etc.) from entertainment quotas.<br>• **Per-App Daily Limits:** Cap specific games/apps individually (5m/1m tray warnings; closes **only** the exceeded app so the PC stays open for homework).<br>• **Today Only Override:** Grant one-day extra quota, a later bedtime, or bedtime exemption for today only — auto-expires after `00:00`. |
 | 🌐 **DNS Pro — SafeSearch, 7-Service Block Grid & Exam Mode (`v3.2.0`)** | • **Always-On SafeSearch** enforced for Google, Bing, and DuckDuckGo.<br>• **1-Tap 7-Service Block Grid:** Instantly block `TikTok`, `Roblox`, `Discord`, `Steam`, `Twitch`, `Facebook`, or `AI Chat` (primary + CDN domains, 10s TTL).<br>• **Exam Allowlist Mode:** Block the entire Internet except approved study sites (`examAllowedDomains`). |
 | ☁️ **Family Cloud "Zero-JSON Ready"** | No Firebase Console setup and zero JSON file transfers required! Install the public PC & Android builds, create one Email/Password parent account (with built-in **"Quên mật khẩu?"** / Password Reset via email on both Android & PC), name your child's PC, and start protecting in **30 seconds**. Every family's data is strictly isolated under `/families/{familyUid}/...` in [`firestore.rules`](firestore.rules). |
-| ⚡ **Zero-Cost Cloudflare Worker FCM Relay & DPAPI Security** | • **Zero-Dependency FCM Relay ([`cloud-relay/`](cloud-relay/)):** Runs on **Cloudflare Workers Free** (100,000 req/day). Verifies Firebase ID tokens, enforces a 60 req / 10 min per-family rate limit, signs OAuth2 JWTs via Web Crypto, dispatches high-priority FCM HTTP v1 alerts, and prunes dead tokens.<br>• **Zero Embedded `firebase-admin.json`:** PC Cloud sessions and TOTP secrets are encrypted locally using **Windows DPAPI (`DataProtectionScope.LocalMachine`)** (ACL locked to `SYSTEM` & `Administrators`), with smart 5-minute heartbeat throttling and immediate sync on app/state/alert changes. |
+| ⚡ **Zero-Cost Cloudflare Worker FCM Relay & DPAPI Security** | • **Zero-Dependency FCM Relay ([`cloud-relay/`](cloud-relay/)):** Runs on **Cloudflare Workers Free** (100,000 req/day). Verifies Firebase ID tokens, enforces a 60 req / 10 min per-family rate limit, signs OAuth2 JWTs via Web Crypto, dispatches high-priority FCM HTTP v1 alerts, and prunes dead tokens.<br>• **Zero Embedded `firebase-admin.json`:** PC Cloud sessions (`cloud_session.dat`) and TOTP secrets (`totp_secret.dat`) are encrypted locally using **Windows DPAPI (`DataProtectionScope.CurrentUser`) under `NT AUTHORITY\SYSTEM`** (NTFS ACL locked exclusively to `SYSTEM`, with automatic migration from `<= v3.2.0`), with smart 5-minute heartbeat throttling and immediate sync on app/state/alert changes. |
 | 📷 **Self-Hosted Mode & 2-Second QR Pairing (`self_hosted`)** | Full v2.x self-hosted Firebase Spark support preserved: click **"Tạo mã QR ghép đôi"** (*Generate Pairing QR*) in the PC System Tray (encodes **only 4 public client fields**: `apiKey`, `appId`, `messagingSenderId`, `projectId` — **never** `private_key`) → scan in Android in **2 seconds**. Switch seamlessly between Cloud and Self-Hosted in Tab 4. |
 | 🔄 **SHA-256 Verified OTA Auto-Updates** | • **Windows PC:** `KidGuard.Service` checks GitHub Releases, downloads the new installer, verifies its **`SHA256`** hash against `SHA256SUMS.txt`, and silently upgrades in place while preserving your config & connection mode (`autoUpdatePc` toggle in Tab 4).<br>• **Android App:** Downloads and installs release APKs directly in-app with a live `%` progress bar and automatic `SHA256` verification. |
 | 🌐 **iPhone / iOS & Desktop Web App PWA (`web-app/`)** | Parents on iPhone or iPad simply open **Safari → https://kidguard.pages.dev → Add to Home Screen** for a native-feeling standalone app with **no App Store install**. Supports **iOS 16.4+ Web Push notifications**, a **4-digit PIN app lock**, both **Zero-JSON Cloud** and **Self-Hosted Firebase (Safari QR scanner / JSON)**, and full `v3.2.0` 4-tab parity with Android. |
-| 🧪 **263 Automated Unit Tests Across All 4 Stacks** | Verified end-to-end across **124 xUnit tests** (.NET 8 PC Core, RFC 6238 TOTP, SHA-256 Approvals, AppQuota, DNS Pro, IPv4-first HTTP, Named Pipe diagnostics, 4-layer `SYSTEM` anti-tamper & Cloud REST/DPAPI), **61 Flutter tests** (Android UI, Auth error mapper, mode persistence, cross-platform TOTP, ShutdownRegistry, Cloud/Self-hosted), **57 Vitest tests** (Web App PWA Auth mapper, mode persistence, TOTP, Backup/Restore secret stripping, Service Worker, Reward Bank), and **21 Node.js tests** (Cloudflare Worker auth, JWT, rate-limit, 15m agreement cooldown, FCM HTTP v1 + Web Push deep-link & token pruning). |
+| 🧪 **268 Automated Unit Tests Across All 4 Stacks** | Verified end-to-end across **127 xUnit tests** (.NET 8 PC Core, RFC 6238 TOTP, SHA-256 Approvals, AppQuota, DNS Pro, IPv4-first HTTP, Named Pipe diagnostics, DPAPI `CurrentUser` migration, PIN strength, 4-layer `SYSTEM` anti-tamper & Cloud REST), **62 Flutter tests** (Android UI, Auth error mapper, mode persistence, PIN strength, cross-platform TOTP, ShutdownRegistry, Cloud/Self-hosted), **58 Vitest tests** (Web App PWA Auth mapper, mode persistence, PIN strength, TOTP, Backup/Restore secret stripping, Service Worker, Reward Bank), and **21 Node.js tests** (Cloudflare Worker auth, JWT, rate-limit, 15m agreement cooldown, FCM HTTP v1 + Web Push deep-link & token pruning). |
 | ⏱️ **Session Limits, Daily Quotas & Curfews** | Continuous session timer (30m play / 15m break reset) **plus** separate daily totals for **Weekdays (Mon–Fri, default 60m)** and **Weekends (Sat–Sun, default 120m)**, with dedicated weekday and weekend **Curfew** windows (`22:30 – 07:00`). |
 | 📅 **Recurring Weekly Focus Schedules & Educational YouTube** | Configure automatic weekly **Focus Mode ("Giờ học bài")** schedules (Mon–Sun, start–end time) or start one-tap `30 / 45 / 60 / 90` min Focus Mode; **Educational YouTube** lets study videos matching `educationalYoutubeKeywords` play without deducting quota while closing entertainment tabs in **~2 seconds**. |
 | 🧱 **Untrusted Installer & Script Blocking (`DownloadGuard`)** | Blocks unknown `.exe`, `.msi`, and scripts (`.bat`, `.cmd`, `.ps1`, `.vbs`, etc.) launched from **`Downloads`** and **`USB`** drives whenever **Parent Mode** is off. |
 | 📊 **Automatic Weekly Digest & JSON Backup/Restore** | Every **Sunday from 20:00**, compiles a weekly usage & safety summary into a **Bento card** on Device Details plus a **`WEEKLY_DIGEST`** push notification; export/restore rules, quotas, and Focus schedules via `.json` in Tab 4 without overwriting PINs or FCM tokens. |
 | ⭐ **Reward Bank & Parent Role Identity** | Parents grant instant reward minutes (`+15m Homework`, `+15m Reading`, `+10m Chores`) via Firestore Transactions; tag each parent phone (**Dad** / **Mom** / custom) for `lastActionSummary`, and use **Parent Mode** (`30/60/120m`) when parents borrow the PC. |
 | 🛡️ **4-Layer Web Filtering & Anti-Bypass Hardening** | • Family DNS proxy (`1.1.1.3` + `94.140.14.15` + IPv6 `::1`), forced SafeSearch, forced **YouTube Restricted Mode** (`restrictmoderate.youtube.com`, 30s TTL), and **Layer-4 `Ctrl+W`** paired with **Title Whitelist Keywords** (`whitelistTitleKeywords`).<br>• Blocks DoH, Incognito/Guest across **Chrome, Edge, Firefox, Brave, Cốc Cốc**, optional **Opera / Opera GX** blocking, **`VpnShield`**, **Network Clock Tamper Detection**, **45s mute-trap fix**, **20-20-20 Eye Care**, and **PIN-Protected Anti-Uninstall**. |
-| 🛡️ **4-Layer `SYSTEM` Anti-Tamper & Connection Resilience (`v3.2.0`)** | • **Hidden from Startup Apps:** `KidGuard.Service` (`SYSTEM`) launches `KidGuard.Tray` directly into the active user session via `UserSessionTrayLauncher` (`CreateProcessAsUser`), with no `HKLM\...\Run` entry.<br>• **DACL Lock & Watchdog:** `SystemDaclGuard` blocks Stop/End Task even for Administrators; `KidGuardSystemWatchdog` checks every 2 minutes; supports **15-minute Maintenance Unlock** via PIN/TOTP and automatic unlock during OTA updates.<br>• **Network Resilience:** `Ipv4HttpClientFactory` prefers IPv4 (`8s` connect / `25s` request), `60s` Named Pipe diagnostics, **installer leaves system IP/DNS adapter settings untouched**, and Mobile/Web Tab 1 separates stream errors (with **Retry**) from truly empty device lists. |
+| 🛡️ **4-Layer `SYSTEM` Anti-Tamper & Connection Resilience** | • **Hidden from Startup Apps:** `KidGuard.Service` (`SYSTEM`) launches `KidGuard.Tray` directly into the active user session via `UserSessionTrayLauncher` (`CreateProcessAsUser`), with no `HKLM\...\Run` entry.<br>• **DACL Lock & 3-Tier Watchdog:** `SystemDaclGuard` blocks Stop/End Task even for Administrators; 3-tier recovery uses **4s Tray Watchdog** (60s FCM alert cooldown), **1s Service Recovery** (`restart/1000`), and **`KidGuardSystemWatchdog`** (`SYSTEM`, every 2m); supports **15-minute Maintenance Unlock** via PIN/TOTP and automatic unlock during OTA updates.<br>• **Network Resilience:** `Ipv4HttpClientFactory` prefers IPv4 (`8s` connect / `25s` request), `60s` Named Pipe diagnostics, and **the installer does not alter IP or DNS on initial setup; local DNS filtering activates only when web filtering is enabled and automatically restores on uninstall**. |
 
 ---
 
@@ -153,7 +153,7 @@ flowchart LR
 
 ## 📥 Quick Install (Just 2 Files — Zero-JSON Ready)
 
-Everyday parents do **not** need .NET, Flutter, or GitHub Actions. Simply download **2 prebuilt files** from **[GitHub Releases](../../releases)**:
+Everyday parents do **not** need .NET, Flutter, or GitHub Actions. Simply download **2 prebuilt files** from **[GitHub Releases](https://github.com/kazumi27861/KidGuard/releases)**:
 - 💻 **`KidGuard_Setup_Public.exe`** (for the child's Windows 10/11 x64 PC)
 - 📱 **`KidGuard-Parent-Public.apk`** (for the parent's Android phone)
 
@@ -173,7 +173,7 @@ Parents on **iPhone (iOS 16.4+)**, **iPad**, or any desktop browser can open the
 
 1. **On the child's Windows PC:** Run **`KidGuard_Setup_Public.exe`** (1-click setup, no JSON key required). Once installed, the System Tray notifies *"KidGuard đã sẵn sàng — hãy đăng nhập tài khoản phụ huynh"*.
 2. **On the parent's Android phone:** Install and open **`KidGuard-Parent-Public.apk`** → tap **"Dùng ngay trên Cloud miễn phí (0 file JSON)"** → switch to **"Tạo tài khoản mới"** (*Create new account*), enter your Email & Password, and allow notifications.
-3. **Link the PC in 10 seconds:** On the PC, in the *"Liên kết thiết bị KidGuard v3.2.0"* window (or right-click the System Tray shield → **"Đăng nhập / Liên kết tài khoản"**), stay on **"☁️ Dùng ngay — 0 file JSON"**, sign in with the exact same Email & Password (with **"Quên mật khẩu?"** available if you ever need a reset email), enter the PC name, and click **"Lưu & Kích hoạt"**! *(The default PC Parent PIN is **`1234`** — change it in **Tab 4** or use the **Offline 6-Digit One-Time Code (TOTP)** right after linking.)*
+3. **Link the PC in 10 seconds:** On the PC, in the *"Liên kết thiết bị KidGuard v3.2.0"* window (or right-click the System Tray shield → **"Đăng nhập / Liên kết tài khoản"**), stay on **"☁️ Dùng ngay — 0 file JSON"**, sign in with the exact same Email & Password (with **"Quên mật khẩu?"** available if you ever need a reset email), enter the PC name, and click **"Lưu & Kích hoạt"**! *(Set a **custom 4–6 digit PC Parent PIN** in **Tab 4** or enable the **Offline 6-Digit One-Time Code (TOTP)** right after linking.)*
 
 > *(If you are running an unconfigured self-build/fork where `CloudDefaults` has not been populated, the PC Tray and Android app automatically direct you to Option B below.)*
 
@@ -218,7 +218,7 @@ When opening `KidGuard-Parent-Public.apk`:
 2. If **Google Play Protect** shows a scan prompt for an unrecognized developer → tap **`More details`** → **`Install anyway`**.
 
 ### 3. Verify Binary Integrity with `SHA256SUMS.txt` (Recommended)
-Every release on **[GitHub Releases](../../releases)** includes a **`SHA256SUMS.txt`** checksum file. Open **PowerShell** in the folder containing your downloaded files and run:
+Every release on **[GitHub Releases](https://github.com/kazumi27861/KidGuard/releases)** includes a **`SHA256SUMS.txt`** checksum file. Open **PowerShell** in the folder containing your downloaded files and run:
 
 ```powershell
 Get-FileHash .\KidGuard_Setup_Public.exe -Algorithm SHA256
@@ -241,7 +241,7 @@ Compare the 64-character hex output (case-insensitive) against **`SHA256SUMS.txt
 - 📘 **Hướng dẫn sử dụng đầy đủ (Tiếng Việt):** [docs/USER_GUIDE_VI.md](docs/USER_GUIDE_VI.md)
 - ☁️ **5-Minute Maintainer Go-Live Checklist (Vietnamese):** [docs/CLOUD_DEPLOY_GUIDE_VI.md](docs/CLOUD_DEPLOY_GUIDE_VI.md)
 - ⚡ **Cloudflare Worker FCM Relay Deployment Guide (Zero Cost):** [cloud-relay/DEPLOY_EN.md](cloud-relay/DEPLOY_EN.md) | [Tiếng Việt](cloud-relay/DEPLOY_VI.md)
-- 📦 **Precompiled Releases:** [GitHub Releases](../../releases)
+- 📦 **Precompiled Releases:** [GitHub Releases](https://github.com/kazumi27861/KidGuard/releases)
 
 <details>
 <summary>🛠️ For Developers: GitHub Actions or Local Android APK Build</summary>

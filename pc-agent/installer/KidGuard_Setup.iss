@@ -32,6 +32,7 @@ OutputBaseFilename=KidGuard_Setup
 #endif
 Compression=lzma2/ultra64
 SolidCompression=yes
+CloseApplications=no
 WizardStyle=modern
 UninstallDisplayName=KidGuard
 UninstallDisplayIcon={app}\KidGuard.Tray.exe
@@ -60,8 +61,8 @@ FinishedLabelNoIcons=KidGuard đã được cài đặt thành công và đang b
 FinishedLabel=KidGuard đã được cài đặt thành công và đang bảo vệ máy tính của bạn.
 
 [Files]
-Source: "..\publish\KidGuard.Service.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\publish\KidGuard.Tray.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\publish\KidGuard.Service.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace
+Source: "..\publish\KidGuard.Tray.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace
 Source: "setup-actions.ps1"; DestDir: "{app}"; Flags: ignoreversion
 #if HasEmbeddedKey
 Source: "embedded\firebase-admin.json"; DestDir: "{commonappdata}\KidGuard"; DestName: "firebase-admin.json"; Flags: ignoreversion onlyifdoesntexist
@@ -420,9 +421,12 @@ begin
   except
     Log('PrepareToInstall fallback sc/taskkill.');
     Exec('sc.exe', 'stop KidGuardService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Sleep(1500);
+    Exec('taskkill.exe', '/IM KidGuard.Tray.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Sleep(500);
     Exec('taskkill.exe', '/F /IM KidGuard.Tray.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     Exec('taskkill.exe', '/F /IM KidGuard.Service.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Sleep(800);
+    Sleep(1000);
   end;
 end;
 

@@ -443,7 +443,7 @@
                                  Style="{StaticResource KgPasswordBoxStyle}"
                                  Margin="0,0,0,6"
                                  KeyDown="PinPasswordBox_KeyDown" />
-                    <TextBlock Text="Mặc định ban đầu là 1234 nếu bạn chưa đổi PIN trên điện thoại."
+                    <TextBlock Text="Nhập mã PIN phụ huynh riêng đã thiết lập trên điện thoại (hoặc bật Chỉ dùng mã 1 lần TOTP 6 số)."
                                FontSize="11.5"
                                Foreground="#64748B"
                                Margin="0,0,0,10" />

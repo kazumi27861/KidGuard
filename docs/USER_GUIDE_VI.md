@@ -69,7 +69,7 @@
 
 - **Dùng song song 2 điện thoại (Bố và Mẹ):** Bố dùng Android còn Mẹ dùng iPhone (hoặc cả hai dùng cùng hệ điều hành) chỉ cần đăng nhập **chung 1 tài khoản Email & Mật khẩu**, sau đó vào **Tab 4 (Cài đặt)** đặt vai trò **Bố** / **Mẹ** để biết ai vừa duyệt giờ.
 - **Phân biệt rõ 2 loại mã khóa để không nhầm:**
-  1. **Mã PIN phụ huynh trên PC (mặc định là `1234`):** Dùng để mở *Chế độ Bố/mẹ dùng máy* hoặc *Mở khóa bảo vệ để gỡ/bảo trì* ngay trên máy tính. **Hãy đổi ngay mã này ở Tab 4**, hoặc bật tùy chọn **Chỉ dùng mã 1 lần TOTP 6 số** để chống con nhìn trộm.
+  1. **Mã PIN phụ huynh trên PC (tự đặt 4–6 số riêng):** Dùng để mở *Chế độ Bố/mẹ dùng máy* hoặc *Mở khóa bảo vệ để gỡ/bảo trì* ngay trên máy tính. Thiết lập ngay mã PIN riêng khó đoán ở **Tab 4** (hệ thống từ chối mã yếu khi tạo mới), hoặc bật tùy chọn **Chỉ dùng mã 1 lần TOTP 6 số** để chống con nhìn trộm.
   2. **Khóa ứng dụng trên điện thoại:** Dùng **Vân tay / Khuôn mặt / PIN riêng của điện thoại** (trên iPhone PWA là mã PIN 4 số riêng trên trình duyệt) để con không tự bấm cho thêm giờ nếu cầm điện thoại của bố/mẹ.
 - **Mẹo bảo mật Windows rất nên làm:** Nên tạo một **tài khoản Windows Standard User (người dùng thường)** riêng cho con và giữ mật khẩu cho tài khoản **Administrator** của bố/mẹ. Khi con không có quyền quản trị máy tính, khả năng chống lách và chống gỡ cài đặt sẽ đạt mức cao nhất.
 
@@ -167,7 +167,7 @@ Dành cho gia đình muốn tự sở hữu 100% cơ sở dữ liệu trên tài
 
 ### Bước 1: Cài đặt & Liên kết trên PC
 1. Đặt `firebase-admin.json` cạnh `KidGuard_Setup_Public.exe` rồi chạy cài đặt, **hoặc** cài trước rồi mở cửa sổ **Liên kết thiết bị** → chọn tab **Chế độ nâng cao: Dùng Firebase riêng** → bấm **Chọn tệp...** để nạp `firebase-admin.json`.
-2. Nhập mã PIN phụ huynh (mặc định `1234`), chọn **Đăng ký máy tính mới** (hoặc thay thế máy đã có) → **Lưu & Kích hoạt**.
+2. Nhập mã PIN phụ huynh đã thiết lập, chọn **Đăng ký máy tính mới** (hoặc thay thế máy đã có) → **Lưu & Kích hoạt**.
 3. *Triển khai ngầm nhiều máy:* đặt `firebase-admin.json` cạnh bộ cài và chạy `pc-agent\installer\Cai-Dat-An-Hoan-Toan.bat` (hoặc `releases\PC\Cai-Dat-An-Hoan-Toan.bat`) với quyền Administrator.
 
 ### Bước 2: Kết nối Android (Mã QR 2 giây hoặc JSON)

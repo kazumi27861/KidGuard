@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { firebaseClient } from '../services/firebaseClient';
+import {
+  DEFAULT_PIN_SHA256,
+  isLegacyWeakPinHash,
+  isWeakPin,
+  validateNewParentPin,
+} from '../utils/defaults';
 import { formatFirebaseError } from '../utils/firebaseErrorFormatter';
 
 describe('formatFirebaseError (web-app auth mapping)', () => {
@@ -29,5 +35,18 @@ describe('firebaseClient mode persistence', () => {
   it('defaults to cloud_shared and reads stored mode safely when localStorage is absent', () => {
     expect(firebaseClient.connectionMode).toBe('cloud_shared');
     expect(firebaseClient.getStoredConnectionMode()).toBeNull();
+  });
+});
+
+describe('parent PIN strength validation', () => {
+  it('rejects weak/default PINs on new setup and flags legacy 1234 hash', () => {
+    expect(isWeakPin('1234')).toBe(true);
+    expect(validateNewParentPin('1234')).not.toBeNull();
+    expect(validateNewParentPin('0000')).not.toBeNull();
+    expect(validateNewParentPin('1111')).not.toBeNull();
+    expect(validateNewParentPin('123')).not.toBeNull();
+    expect(validateNewParentPin('2580')).toBeNull();
+    expect(isLegacyWeakPinHash(DEFAULT_PIN_SHA256)).toBe(true);
+    expect(isLegacyWeakPinHash('deadbeef')).toBe(false);
   });
 });

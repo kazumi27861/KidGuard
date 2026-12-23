@@ -595,7 +595,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
 
     try {
-      final newPin = _newPinController.text;
+      final newPin = _newPinController.text.trim();
+      final validationError = AppLockService.validateNewParentPin(newPin);
+      if (validationError != null) {
+        setState(() {
+          _isSavingPin = false;
+        });
+        if (!mounted) {
+          return;
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(validationError)),
+        );
+        return;
+      }
       await FirestoreService.instance.updateParentPin(newPin);
       await AppLockService.instance.cacheParentPinHash(
         AppLockService.hashPin(newPin),

@@ -50,15 +50,15 @@ function Write-InstallLog {
 }
 
 function Invoke-PreInstall {
-    Write-InstallLog 'Bat dau PreInstall: dung KidGuardService va tat KidGuard.Tray...'
+    Write-InstallLog 'Bat dau PreInstall: dung em KidGuardService va tat KidGuard.Tray...'
 
     $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
     if ($null -ne $svc) {
         if ($svc.Status -ne [System.ServiceProcess.ServiceControllerStatus]::Stopped) {
             try {
-                Stop-Service -Name $ServiceName -Force -Confirm:$false -ErrorAction SilentlyContinue
+                Stop-Service -Name $ServiceName -Confirm:$false -ErrorAction SilentlyContinue
                 $svc.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Stopped, [TimeSpan]::FromSeconds(10))
-                Write-InstallLog "Da dung dich vu $ServiceName."
+                Write-InstallLog "Da dung em dich vu $ServiceName."
             }
             catch {
                 & sc.exe stop $ServiceName | Out-Null
@@ -71,15 +71,27 @@ function Invoke-PreInstall {
         }
     }
 
+    # Gui tin hieu dong em cho KidGuard.Tray truoc khi dung taskkill /F
+    $trayProcs = Get-Process -Name 'KidGuard.Tray' -ErrorAction SilentlyContinue
+    if ($null -ne $trayProcs) {
+        foreach ($tp in $trayProcs) {
+            try {
+                $null = $tp.CloseMainWindow()
+            }
+            catch { }
+        }
+        Start-Sleep -Milliseconds 1000
+    }
+
     foreach ($procName in @('KidGuard.Tray', 'KidGuard.Service')) {
         $procs = Get-Process -Name $procName -ErrorAction SilentlyContinue
         if ($null -ne $procs) {
             $procs | Stop-Process -Force -Confirm:$false -ErrorAction SilentlyContinue
-            Write-InstallLog "Da tat tien trinh $procName."
+            Write-InstallLog "Da tat cuong buc tien trinh con sot: $procName."
         }
     }
 
-    Start-Sleep -Milliseconds 800
+    Start-Sleep -Milliseconds 1500
     Write-InstallLog 'Hoan tat PreInstall.'
 }
 
@@ -215,10 +227,13 @@ function Invoke-Install {
         Write-InstallLog "Da khoa cung quyen truy cap chi danh cho SYSTEM & Administrators tren '$TargetFirebaseKeyPath' (icacls exit=$LASTEXITCODE)."
     }
 
-    # Khoa cung tep cloud_session.dat (DPAPI): chi SYSTEM va Administrators duoc phep truy cap
-    if (Test-Path -LiteralPath $CloudSessionPath) {
-        & icacls.exe $CloudSessionPath /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
-        Write-InstallLog "Da khoa cung quyen truy cap chi danh cho SYSTEM & Administrators tren '$CloudSessionPath' (icacls exit=$LASTEXITCODE)."
+    # Khoa cung tep bi mat DPAPI (cloud_session.dat, totp_secret.dat): CHI NT AUTHORITY\SYSTEM duoc phep truy cap
+    $TotpSecretPath = Join-Path $DataDir 'totp_secret.dat'
+    foreach ($secretDatPath in @($CloudSessionPath, $TotpSecretPath)) {
+        if (Test-Path -LiteralPath $secretDatPath) {
+            & icacls.exe $secretDatPath /inheritance:r /grant:r '*S-1-5-18:F' | Out-Null
+            Write-InstallLog "Da khoa cung quyen SYSTEM-only tren '$secretDatPath' (icacls exit=$LASTEXITCODE)."
+        }
     }
 
     # Xoa file token mo khoa cu (neu con sot) de bat che do bao ve ngay sau khi cai dat

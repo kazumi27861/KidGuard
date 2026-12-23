@@ -42,7 +42,7 @@ import {
   webPushService,
 } from '../services/webPushService';
 import type { GlobalConfig } from '../types/models';
-import { buildBackupJson } from '../utils/defaults';
+import { buildBackupJson, isLegacyWeakPinHash, validateNewParentPin } from '../utils/defaults';
 import { parseFirebaseConfigInput } from '../utils/firebaseConfigParser';
 import { formatFirebaseError } from '../utils/firebaseErrorFormatter';
 
@@ -490,8 +490,9 @@ export function SettingsScreen({
   const handleUpdatePcPin = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = pcPinNew.trim();
-    if (trimmed.length < 4) {
-      onShowToast('Mã PIN phụ huynh PC phải có ít nhất 4 ký tự.');
+    const validationError = validateNewParentPin(trimmed);
+    if (validationError) {
+      onShowToast(validationError);
       return;
     }
     if (trimmed !== pcPinConfirm.trim()) {
@@ -1226,6 +1227,12 @@ export function SettingsScreen({
           </summary>
 
           <form onSubmit={handleUpdatePcPin} className="space-y-3">
+            {!globalConfig.requireOneTimeCodeOnPc &&
+              (!globalConfig.parentPinHash || isLegacyWeakPinHash(globalConfig.parentPinHash)) && (
+                <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                  Mã PIN phụ huynh đang trống hoặc dùng mã mặc định dễ đoán. Vui lòng đặt mã PIN riêng (4–6 số) hoặc bật <strong>Chỉ dùng mã 1 lần TOTP 6 số</strong> để bảo mật tốt hơn.
+                </div>
+              )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <input
                 type="password"
