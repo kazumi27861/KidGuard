@@ -11,7 +11,7 @@
 [Setup]
 AppId={{8C9E5A3B-4E12-4F7D-9B21-6A5E0F3C1D84}
 AppName=KidGuard
-AppVersion=3.2.0
+AppVersion=3.2.1
 AppPublisher=KidGuard
 DefaultDirName={autopf}\KidGuard
 DisableWelcomePage=yes

@@ -17,7 +17,7 @@ KidGuard is built to help families manage screen time and filter harmful content
 - Install a keylogger or any global keyboard/mouse hook.
 - Read personal messages, emails, chat logs, passwords, or private documents.
 - Track GPS location or physical movements.
-- Upload full browsing histories to the cloud — only active app names, screen-time durations, and **blocked** domain/file events are synced.
+- Upload full browsing histories to the cloud — only active app names (or short-video platform labels such as `Facebook Reels` / `YouTube Shorts` classified strictly in RAM via Windows UI Automation without saving or sending full URLs), screen-time durations, and **blocked** domain/file events are synced.
 - Bundle any hidden telemetry, analytics SDKs, or advertising trackers.
 - Require closed-source cloud servers — every family's data is strictly isolated under `/families/{uid}/...` in `cloud_shared` mode, or stored 100% inside the family's own Firebase Spark project in `self_hosted` mode.
 

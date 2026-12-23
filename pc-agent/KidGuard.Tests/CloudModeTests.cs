@@ -40,7 +40,7 @@ public sealed class CloudModeTests : IDisposable
     [Fact]
     public void AppVersion_Is310_AndCompiledCloudDefaults_AreConsistent()
     {
-        Assert.Equal("3.2.0", KidGuardConstants.AppVersion);
+        Assert.Equal("3.2.1", KidGuardConstants.AppVersion);
         Assert.Equal(@"C:\ProgramData\KidGuard\cloud_session.dat", KidGuardConstants.CloudSessionPath);
         bool expectedConfigured = CloudDefaults.IsConfiguredValues(
             CloudDefaults.ProjectId,

@@ -140,6 +140,7 @@ public sealed class ActivityMonitor : IDisposable
     private readonly DailyStatsManager? _dailyStatsManager;
     private readonly Func<bool>? _isParentModeActive;
     private readonly Func<TimeSpan>? _getHeartbeatInterval;
+    private readonly Func<IntPtr, string, string?> _getActiveBrowserUrl;
     private readonly ConcurrentDictionary<string, DateTime> _tamperCooldowns = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, DateTime> _perAppExceededNotifyCooldowns = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _perAppWarnedKeys = new(StringComparer.OrdinalIgnoreCase);
@@ -180,13 +181,15 @@ public sealed class ActivityMonitor : IDisposable
         Func<DeviceStatus?>? getDeviceStatus = null,
         DailyStatsManager? dailyStatsManager = null,
         Func<bool>? isParentModeActive = null,
-        Func<TimeSpan>? getHeartbeatInterval = null)
+        Func<TimeSpan>? getHeartbeatInterval = null,
+        Func<IntPtr, string, string?>? getActiveBrowserUrl = null)
     {
         _getConfig = getConfig ?? throw new ArgumentNullException(nameof(getConfig));
         _getDeviceStatus = getDeviceStatus;
         _dailyStatsManager = dailyStatsManager;
         _isParentModeActive = isParentModeActive;
         _getHeartbeatInterval = getHeartbeatInterval;
+        _getActiveBrowserUrl = getActiveBrowserUrl ?? BrowserUrlReader.TryGetActiveUrl;
     }
 
     public event Action<ActivitySnapshot>? SnapshotUpdated;
@@ -495,13 +498,22 @@ public sealed class ActivityMonitor : IDisposable
             }
         }
 
+        string? activeBrowserUrl = isBrowser && !isAlwaysAllowed
+            ? _getActiveBrowserUrl(windowInfo.WindowHandle, windowTitle)
+            : null;
+        string? matchedShortVideo = ShortVideoUrlClassifier.Classify(activeBrowserUrl);
+        bool isYouTubeShorts = string.Equals(
+            matchedShortVideo,
+            ShortVideoUrlClassifier.LabelYouTubeShorts,
+            StringComparison.Ordinal);
+
         DeviceStatus? deviceStatus = _getDeviceStatus?.Invoke();
         bool isFocusModeActive = !parentModeActive
             && deviceStatus?.IsFocusModeActive(NetworkTimeService.Instance.GetTrustedUtcNow()) == true;
         bool allowEducationalYoutubeInFocus = deviceStatus?.AllowEducationalYoutubeInFocus == true;
 
         bool exemptEducationalYoutube = false;
-        if (isFocusModeActive && allowEducationalYoutubeInFocus && isBrowser && !string.IsNullOrWhiteSpace(windowTitle)
+        if (isFocusModeActive && allowEducationalYoutubeInFocus && isBrowser && !isYouTubeShorts && !string.IsNullOrWhiteSpace(windowTitle)
             && TryParseYouTubeTab(windowTitle, out _, out bool isGenericYouTubeNav))
         {
             bool isAllowedEduYoutube = isGenericYouTubeNav
@@ -551,10 +563,13 @@ public sealed class ActivityMonitor : IDisposable
             ResetPendingNonEduYoutube();
         }
 
-        string? matchedWebKeyword = !isAlwaysAllowed && !exemptEducationalYoutube && isBrowser && !string.IsNullOrWhiteSpace(windowTitle)
-            ? config.MonitoredWebKeywords.FirstOrDefault(keyword =>
-                !string.IsNullOrWhiteSpace(keyword)
-                && windowTitle.Contains(keyword.Trim(), StringComparison.OrdinalIgnoreCase))
+        string? matchedWebKeyword = !isAlwaysAllowed && !exemptEducationalYoutube && isBrowser
+            ? matchedShortVideo
+                ?? (!string.IsNullOrWhiteSpace(windowTitle)
+                    ? config.MonitoredWebKeywords.FirstOrDefault(keyword =>
+                        !string.IsNullOrWhiteSpace(keyword)
+                        && windowTitle.Contains(keyword.Trim(), StringComparison.OrdinalIgnoreCase))
+                    : null)
             : null;
         bool isMonitoredBrowser = matchedWebKeyword is not null;
 
