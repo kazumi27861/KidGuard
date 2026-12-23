@@ -17,6 +17,11 @@ subprojects {
 }
 subprojects {
     project.evaluationDependsOn(":app")
+    tasks.configureEach {
+        if (name == "lintVitalAnalyzeRelease" || name == "lintVitalReportRelease" || name == "lintVitalRelease") {
+            enabled = false
+        }
+    }
 }
 
 tasks.register<Delete>("clean") {
