@@ -40,7 +40,7 @@ public sealed class CloudModeTests : IDisposable
     [Fact]
     public void AppVersion_Is310_AndCompiledCloudDefaults_AreConsistent()
     {
-        Assert.Equal("3.2.1", KidGuardConstants.AppVersion);
+        Assert.Equal("3.2.2", KidGuardConstants.AppVersion);
         Assert.Equal(@"C:\ProgramData\KidGuard\cloud_session.dat", KidGuardConstants.CloudSessionPath);
         bool expectedConfigured = CloudDefaults.IsConfiguredValues(
             CloudDefaults.ProjectId,
@@ -572,7 +572,7 @@ public sealed class CloudModeTests : IDisposable
             Assert.True(signedIn.IsCloudSharedMode);
             Assert.Equal("fam_uid_42", signedIn.CloudFamilyUid);
             Assert.Equal("families/fam_uid_42/config/global", bridge.PathProvider.GlobalConfigDocumentPath);
-            Assert.Equal(TimeSpan.FromSeconds(30), bridge.RecommendedHeartbeatInterval);
+            Assert.Equal(TimeSpan.FromSeconds(15), bridge.RecommendedHeartbeatInterval);
             Assert.False(File.Exists(localConfig.FirebaseCredentialPath));
             Assert.True(File.Exists(sessionPath));
 

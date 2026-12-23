@@ -85,9 +85,12 @@ public partial class StatusWindow : Window
         if (snapshot is not null)
         {
             string appName = string.IsNullOrWhiteSpace(snapshot.CurrentApp) ? "(Không có)" : snapshot.CurrentApp;
+            string detectedTag = string.IsNullOrWhiteSpace(snapshot.DetectedLabel)
+                ? string.Empty
+                : $" [{snapshot.DetectedLabel}]";
             CurrentActivityText.Text = string.IsNullOrWhiteSpace(snapshot.CurrentWindowTitle)
-                ? appName
-                : $"{appName} — {snapshot.CurrentWindowTitle}";
+                ? $"{appName}{detectedTag}"
+                : $"{appName}{detectedTag} — {snapshot.CurrentWindowTitle}";
 
             string bonusSuffix = snapshot.BonusSeconds > 0 ? $" (+{snapshot.BonusSeconds / 60}p thưởng)" : string.Empty;
             ActiveTimeText.Text = $"{snapshot.ActiveSeconds / 60} phút ({snapshot.ActiveSeconds}s) / {snapshot.LimitSeconds / 60} phút{bonusSuffix}";

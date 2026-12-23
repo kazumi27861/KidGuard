@@ -9,6 +9,10 @@ namespace KidGuard.Tray.Services;
 internal static class BrowserUrlReader
 {
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMilliseconds(1500);
+    private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(1000);
+    private const int MaxVisitedNodes = 400;
+    private const int MaxTreeDepth = 12;
+
     private static readonly object CacheLock = new();
 
     private static IntPtr _cachedHwnd;
@@ -27,7 +31,23 @@ internal static class BrowserUrlReader
         "url bar"
     ];
 
-    public static string? TryGetActiveUrl(IntPtr hwnd, string windowTitle)
+    public static string? TryGetActiveUrl(IntPtr hwnd, string processAndTitle)
+    {
+        if (string.IsNullOrEmpty(processAndTitle))
+        {
+            return TryGetActiveUrl(hwnd, string.Empty, string.Empty);
+        }
+
+        int sepIdx = processAndTitle.IndexOf('\0');
+        if (sepIdx >= 0)
+        {
+            return TryGetActiveUrl(hwnd, processAndTitle[..sepIdx], processAndTitle[(sepIdx + 1)..]);
+        }
+
+        return TryGetActiveUrl(hwnd, string.Empty, processAndTitle);
+    }
+
+    public static string? TryGetActiveUrl(IntPtr hwnd, string processName, string windowTitle)
     {
         if (hwnd == IntPtr.Zero)
         {
@@ -38,6 +58,7 @@ internal static class BrowserUrlReader
         lock (CacheLock)
         {
             if (_cachedHwnd == hwnd
+                && !string.IsNullOrEmpty(_cachedUrl)
                 && string.Equals(_cachedTitle, windowTitle, StringComparison.Ordinal)
                 && (nowUtc - _cachedAtUtc) < CacheTtl)
             {
@@ -45,20 +66,41 @@ internal static class BrowserUrlReader
             }
         }
 
-        string? url = ReadAddressBarUrlSafe(hwnd);
+        bool isFirefoxFamily = IsFirefoxProcess(processName);
+        string? url = ReadAddressBarUrlSafe(hwnd, isFirefoxFamily);
 
         lock (CacheLock)
         {
-            _cachedHwnd = hwnd;
-            _cachedTitle = windowTitle;
-            _cachedUrl = url;
-            _cachedAtUtc = nowUtc;
+            if (!string.IsNullOrEmpty(url))
+            {
+                _cachedHwnd = hwnd;
+                _cachedTitle = windowTitle;
+                _cachedUrl = url;
+                _cachedAtUtc = nowUtc;
+            }
+            else if (_cachedHwnd == hwnd)
+            {
+                _cachedUrl = null;
+                _cachedAtUtc = DateTime.MinValue;
+            }
         }
 
         return url;
     }
 
-    private static string? ReadAddressBarUrlSafe(IntPtr hwnd)
+    private static bool IsFirefoxProcess(string processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName))
+        {
+            return false;
+        }
+
+        return processName.Contains("firefox", StringComparison.OrdinalIgnoreCase)
+            || processName.Contains("librewolf", StringComparison.OrdinalIgnoreCase)
+            || processName.Contains("waterfox", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? ReadAddressBarUrlSafe(IntPtr hwnd, bool isFirefoxFamily)
     {
         try
         {
@@ -68,7 +110,7 @@ internal static class BrowserUrlReader
             {
                 try
                 {
-                    result = ReadAddressBarUrlCore(hwnd);
+                    result = ReadAddressBarUrlCore(hwnd, isFirefoxFamily);
                 }
                 catch
                 {
@@ -76,7 +118,7 @@ internal static class BrowserUrlReader
                 }
             });
 
-            if (readTask.Wait(TimeSpan.FromMilliseconds(350)))
+            if (readTask.Wait(Timeout))
             {
                 return result;
             }
@@ -89,7 +131,7 @@ internal static class BrowserUrlReader
         return null;
     }
 
-    private static string? ReadAddressBarUrlCore(IntPtr hwnd)
+    private static string? ReadAddressBarUrlCore(IntPtr hwnd, bool isFirefoxFamily)
     {
         AutomationElement? root = AutomationElement.FromHandle(hwnd);
         if (root is null)
@@ -97,45 +139,69 @@ internal static class BrowserUrlReader
             return null;
         }
 
-        // Fast path for Firefox (AutomationId = "urlbar-input")
-        AutomationElement? firefoxUrlBar = root.FindFirst(
-            TreeScope.Descendants,
-            new AndCondition(
-                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
-                new PropertyCondition(AutomationElement.AutomationIdProperty, "urlbar-input")));
-        if (TryExtractValue(firefoxUrlBar, out string? firefoxUrl))
+        // Only query Firefox's urlbar-input on Firefox-family browsers; running FindFirst(Descendants)
+        // on Chromium browsers traverses the entire page DOM (e.g. Facebook) and times out.
+        if (isFirefoxFamily)
         {
-            return firefoxUrl;
+            AutomationElement? firefoxUrlBar = root.FindFirst(
+                TreeScope.Descendants,
+                new AndCondition(
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
+                    new PropertyCondition(AutomationElement.AutomationIdProperty, "urlbar-input")));
+            if (TryExtractValue(firefoxUrlBar, out string? firefoxUrl))
+            {
+                return firefoxUrl;
+            }
         }
 
-        // Chromium family (Chrome, Edge, Brave, Cốc Cốc, Opera): look for toolbar Edit controls.
-        AutomationElementCollection? editControls = root.FindAll(
-            TreeScope.Descendants,
-            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
-        if (editControls is null || editControls.Count == 0)
-        {
-            return null;
-        }
+        // Chromium family (Chrome, Edge, Brave, Cốc Cốc, Opera):
+        // Walk the UI Automation control tree while explicitly skipping ControlType.Document
+        // so we never descend into the web page DOM (finishes in ~15-220ms even on heavy SPAs).
+        TreeWalker walker = TreeWalker.ControlViewWalker;
+        var stack = new Stack<(AutomationElement Element, int Depth)>();
+        stack.Push((root, 0));
 
         string? fallbackCandidate = null;
-        foreach (AutomationElement element in editControls)
+        int visited = 0;
+
+        while (stack.Count > 0 && visited < MaxVisitedNodes)
         {
+            (AutomationElement element, int depth) = stack.Pop();
+            visited++;
+
             try
             {
-                string name = element.Current.Name ?? string.Empty;
-                if (!TryExtractValue(element, out string? value) || string.IsNullOrWhiteSpace(value))
+                ControlType controlType = element.Current.ControlType;
+                if (controlType == ControlType.Document)
                 {
                     continue;
                 }
 
-                if (MatchesAddressBarName(name))
+                if (controlType == ControlType.Edit)
                 {
-                    return value;
+                    string name = element.Current.Name ?? string.Empty;
+                    if (TryExtractValue(element, out string? value) && !string.IsNullOrWhiteSpace(value))
+                    {
+                        if (MatchesAddressBarName(name))
+                        {
+                            return value;
+                        }
+
+                        if (fallbackCandidate is null && LooksLikeUrlValue(value))
+                        {
+                            fallbackCandidate = value;
+                        }
+                    }
                 }
 
-                if (fallbackCandidate is null && LooksLikeUrlValue(value))
+                if (depth < MaxTreeDepth)
                 {
-                    fallbackCandidate = value;
+                    AutomationElement? child = walker.GetFirstChild(element);
+                    while (child is not null)
+                    {
+                        stack.Push((child, depth + 1));
+                        child = walker.GetNextSibling(child);
+                    }
                 }
             }
             catch

@@ -23,7 +23,8 @@ public sealed record ActivitySnapshot(
     bool IsFocusModeGameBlocked = false,
     bool IsDailyQuotaExhausted = false,
     int DailyTotalActiveSeconds = 0,
-    int DailyLimitMinutes = 0);
+    int DailyLimitMinutes = 0,
+    string DetectedLabel = "");
 
 /// <summary>
 /// Event payload emitted when Layer 4 closes a browser tab matching blockedTitleKeywords.
@@ -154,6 +155,7 @@ public sealed class ActivityMonitor : IDisposable
 
     private string _currentApp = string.Empty;
     private string _currentWindowTitle = string.Empty;
+    private string _currentDetectedLabel = string.Empty;
     private int _activeSeconds;
     private int _breakSeconds;
     private int _bonusSeconds;
@@ -499,7 +501,7 @@ public sealed class ActivityMonitor : IDisposable
         }
 
         string? activeBrowserUrl = isBrowser && !isAlwaysAllowed
-            ? _getActiveBrowserUrl(windowInfo.WindowHandle, windowTitle)
+            ? _getActiveBrowserUrl(windowInfo.WindowHandle, $"{processName}\0{windowTitle}")
             : null;
         string? matchedShortVideo = ShortVideoUrlClassifier.Classify(activeBrowserUrl);
         bool isYouTubeShorts = string.Equals(
@@ -623,6 +625,7 @@ public sealed class ActivityMonitor : IDisposable
 
             _currentApp = processName;
             _currentWindowTitle = windowTitle;
+            _currentDetectedLabel = matchedShortVideo ?? string.Empty;
             _isEntertainmentOpen = isEntertainmentOpen;
             _isCountingActive = isCountingActive;
             bool focusChanged = isFocusModeGameBlocked != _isFocusModeGameBlocked;
@@ -1017,7 +1020,8 @@ public sealed class ActivityMonitor : IDisposable
             _isFocusModeGameBlocked,
             _isDailyQuotaExhausted,
             dailyTotalActiveSeconds,
-            dailyLimitMinutes);
+            dailyLimitMinutes,
+            _currentDetectedLabel);
     }
 
     private int ComputeLimitSecondsLocked(int maxContinuousMinutes)
