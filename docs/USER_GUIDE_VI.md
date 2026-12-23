@@ -2,7 +2,7 @@
 
 [🇬🇧 English Guide](USER_GUIDE_EN.md) | [🏠 Trang chủ](../README.md) | [🌐 Web App iPhone/iPad](https://kidguard.pages.dev) | [🛡️ Bảo mật](../SECURITY.md) | [❓ Câu hỏi thường gặp](FAQ.md) | [📊 So sánh](COMPARISON.md) | [📡 Chặn DNS Router](ROUTER_SETUP.md) | [🔐 Xác minh bản cài](REPRODUCIBLE_BUILDS.md)
 
-> **Phiên bản:** PC Agent `v3.2.0` | Android App `v3.2.0+15` | Web App PWA `v3.2.0`  
+> **Phiên bản:** PC Agent `v3.2.2` | Android App `v3.2.0+15` | Web App PWA `v3.2.0`  
 > **Chế độ kết nối:** **Cloud Gia Đình** *(Mặc định — không cần file cấu hình)* | **Tự chủ Firebase riêng** *(Nâng cao)*
 
 ---
@@ -65,7 +65,7 @@
 1. Trên máy tính của con, tại cửa sổ **Liên kết thiết bị KidGuard** *(hoặc nhấp chuột phải vào biểu tượng khiên dưới khay hệ thống → **Đăng nhập / Liên kết tài khoản**)*:
    - Chọn **Dùng ngay — 0 file JSON** → nhập đúng **Email & Mật khẩu** vừa tạo trên điện thoại → bấm **Đăng nhập** *(có sẵn nút **Quên mật khẩu?** để đặt lại qua email)*.
 2. Chọn **Đăng ký máy tính mới** (đặt tên dễ nhớ như `PC Phong Hoc - Be Minh` và giữ tùy chọn cố định theo phần cứng để không sinh máy trùng khi cài lại Windows) → bấm **Lưu & Kích hoạt**.
-3. **Hoàn tất!** Máy tính tự đồng bộ trạng thái nền mỗi **30 giây** ở chế độ Cloud Gia Đình (**15 giây** ở chế độ Tự chủ riêng) và gửi cảnh báo tức thì ngay khi mở ứng dụng khác, đổi trạng thái hoặc phát hiện truy cập bị chặn.
+3. **Hoàn tất!** Máy tính tự kiểm tra lệnh khóa / duyệt xin phép / cài đặt mới mỗi **10 giây** ở chế độ Cloud Gia Đình và gửi cập nhật thời gian sử dụng mỗi **15 giây** (kèm cảnh báo tức thì ngay khi đổi ứng dụng, đổi trạng thái hoặc phát hiện truy cập bị chặn). Từ `v3.2.2`, PC còn tự đếm riêng các trang video ngắn (**Facebook Reels**, **Facebook Watch**, **Instagram Reels**, **TikTok**, **YouTube Shorts**) bằng cách kiểm tra URL thanh địa chỉ **chỉ trong RAM** mà không tính nhầm Facebook bảng tin, nhóm hay chat học tập.
 
 - **Dùng song song 2 điện thoại (Bố và Mẹ):** Bố dùng Android còn Mẹ dùng iPhone (hoặc cả hai dùng cùng hệ điều hành) chỉ cần đăng nhập **chung 1 tài khoản Email & Mật khẩu**, sau đó vào **Tab 4 (Cài đặt)** đặt vai trò **Bố** / **Mẹ** để biết ai vừa duyệt giờ.
 - **Phân biệt rõ 2 loại mã khóa để không nhầm:**
