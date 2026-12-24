@@ -65,6 +65,11 @@ public static class KidGuardConstants
     public const string NotificationTypeApprovalRequest = "APPROVAL_REQUEST";
 
     public const string AppVersion = "3.2.3";
+#if KIDGUARD_INTERNAL_ONLY
+    public const bool IsInternalOnlyBuild = true;
+#else
+    public const bool IsInternalOnlyBuild = false;
+#endif
     public const string GitHubRepo = "kazumi27861/KidGuard";
 
     public const string SecurityAlertCategory = "Cảnh báo bảo mật";

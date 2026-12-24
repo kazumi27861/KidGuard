@@ -358,7 +358,19 @@ public partial class LoginWindow : Window
             _currentAuthState = _firebaseBridge.GetAuthState();
         }
 
-        if (autoSelectMode && _currentAuthState is { IsCloudSharedMode: false, IsInitialized: true })
+        bool hasSelfHostedKey = (!string.IsNullOrWhiteSpace(_localConfig.FirebaseCredentialPath)
+                && File.Exists(_localConfig.FirebaseCredentialPath))
+            || File.Exists(KidGuardConstants.DefaultFirebaseCredentialPath);
+        bool isExplicitCloud = _currentAuthState is { IsCloudSharedMode: true, IsAuthenticated: true }
+            || string.Equals(_localConfig.ConnectionMode?.Trim(), KidGuardConstants.ConnectionModeCloudShared, StringComparison.OrdinalIgnoreCase);
+
+        if (KidGuardConstants.IsInternalOnlyBuild)
+        {
+            CloudModeTab.Visibility = Visibility.Collapsed;
+            SelfHostedModeTab.IsChecked = true;
+        }
+        else if (autoSelectMode && ((_currentAuthState is { IsCloudSharedMode: false, IsInitialized: true })
+            || (hasSelfHostedKey && !isExplicitCloud)))
         {
             SelfHostedModeTab.IsChecked = true;
         }

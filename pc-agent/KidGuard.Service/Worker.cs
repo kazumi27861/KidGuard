@@ -1580,8 +1580,7 @@ public sealed class Worker : BackgroundService
         {
             await Task.Delay(AutoUpdateInitialDelay, stoppingToken).ConfigureAwait(false);
 
-            if (!stoppingToken.IsCancellationRequested
-                && (_firebaseBridge?.CurrentConfig.AutoUpdatePc ?? true))
+            if (!stoppingToken.IsCancellationRequested && ShouldRunPublicOtaUpdate())
             {
                 await _autoUpdateService.CheckAndApplyUpdateIfAvailableAsync(stoppingToken).ConfigureAwait(false);
             }
@@ -1594,7 +1593,7 @@ public sealed class Worker : BackgroundService
                     break;
                 }
 
-                if (_firebaseBridge?.CurrentConfig.AutoUpdatePc ?? true)
+                if (ShouldRunPublicOtaUpdate())
                 {
                     await _autoUpdateService.CheckAndApplyUpdateIfAvailableAsync(stoppingToken).ConfigureAwait(false);
                 }
@@ -1604,6 +1603,34 @@ public sealed class Worker : BackgroundService
         {
             // Normal shutdown
         }
+    }
+
+    private bool ShouldRunPublicOtaUpdate()
+    {
+        if (KidGuardConstants.IsInternalOnlyBuild)
+        {
+            return false;
+        }
+
+        if (!(_firebaseBridge?.CurrentConfig.AutoUpdatePc ?? true))
+        {
+            return false;
+        }
+
+        // Do not overwrite internal self-hosted installations (with embedded firebase-admin.json)
+        // using public GitHub Release installers.
+        if (!(_firebaseBridge?.IsCloudSharedMode ?? false))
+        {
+            string keyPath = !string.IsNullOrWhiteSpace(_localConfig?.FirebaseCredentialPath)
+                ? _localConfig.FirebaseCredentialPath
+                : KidGuardConstants.DefaultFirebaseCredentialPath;
+            if (File.Exists(keyPath))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static string BuildSourceSignature(IEnumerable<BlocklistSource> sources)

@@ -604,27 +604,29 @@ class _LoginScreenState extends State<LoginScreen> {
                             );
                           },
                         ),
-                        TextButton.icon(
-                          onPressed: _isLoading
-                              ? null
-                              : () async {
-                                  await Navigator.of(context).push<bool>(
-                                    MaterialPageRoute<bool>(
-                                      builder: (_) => const FirebaseSetupScreen(
-                                        allowBack: true,
+                        if (!FirebaseConfigService.internalSelfHostedOnly)
+                          TextButton.icon(
+                            onPressed: _isLoading
+                                ? null
+                                : () async {
+                                    await Navigator.of(context).push<bool>(
+                                      MaterialPageRoute<bool>(
+                                        builder: (_) =>
+                                            const FirebaseSetupScreen(
+                                              allowBack: true,
+                                            ),
                                       ),
-                                    ),
-                                  );
-                                  if (mounted) {
-                                    setState(() {});
-                                  }
-                                },
-                          icon: const Icon(Icons.tune_rounded, size: 18),
-                          label: const Text(
-                            'Chế độ nâng cao: Dùng Firebase riêng (QR / JSON)',
-                            textAlign: TextAlign.center,
+                                    );
+                                    if (mounted) {
+                                      setState(() {});
+                                    }
+                                  },
+                            icon: const Icon(Icons.tune_rounded, size: 18),
+                            label: const Text(
+                              'Chế độ nâng cao: Dùng Firebase riêng (QR / JSON)',
+                              textAlign: TextAlign.center,
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ),

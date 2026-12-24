@@ -131,6 +131,12 @@ class FirebaseConfigService {
     defaultValue: false,
   );
 
+  /// Compile-time lock for internal self-hosted APK builds (`--dart-define=KIDGUARD_INTERNAL_ONLY=true`).
+  static const bool internalSelfHostedOnly = bool.fromEnvironment(
+    'KIDGUARD_INTERNAL_ONLY',
+    defaultValue: false,
+  );
+
   final ValueNotifier<bool> isReadyNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<String> connectionModeNotifier = ValueNotifier<String>(
     modeSelfHosted,
@@ -204,7 +210,16 @@ class FirebaseConfigService {
     required String? storedConnectionMode,
     required bool cloudDefaultsConfigured,
     bool preferNativeFirebase = FirebaseConfigService.preferNativeFirebase,
+    bool internalSelfHostedOnly = FirebaseConfigService.internalSelfHostedOnly,
   }) {
+    if (internalSelfHostedOnly) {
+      if (savedConfig != null &&
+          savedConfig.isComplete &&
+          normalizeConnectionMode(savedConfig.connectionMode) == modeSelfHosted) {
+        return StartupFirebaseSource.savedSelfHosted;
+      }
+      return StartupFirebaseSource.nativeDefault;
+    }
     if (savedConfig != null &&
         savedConfig.isComplete &&
         normalizeConnectionMode(savedConfig.connectionMode) == modeSelfHosted &&

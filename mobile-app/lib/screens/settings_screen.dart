@@ -2094,20 +2094,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          OutlinedButton.icon(
-                            onPressed: _isSigningOut
-                                ? null
-                                : () {
-                                    HapticFeedback.lightImpact();
-                                    _switchFirebaseProject();
-                                  },
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(44),
+                          if (!FirebaseConfigService.internalSelfHostedOnly) ...[
+                            const SizedBox(height: 4),
+                            OutlinedButton.icon(
+                              onPressed: _isSigningOut
+                                  ? null
+                                  : () {
+                                      HapticFeedback.lightImpact();
+                                      _switchFirebaseProject();
+                                    },
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(44),
+                              ),
+                              icon: const Icon(Icons.swap_horiz_rounded),
+                              label: const Text('Chuyển chế độ Cloud / Tự chủ'),
                             ),
-                            icon: const Icon(Icons.swap_horiz_rounded),
-                            label: const Text('Chuyển chế độ Cloud / Tự chủ'),
-                          ),
+                          ],
                           const SizedBox(height: 6),
                         ],
                       );

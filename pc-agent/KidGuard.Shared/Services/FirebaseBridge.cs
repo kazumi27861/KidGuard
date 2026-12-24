@@ -237,6 +237,12 @@ public sealed class FirebaseBridge : IAsyncDisposable
             return;
         }
 
+        if (KidGuardConstants.IsInternalOnlyBuild && IsCloudSharedMode)
+        {
+            _localConfig.ConnectionMode = KidGuardConstants.ConnectionModeSelfHosted;
+            SaveLocalConfigSafe();
+        }
+
         bool explicitCloudShared = IsLocalConfigCloudShared();
         bool hasAdminKeyFile = !string.IsNullOrWhiteSpace(_localConfig.FirebaseCredentialPath)
             && File.Exists(_localConfig.FirebaseCredentialPath);
@@ -3667,7 +3673,8 @@ public sealed class FirebaseBridge : IAsyncDisposable
     }
 
     private bool IsLocalConfigCloudShared() =>
-        string.Equals(_localConfig.ConnectionMode?.Trim(), KidGuardConstants.ConnectionModeCloudShared, StringComparison.OrdinalIgnoreCase);
+        !KidGuardConstants.IsInternalOnlyBuild
+        && string.Equals(_localConfig.ConnectionMode?.Trim(), KidGuardConstants.ConnectionModeCloudShared, StringComparison.OrdinalIgnoreCase);
 
     private CloudAuthState BuildLocalAuthState()
     {
