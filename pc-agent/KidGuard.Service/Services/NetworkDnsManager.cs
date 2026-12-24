@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using KidGuard.Shared.Helpers;
 
 namespace KidGuard.Service.Services;
 
@@ -30,8 +31,8 @@ internal static class NetworkDnsManager
     }
 
     /// <summary>
-    /// Inspects active, connected IPv4 network adapters and immediately restores loopback DNS (127.0.0.1 / ::1)
-    /// on any adapter whose IPv4 DNS settings are missing or point away from 127.0.0.1.
+    /// Inspects active, connected network adapters and immediately restores loopback DNS (127.0.0.1 / ::1)
+    /// on any adapter whose IPv4 DNS is missing/non-loopback or whose IPv6 DNS points to a non-loopback resolver.
     /// </summary>
     /// <returns>Names of adapters that were detected as tampered and restored; empty if clean.</returns>
     public static IReadOnlyList<string> CheckAndRestoreTamperedIPv4Dns(ILogger logger)
@@ -63,25 +64,26 @@ internal static class NetworkDnsManager
                     continue;
                 }
 
-                List<IPAddress> ipv4Dns = ipProps.DnsAddresses
-                    .Where(address => address.AddressFamily == AddressFamily.InterNetwork)
-                    .ToList();
+                bool ipv4Tampered = DnsTamperEvaluator.IsTamperedIpv4Dns(ipProps.DnsAddresses);
+                bool ipv6Tampered = nic.Supports(NetworkInterfaceComponent.IPv6)
+                    && DnsTamperEvaluator.IsTamperedIpv6Dns(ipProps.DnsAddresses);
 
-                bool isTampered = ipv4Dns.Count == 0
-                    || ipv4Dns.Any(address => !address.Equals(IPAddress.Loopback));
-
-                if (!isTampered)
+                if (!ipv4Tampered && !ipv6Tampered)
                 {
                     continue;
                 }
 
-                string observedDns = ipv4Dns.Count == 0
+                string observedDns = ipProps.DnsAddresses.Count == 0
                     ? "<none>"
-                    : string.Join(", ", ipv4Dns.Select(a => a.ToString()));
+                    : string.Join(", ", ipProps.DnsAddresses
+                        .Where(a => !DnsTamperEvaluator.IsWindowsIpv6DnsPlaceholder(a))
+                        .Select(a => a.ToString()));
 
                 logger.LogWarning(
-                    "Tampered IPv4 DNS detected on active adapter '{AdapterName}' (found: {ObservedDns}). Restoring loopback DNS...",
+                    "Tampered DNS detected on active adapter '{AdapterName}' (IPv4={Ipv4Tampered}, IPv6={Ipv6Tampered}, found: {ObservedDns}). Restoring loopback DNS...",
                     nic.Name,
+                    ipv4Tampered,
+                    ipv6Tampered,
                     observedDns);
 
                 SetAdapterDnsToLoopback(logger, nic.Name);

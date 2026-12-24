@@ -2,7 +2,7 @@
 
 [🇬🇧 English Guide](USER_GUIDE_EN.md) | [🏠 Trang chủ](../README.md) | [🌐 Web App iPhone/iPad](https://kidguard.pages.dev) | [🛡️ Bảo mật](../SECURITY.md) | [❓ Câu hỏi thường gặp](FAQ.md) | [📊 So sánh](COMPARISON.md) | [📡 Chặn DNS Router](ROUTER_SETUP.md) | [🔐 Xác minh bản cài](REPRODUCIBLE_BUILDS.md)
 
-> **Phiên bản:** PC Agent `v3.2.2` | Android App `v3.2.0+15` | Web App PWA `v3.2.0`  
+> **Phiên bản:** PC Agent `v3.2.3` | Android App `v3.2.0+15` | Web App PWA `v3.2.0`  
 > **Chế độ kết nối:** **Cloud Gia Đình** *(Mặc định — không cần file cấu hình)* | **Tự chủ Firebase riêng** *(Nâng cao)*
 
 ---

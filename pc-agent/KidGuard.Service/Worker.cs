@@ -14,7 +14,7 @@ namespace KidGuard.Service;
 public sealed class Worker : BackgroundService
 {
     private const string DnsTamperAlertMessage = "DNS hệ thống bị thay đổi trái phép - đã tự khôi phục";
-    private static readonly TimeSpan DnsTamperPollInterval = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan DnsTamperPollInterval = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan DnsTamperAlertCooldown = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan UninstallerShieldPollInterval = TimeSpan.FromMilliseconds(1500);
     private static readonly TimeSpan UninstallerAlertCooldown = TimeSpan.FromSeconds(60);
