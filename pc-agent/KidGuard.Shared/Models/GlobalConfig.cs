@@ -238,8 +238,8 @@ public sealed class GlobalConfig
     /// </summary>
     public static GlobalConfig CreateDefault() => new()
     {
-        MaxContinuousMinutes = 30,
-        ResetBreakMinutes = 15,
+        MaxContinuousMinutes = 20,
+        ResetBreakMinutes = 20,
         ParentPinHash = PinHasher.ComputeSha256(KidGuardConstants.DefaultParentPin),
         ParentTotpSecret = null,
         RequireOneTimeCodeOnPc = false,

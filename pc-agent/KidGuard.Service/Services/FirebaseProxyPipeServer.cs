@@ -35,6 +35,7 @@ public sealed class FirebaseProxyPipeServer
     private readonly ConcurrentQueue<TrayNotificationDto> _trayNotifications = new();
     private readonly object _listenerSyncLock = new();
     private readonly object _commandsCacheLock = new();
+    private DateTime _lastCommandsSnapshotFallbackUtc = DateTime.MinValue;
 
     private FirestoreChangeListener? _commandsListener;
     private string _listeningCommandsDeviceId = string.Empty;
@@ -679,8 +680,12 @@ public sealed class FirebaseProxyPipeServer
                     }
 
                     bool newlyAttached = EnsureCommandsListener(targetDeviceId);
-                    if (newlyAttached)
+                    bool shouldFallbackPoll = !_firebaseBridge.IsRestModeActive
+                        && (DateTime.UtcNow - _lastCommandsSnapshotFallbackUtc) >= TimeSpan.FromSeconds(8);
+
+                    if (newlyAttached || shouldFallbackPoll)
                     {
+                        _lastCommandsSnapshotFallbackUtc = DateTime.UtcNow;
                         List<DeviceCommand> initial = await _firebaseBridge
                             .GetPendingCommandsSnapshotAsync(targetDeviceId, cancellationToken)
                             .ConfigureAwait(false);
@@ -1171,6 +1176,7 @@ public sealed class FirebaseProxyPipeServer
             }
 
             if (_commandsListener is not null
+                && !_commandsListener.ListenerTask.IsCompleted
                 && string.Equals(_listeningCommandsDeviceId, deviceId, StringComparison.Ordinal))
             {
                 return false;

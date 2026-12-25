@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🛡️ KidGuard — Family PC Parental Control & Screen-Time Suite (PC v3.2.3)
+# 🛡️ KidGuard — Family PC Parental Control & Screen-Time Suite (PC v3.2.4)
 
 Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screenshots, zero keylogging, 100% public source.
 
@@ -9,8 +9,8 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/kazumi27861/KidGuard/badge)](https://scorecard.dev/viewer/?uri=github.com/kazumi27861/KidGuard)
 [![License: Source-Available / Non-Commercial](https://img.shields.io/badge/License-Source--Available%20%2F%20Non--Commercial-orange.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20iOS%20PWA-4F46E5.svg)](#quick-install-just-2-files--zero-json-ready)
-[![Version](https://img.shields.io/badge/PC%20Version-3.2.3-4F46E5.svg)](https://github.com/kazumi27861/KidGuard/releases)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-311%20Passed%20(170%20xUnit%20%2B%2062%20Flutter%20%2B%2058%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#key-features-pc-agent-v323--android-app-v32015--web-app-pwa-v320)
+[![Version](https://img.shields.io/badge/PC%20Version-3.2.4-4F46E5.svg)](https://github.com/kazumi27861/KidGuard/releases)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-311%20Passed%20(170%20xUnit%20%2B%2062%20Flutter%20%2B%2058%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#key-features-pc-agent-v324--android-app-v32015--web-app-pwa-v320)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](SECURITY.md)
 
 **3 Highlights:**
@@ -19,7 +19,7 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 3. **4-Layer DNS & `SYSTEM`-Level Anti-Tamper** (`UserSessionTrayLauncher`, Service/Process DACL lock, 2-min Watchdog & 15-min Maintenance Unlock).
 
 <p>
-  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/Windows%20PC-.exe%20(v3.2.3)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows PC" /></a>
+  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/Windows%20PC-.exe%20(v3.2.4)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows PC" /></a>
   <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/Android%20App-.apk%20(v3.2.0%2B15)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
   <a href="https://kidguard.pages.dev"><img src="https://img.shields.io/badge/iPhone%20%2F%20iPad-Web%20App%20PWA-2563EB?style=for-the-badge&logo=safari&logoColor=white" alt="Open Web App PWA" /></a>
 </p>
@@ -74,7 +74,7 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 
 ---
 
-## ✨ Key Features (PC Agent v3.2.3 | Android App v3.2.0+15 | Web App PWA v3.2.0)
+## ✨ Key Features (PC Agent v3.2.4 | Android App v3.2.0+15 | Web App PWA v3.2.0)
 
 | Area | Capabilities |
 |---|---|
@@ -114,7 +114,7 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 
 ```mermaid
 flowchart LR
-    subgraph PC["💻 Child's Windows 10/11 PC (x64 — v3.2.3)"]
+    subgraph PC["💻 Child's Windows 10/11 PC (x64 — v3.2.4)"]
         SVC["KidGuard.Service (.NET 8 SYSTEM)<br/>• DNS Pro (SafeSearch, 7 Services & Exam Mode) & SHA-256 DownloadGuard<br/>• Cloud REST Bridge + DPAPI cloud_session.dat & totp_secret.dat<br/>• Or Admin SDK + Named Pipe Proxy (self_hosted)"]
         TRAY["KidGuard.Tray (WPF Session Launcher)<br/>• Dual-Mode Login, Per-App Limits, Always Allowed & Today Override<br/>• 1-Tap File/Web Approvals, Eye Care 20-20-20 & Offline TOTP"]
         SVC <-->|"Named Pipe Proxy + runtime_state.json"| TRAY
@@ -174,7 +174,7 @@ Parents on **iPhone (iOS 16.4+)**, **iPad**, or any desktop browser can open the
 
 1. **On the child's Windows PC:** Run **`KidGuard_Setup_Public.exe`** (1-click setup, no JSON key required). Once installed, the System Tray notifies *"KidGuard đã sẵn sàng — hãy đăng nhập tài khoản phụ huynh"*.
 2. **On the parent's Android phone:** Install and open **`KidGuard-Parent-Public.apk`** → tap **"Dùng ngay trên Cloud miễn phí (0 file JSON)"** → switch to **"Tạo tài khoản mới"** (*Create new account*), enter your Email & Password, and allow notifications.
-3. **Link the PC in 10 seconds:** On the PC, in the *"Liên kết thiết bị KidGuard v3.2.3"* window (or right-click the System Tray shield → **"Đăng nhập / Liên kết tài khoản"**), stay on **"☁️ Dùng ngay — 0 file JSON"**, sign in with the exact same Email & Password (with **"Quên mật khẩu?"** available if you ever need a reset email), enter the PC name, and click **"Lưu & Kích hoạt"**! *(Set a **custom 4–6 digit PC Parent PIN** in **Tab 4** or enable the **Offline 6-Digit One-Time Code (TOTP)** right after linking.)*
+3. **Link the PC in 10 seconds:** On the PC, in the *"Liên kết thiết bị KidGuard v3.2.4"* window (or right-click the System Tray shield → **"Đăng nhập / Liên kết tài khoản"**), stay on **"☁️ Dùng ngay — 0 file JSON"**, sign in with the exact same Email & Password (with **"Quên mật khẩu?"** available if you ever need a reset email), enter the PC name, and click **"Lưu & Kích hoạt"**! *(Set a **custom 4–6 digit PC Parent PIN** in **Tab 4** or enable the **Offline 6-Digit One-Time Code (TOTP)** right after linking.)*
 
 > *(If you are running an unconfigured self-build/fork where `CloudDefaults` has not been populated, the PC Tray and Android app automatically direct you to Option B below.)*
 

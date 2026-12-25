@@ -241,8 +241,8 @@ class GlobalConfig {
 
   factory GlobalConfig.defaults() {
     return const GlobalConfig(
-      maxContinuousMinutes: 30,
-      resetBreakMinutes: 15,
+      maxContinuousMinutes: 20,
+      resetBreakMinutes: 20,
       parentPinHash: '',
       enforceSafeSearch: true,
       monitoredGames: <String>[],

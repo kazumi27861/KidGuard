@@ -258,8 +258,8 @@ export function isLegacyWeakPinHash(hash: string): boolean {
 
 export function createDefaultGlobalConfig(): GlobalConfig {
   return {
-    maxContinuousMinutes: 30,
-    resetBreakMinutes: 15,
+    maxContinuousMinutes: 20,
+    resetBreakMinutes: 20,
     parentPinHash: '',
     enforceSafeSearch: true,
     enforceYoutubeRestrictedMode: true,

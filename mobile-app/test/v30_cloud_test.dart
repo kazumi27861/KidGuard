@@ -251,7 +251,7 @@ void main() {
   group('FirestoreService.buildMissingGlobalConfigDefaults', () {
     test('populates full defaults for new family and preserves FCM tokens on partial doc', () {
       final full = FirestoreService.buildMissingGlobalConfigDefaults(null);
-      expect(full['maxContinuousMinutes'], 30);
+      expect(full['maxContinuousMinutes'], 20);
       expect(full['blockedDomainKeywords'], isNotEmpty);
 
       final partial = FirestoreService.buildMissingGlobalConfigDefaults(
@@ -262,7 +262,7 @@ void main() {
       );
       expect(partial.containsKey('parentFcmTokens'), isFalse);
       expect(partial.containsKey('maxContinuousMinutes'), isFalse);
-      expect(partial['resetBreakMinutes'], 15);
+      expect(partial['resetBreakMinutes'], 20);
       expect(partial['autoUpdatePc'], isTrue);
 
       final alreadyPopulated = FirestoreService.buildMissingGlobalConfigDefaults(
