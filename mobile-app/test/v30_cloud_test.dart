@@ -16,9 +16,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Version & CloudDefaults', () {
-    test('exposes v3.2.0+15 version constants', () {
-      expect(UpdateCheckService.currentVersion, '3.2.0');
-      expect(UpdateCheckService.currentBuildVersion, '3.2.0+15');
+    test('exposes v3.2.5+16 version constants', () {
+      expect(UpdateCheckService.currentVersion, '3.2.5');
+      expect(UpdateCheckService.currentBuildVersion, '3.2.5+16');
     });
 
     test('CloudDefaults.isConfigured matches compiled configuration constants', () {

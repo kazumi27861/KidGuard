@@ -24,7 +24,8 @@ class DeviceDetailScreen extends StatefulWidget {
   State<DeviceDetailScreen> createState() => _DeviceDetailScreenState();
 }
 
-class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
+class _DeviceDetailScreenState extends State<DeviceDetailScreen>
+    with WidgetsBindingObserver {
   final _settingsFormKey = GlobalKey<FormState>();
   final _customMaxMinutesController = TextEditingController();
   final _customBreakMinutesController = TextEditingController();
@@ -51,15 +52,14 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     ShutdownRegistry.instance.addListener(_onShutdownRegistryChanged);
-    _uiTickTimer = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => _handleUiTick(),
-    );
+    _startUiTickTimer();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     ShutdownRegistry.instance.removeListener(_onShutdownRegistryChanged);
     _uiTickTimer?.cancel();
     _customMaxMinutesController.dispose();
@@ -67,6 +67,29 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
     _weekdayDailyLimitController.dispose();
     _weekendDailyLimitController.dispose();
     super.dispose();
+  }
+
+  void _startUiTickTimer() {
+    _uiTickTimer?.cancel();
+    _uiTickTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _handleUiTick(),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _uiTickTimer?.cancel();
+      _uiTickTimer = null;
+    } else if (state == AppLifecycleState.resumed) {
+      _startUiTickTimer();
+      if (mounted) {
+        setState(() {});
+      }
+    }
   }
 
   void _onShutdownRegistryChanged() {

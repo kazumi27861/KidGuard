@@ -12,7 +12,8 @@ import 'devices_screen.dart';
 import 'rules_screen.dart';
 import 'settings_screen.dart';
 
-/// Main 4-tab Material 3 navigation shell with floating pill navigation bar.
+/// Main 3-tab Material 3 navigation shell with floating pill navigation bar:
+/// 1. Trang chủ, 2. Quy định, 3. Cài đặt.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -22,25 +23,19 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   static const List<String> _titles = <String>[
-    'Tổng quan thiết bị',
-    'Lịch sử chặn web',
-    'Game & Web theo dõi',
-    'Cài đặt hệ thống',
+    'Trang chủ',
+    'Quy định',
+    'Cài đặt',
   ];
 
   static const List<_NavDestinationData> _navItems = <_NavDestinationData>[
     _NavDestinationData(
-      label: 'Tổng quan',
-      icon: Icons.devices_outlined,
-      selectedIcon: Icons.devices_rounded,
+      label: 'Trang chủ',
+      icon: Icons.home_outlined,
+      selectedIcon: Icons.home_rounded,
     ),
     _NavDestinationData(
-      label: 'Lịch sử',
-      icon: Icons.shield_outlined,
-      selectedIcon: Icons.shield_rounded,
-    ),
-    _NavDestinationData(
-      label: 'Quy tắc',
+      label: 'Quy định',
       icon: Icons.tune_outlined,
       selectedIcon: Icons.tune_rounded,
     ),
@@ -53,8 +48,6 @@ class _HomeShellState extends State<HomeShell> {
 
   final GlobalKey<DevicesScreenState> _devicesKey =
       GlobalKey<DevicesScreenState>();
-  final GlobalKey<BlockedLogsScreenState> _logsKey =
-      GlobalKey<BlockedLogsScreenState>();
   late final List<Widget> _pages;
   int _selectedDeviceCount = 0;
 
@@ -72,7 +65,6 @@ class _HomeShellState extends State<HomeShell> {
           }
         },
       ),
-      BlockedLogsScreen(key: _logsKey),
       const RulesScreen(),
       const SettingsScreen(),
     ];
@@ -80,9 +72,13 @@ class _HomeShellState extends State<HomeShell> {
     FcmService.instance.requestedDeviceDetailId.addListener(
       _handleRequestedDeviceDetail,
     );
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _handleRequestedDeviceDetail(),
+    FcmService.instance.requestedOpenBlockedLogs.addListener(
+      _handleRequestedOpenBlockedLogs,
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _handleRequestedDeviceDetail();
+      _handleRequestedOpenBlockedLogs();
+    });
   }
 
   @override
@@ -90,7 +86,22 @@ class _HomeShellState extends State<HomeShell> {
     FcmService.instance.requestedDeviceDetailId.removeListener(
       _handleRequestedDeviceDetail,
     );
+    FcmService.instance.requestedOpenBlockedLogs.removeListener(
+      _handleRequestedOpenBlockedLogs,
+    );
     super.dispose();
+  }
+
+  void _handleRequestedOpenBlockedLogs() {
+    if (!mounted || !FcmService.instance.requestedOpenBlockedLogs.value) {
+      return;
+    }
+    FcmService.instance.requestedOpenBlockedLogs.value = false;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const BlockedLogsPage(),
+      ),
+    );
   }
 
   void _handleRequestedDeviceDetail() {
@@ -243,64 +254,17 @@ class _HomeShellState extends State<HomeShell> {
       return AppBar(
         title: _buildBrandedTitle(safeIndex),
         actions: [
-          PopupMenuButton<String>(
-            tooltip: 'Dọn dẹp lịch sử',
-            onSelected: (value) {
-              if (value == 'delete_disconnected_devices') {
-                _logsKey.currentState
-                    ?.confirmAndDeleteDisconnectedDeviceLogs();
-              } else if (value == 'delete_old_30') {
-                _logsKey.currentState?.confirmAndDeleteOlderThan30Days();
-              } else if (value == 'delete_filtered') {
-                _logsKey.currentState?.confirmAndDeleteFiltered();
-              }
+          IconButton(
+            icon: const Icon(Icons.shield_outlined),
+            tooltip: 'Lịch sử chặn & Cảnh báo',
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const BlockedLogsPage(),
+                ),
+              );
             },
-            itemBuilder: (context) => [
-              const PopupMenuItem<String>(
-                value: 'delete_disconnected_devices',
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.desktop_access_disabled_rounded,
-                      size: 20,
-                      color: AppColors.coral,
-                    ),
-                    SizedBox(width: 10),
-                    Text(
-                      'Xóa lịch sử máy cũ không còn kết nối',
-                      style: TextStyle(color: AppColors.coral),
-                    ),
-                  ],
-                ),
-              ),
-              const PopupMenuItem<String>(
-                value: 'delete_old_30',
-                child: Row(
-                  children: [
-                    Icon(Icons.auto_delete_rounded, size: 20),
-                    SizedBox(width: 10),
-                    Text('Xóa lịch sử cũ hơn 30 ngày'),
-                  ],
-                ),
-              ),
-              const PopupMenuItem<String>(
-                value: 'delete_filtered',
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.delete_sweep_rounded,
-                      size: 20,
-                      color: AppColors.coral,
-                    ),
-                    SizedBox(width: 10),
-                    Text(
-                      'Xóa toàn bộ lịch sử đang lọc',
-                      style: TextStyle(color: AppColors.coral),
-                    ),
-                  ],
-                ),
-              ),
-            ],
           ),
         ],
       );

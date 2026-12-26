@@ -181,7 +181,7 @@ class FirestoreService {
     return raw is String ? raw.trim().toLowerCase() : '';
   }
 
-  Stream<List<BlockedLog>> watchBlockedLogs({int limit = 100}) {
+  Stream<List<BlockedLog>> watchBlockedLogs({int limit = 20}) {
     return _blockedLogsCol
         .orderBy('timestamp', descending: true)
         .limit(limit)
@@ -204,7 +204,7 @@ class FirestoreService {
   Future<void> refreshDevices() =>
       refreshCollectionFromServer(_paths.devicesCollectionPath);
 
-  Future<void> refreshBlockedLogs({int limit = 100}) async {
+  Future<void> refreshBlockedLogs({int limit = 20}) async {
     await _blockedLogsCol
         .orderBy('timestamp', descending: true)
         .limit(limit)
@@ -217,6 +217,7 @@ class FirestoreService {
     final cutoff = Timestamp.fromDate(DateTime.now().subtract(olderThan));
     final snapshot = await _blockedLogsCol
         .where('timestamp', isLessThan: cutoff)
+        .limit(500)
         .get();
     final refs = snapshot.docs
         .map((doc) => doc.reference)
@@ -240,9 +241,10 @@ class FirestoreService {
     if (hasDeviceId && !hasDeviceName) {
       snapshot = await _blockedLogsCol
           .where('deviceId', isEqualTo: activeDeviceId)
+          .limit(500)
           .get();
     } else {
-      snapshot = await _blockedLogsCol.get();
+      snapshot = await _blockedLogsCol.limit(500).get();
     }
 
     final refsToDelete = <DocumentReference<Map<String, dynamic>>>[];

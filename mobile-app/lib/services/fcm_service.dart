@@ -47,6 +47,10 @@ class FcmService {
   final ValueNotifier<String?> requestedDeviceDetailId =
       ValueNotifier<String?>(null);
 
+  /// Triggered when tapping a BLOCKED_WEB or TAMPER_ALERT notification to push [BlockedLogsPage].
+  final ValueNotifier<bool> requestedOpenBlockedLogs =
+      ValueNotifier<bool>(false);
+
   /// Live FCM sync health status shown in [SettingsScreen].
   final ValueNotifier<String> syncStatusNotifier = ValueNotifier<String>(
     'Đang chờ đồng bộ thông báo đẩy...',
@@ -70,20 +74,51 @@ class FcmService {
     syncStatusNotifier.value = status;
   }
 
-  /// Maps notification payload `type` to the target HomeShell tab index.
+  /// Maps notification payload `type` to the target 3-tab HomeShell index:
+  /// `0` = Trang chủ, `1` = Quy định (including Lịch sử chặn & Cảnh báo), `2` = Cài đặt.
   static int? tabIndexForNotificationType(String? type) {
     switch (type?.trim().toUpperCase()) {
       case 'BLOCKED_WEB':
       case 'TAMPER_ALERT':
-        return 1; // Tab 2 — Lịch sử chặn
+        return 1; // Tab 2 — Quy định (mở kèm Lịch sử chặn & Cảnh báo)
       case 'TIME_LIMIT':
       case 'EXTRA_TIME_REQUEST':
       case 'APPROVAL_REQUEST':
+      case 'AGREEMENT_REQUEST':
       case 'CURFEW_SHUTDOWN':
       case 'WEEKLY_DIGEST':
-        return 0; // Tab 1 — Tổng quan
+        return 0; // Tab 1 — Trang chủ
       default:
         return null;
+    }
+  }
+
+  /// Returns whether a foreground notification type is a routine background sync
+  /// that should be suppressed from noisy parent alerts.
+  static bool isRoutineSyncNotification(String? type) {
+    switch (type?.trim().toUpperCase()) {
+      case 'SYNC_OK':
+      case 'HEARTBEAT':
+      case 'BACKGROUND_SYNC':
+      case 'CONFIG_SYNCED':
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /// Returns true for high-priority parent action/security alerts.
+  static bool isHighPriorityNotification(String? type) {
+    switch (type?.trim().toUpperCase()) {
+      case 'APPROVAL_REQUEST':
+      case 'EXTRA_TIME_REQUEST':
+      case 'AGREEMENT_REQUEST':
+      case 'TAMPER_ALERT':
+      case 'TIME_LIMIT':
+      case 'CURFEW_SHUTDOWN':
+        return true;
+      default:
+        return false;
     }
   }
 
@@ -230,6 +265,13 @@ class FcmService {
   }
 
   Future<void> _showForegroundNotification(RemoteMessage message) async {
+    final normalizedType = (message.data['type'] as String?)
+        ?.trim()
+        .toUpperCase();
+    if (isRoutineSyncNotification(normalizedType)) {
+      return;
+    }
+
     final title =
         message.notification?.title ??
         (message.data['title'] as String?) ??
@@ -239,7 +281,15 @@ class FcmService {
         (message.data['body'] as String?) ??
         'Có cảnh báo mới từ máy tính của con.';
 
-    final id = DateTime.now().millisecondsSinceEpoch.remainder(1 << 31);
+    final highPriority = isHighPriorityNotification(normalizedType);
+    final isRepetitiveBlockedWeb = normalizedType == 'BLOCKED_WEB';
+
+    // Group repetitive blocked-web notifications under a shared ID & groupKey
+    // while keeping approval requests, extra time requests, and tamper alerts distinct.
+    final id = isRepetitiveBlockedWeb
+        ? 2001
+        : DateTime.now().millisecondsSinceEpoch.remainder(1 << 31);
+
     await _localNotifications.show(
       id: id,
       title: title,
@@ -250,11 +300,15 @@ class FcmService {
           alertChannelId,
           alertChannelName,
           channelDescription: alertChannelDescription,
-          importance: Importance.max,
-          priority: Priority.max,
-          playSound: true,
-          enableVibration: true,
-          vibrationPattern: _vibrationPattern,
+          importance:
+              highPriority ? Importance.max : Importance.defaultImportance,
+          priority: highPriority ? Priority.max : Priority.defaultPriority,
+          groupKey: isRepetitiveBlockedWeb
+              ? 'kidguard_blocked_web_group'
+              : 'kidguard_priority_group',
+          playSound: highPriority,
+          enableVibration: highPriority,
+          vibrationPattern: highPriority ? _vibrationPattern : null,
           visibility: NotificationVisibility.public,
         ),
       ),
@@ -289,6 +343,12 @@ class FcmService {
     if (normalized == 'TAMPER_ALERT') {
       requestedLogsCategoryFilter.value = BlockedCategoryFilter.securityAlert;
       selectedTabIndex.value = 1;
+      requestedOpenBlockedLogs.value = true;
+      return;
+    }
+    if (normalized == 'BLOCKED_WEB') {
+      selectedTabIndex.value = 1;
+      requestedOpenBlockedLogs.value = true;
       return;
     }
     if (normalized == 'WEEKLY_DIGEST') {

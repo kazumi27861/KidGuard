@@ -4,9 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../models/blocked_log.dart';
 import '../models/device_status.dart';
 import '../models/global_config.dart';
+import '../services/firebase_config_service.dart';
 import '../services/firestore_service.dart';
 import '../services/shutdown_registry.dart';
 import '../theme/app_theme.dart';
@@ -25,20 +25,53 @@ class DevicesScreen extends StatefulWidget {
   State<DevicesScreen> createState() => DevicesScreenState();
 }
 
-class DevicesScreenState extends State<DevicesScreen> {
+class DevicesScreenState extends State<DevicesScreen>
+    with WidgetsBindingObserver {
   final Set<String> _sendingDeviceIds = <String>{};
   final Set<String> _selectedDeviceIds = <String>{};
 
   List<DeviceStatus> _latestDevices = const <DeviceStatus>[];
   Timer? _uiTickTimer;
+  Stream<GlobalConfig>? _configStream;
+  Stream<List<DeviceStatus>>? _devicesStream;
+  bool _isInForeground = true;
 
   bool get _isSelectionMode => _selectedDeviceIds.isNotEmpty;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     ShutdownRegistry.instance.addListener(_onShutdownRegistryChanged);
-    // Refresh every second to keep the 90s online check and any active shutdown countdown accurate.
+    FirebaseConfigService.instance.appGenerationNotifier.addListener(
+      _rebindStreams,
+    );
+    _rebindStreams(notifyState: false);
+    _startUiTickTimer();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    FirebaseConfigService.instance.appGenerationNotifier.removeListener(
+      _rebindStreams,
+    );
+    ShutdownRegistry.instance.removeListener(_onShutdownRegistryChanged);
+    _uiTickTimer?.cancel();
+    super.dispose();
+  }
+
+  void _rebindStreams({bool notifyState = true}) {
+    _configStream = FirestoreService.instance.watchGlobalConfig();
+    _devicesStream = FirestoreService.instance.watchDevices();
+    if (notifyState && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _startUiTickTimer() {
+    _uiTickTimer?.cancel();
+    // Refresh every second to keep countdowns accurate while foregrounded.
     _uiTickTimer = Timer.periodic(
       const Duration(seconds: 1),
       (_) => _handleUiTick(),
@@ -46,10 +79,23 @@ class DevicesScreenState extends State<DevicesScreen> {
   }
 
   @override
-  void dispose() {
-    ShutdownRegistry.instance.removeListener(_onShutdownRegistryChanged);
-    _uiTickTimer?.cancel();
-    super.dispose();
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _isInForeground = false;
+      _uiTickTimer?.cancel();
+      _uiTickTimer = null;
+      return;
+    }
+
+    if (state == AppLifecycleState.resumed && !_isInForeground) {
+      _isInForeground = true;
+      _startUiTickTimer();
+      if (mounted) {
+        setState(() {});
+      }
+    }
   }
 
   void _onShutdownRegistryChanged() {
@@ -436,12 +482,12 @@ class DevicesScreenState extends State<DevicesScreen> {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<GlobalConfig>(
-      stream: FirestoreService.instance.watchGlobalConfig(),
+      stream: _configStream,
       builder: (context, configSnap) {
         final config = configSnap.data ?? GlobalConfig.defaults();
 
         return StreamBuilder<List<DeviceStatus>>(
-          stream: FirestoreService.instance.watchDevices(),
+          stream: _devicesStream,
           builder: (context, devicesSnap) {
             if (devicesSnap.connectionState == ConnectionState.waiting &&
                 !devicesSnap.hasData) {
@@ -1530,21 +1576,12 @@ class _HeroShieldBanner extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          StreamBuilder<List<BlockedLog>>(
-            stream: FirestoreService.instance.watchBlockedLogs(limit: 100),
-            builder: (context, logSnap) {
-              final logs = logSnap.data ?? const <BlockedLog>[];
-              final blockedToday = logs.where((log) {
-                if (log.timestamp == null) {
-                  return false;
-                }
-                final local = log.timestamp!.toLocal();
-                return local.year == now.year &&
-                    local.month == now.month &&
-                    local.day == now.day &&
-                    !log.isSecurityAlert;
-              }).length;
-
+          Builder(
+            builder: (context) {
+              final pendingCount = devices.fold<int>(
+                0,
+                (sum, d) => sum + d.pendingApprovalRequests.length,
+              );
               return Row(
                 children: [
                   Expanded(
@@ -1557,9 +1594,9 @@ class _HeroShieldBanner extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: _BannerBentoStat(
-                      icon: Icons.shield_rounded,
-                      label: 'Chặn hôm nay',
-                      value: '$blockedToday trang',
+                      icon: Icons.verified_user_rounded,
+                      label: 'Chờ duyệt',
+                      value: '$pendingCount yêu cầu',
                     ),
                   ),
                   const SizedBox(width: 8),

@@ -27,7 +27,8 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen>
+    with WidgetsBindingObserver {
   final _limitsFormKey = GlobalKey<FormState>();
   final _pinFormKey = GlobalKey<FormState>();
 
@@ -58,17 +59,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _customRoleController.text = ParentRoleService.instance.role;
     unawaited(TotpGenerator.loadCachedSecret());
-    _totpTickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) {
-        setState(() {});
-      }
-    });
+    _startTotpTimer();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _totpTickTimer?.cancel();
     _maxMinutesController.dispose();
     _breakMinutesController.dispose();
@@ -78,6 +77,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _confirmPinController.dispose();
     _customRoleController.dispose();
     super.dispose();
+  }
+
+  void _startTotpTimer() {
+    _totpTickTimer?.cancel();
+    _totpTickTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted && _activeSheet == 'security') {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _totpTickTimer?.cancel();
+      _totpTickTimer = null;
+    } else if (state == AppLifecycleState.resumed) {
+      _startTotpTimer();
+      if (mounted && _activeSheet == 'security') {
+        setState(() {});
+      }
+    }
   }
 
   Future<void> _saveParentRole(String role) async {
@@ -2030,11 +2053,75 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
 
             if (_activeSheet == 'system') ...[
-            // Khối 6: Phiên bản, Chế độ kết nối, Thông báo đẩy & Kiểm tra cập nhật
+            // Khối 6: Cập nhật & Giới thiệu (đơn giản cho phụ huynh phổ thông)
             _SettingsAccordionCard(
-              icon: Icons.cloud_sync_rounded,
-              title: 'Kết nối, Thông báo đẩy & Cập nhật',
-              subtitle: 'Chế độ Cloud / Tự chủ, FCM & phiên bản ứng dụng',
+              icon: Icons.system_update_rounded,
+              title: 'Cập nhật & Giới thiệu',
+              subtitle: 'Phiên bản v${UpdateCheckService.currentBuildVersion}',
+              initiallyExpanded: true,
+              child: Material(
+                type: MaterialType.transparency,
+                borderRadius: BorderRadius.circular(20),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: appColors.accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.system_update_rounded,
+                        color: appColors.accent,
+                        size: 22,
+                      ),
+                    ),
+                    title: const Text(
+                      'Kiểm tra bản cập nhật mới',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      _isCheckingUpdate
+                          ? 'Đang kiểm tra phiên bản mới từ GitHub...'
+                          : 'Phiên bản hiện tại: v${UpdateCheckService.currentBuildVersion}',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: appColors.secondaryText,
+                      ),
+                    ),
+                    trailing: _isCheckingUpdate
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2.2),
+                          )
+                        : Icon(
+                            Icons.chevron_right_rounded,
+                            color: appColors.secondaryText,
+                          ),
+                    onTap: _isCheckingUpdate
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            _checkForUpdates();
+                          },
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            // Khối 7: Cài đặt nâng cao / Chẩn đoán kỹ thuật (ẩn mặc định)
+            _SettingsAccordionCard(
+              icon: Icons.tune_rounded,
+              title: 'Cài đặt nâng cao & Chẩn đoán kỹ thuật',
+              subtitle: 'Cấu hình Firebase, chuyển chế độ Cloud / Tự chủ, chẩn đoán FCM',
+              initiallyExpanded: false,
               child: Material(
                 type: MaterialType.transparency,
                 borderRadius: BorderRadius.circular(20),
@@ -2174,51 +2261,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               },
                       );
                     },
-                  ),
-                  const Divider(height: 8),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: appColors.accent.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        Icons.system_update_rounded,
-                        color: appColors.accent,
-                        size: 22,
-                      ),
-                    ),
-                    title: const Text(
-                      'Phiên bản v${UpdateCheckService.currentBuildVersion} & Kiểm tra cập nhật',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text(
-                      _isCheckingUpdate
-                          ? 'Đang kiểm tra phiên bản mới từ GitHub...'
-                          : 'Chạm để kiểm tra bản cập nhật mới nhất của KidGuard',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: appColors.secondaryText,
-                      ),
-                    ),
-                    trailing: _isCheckingUpdate
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2.2),
-                          )
-                        : Icon(
-                            Icons.chevron_right_rounded,
-                            color: appColors.secondaryText,
-                          ),
-                    onTap: _isCheckingUpdate
-                        ? null
-                        : () {
-                            HapticFeedback.lightImpact();
-                            _checkForUpdates();
-                          },
                   ),
                 ],
               ),
@@ -2532,12 +2574,14 @@ class _SettingsAccordionCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.child,
+    this.initiallyExpanded = false,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final Widget child;
+  final bool initiallyExpanded;
 
   @override
   Widget build(BuildContext context) {
@@ -2549,7 +2593,7 @@ class _SettingsAccordionCard extends StatelessWidget {
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
-          initiallyExpanded: false,
+          initiallyExpanded: initiallyExpanded,
           leading: Icon(icon, color: appColors.accent, size: 22),
           title: Text(
             title,

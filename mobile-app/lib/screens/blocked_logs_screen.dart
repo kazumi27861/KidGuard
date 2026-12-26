@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/blocked_log.dart';
 import '../services/fcm_service.dart';
+import '../services/firebase_config_service.dart';
 import '../services/firestore_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/pro_ui_widgets.dart';
@@ -17,26 +18,37 @@ class BlockedLogsScreen extends StatefulWidget {
 }
 
 class BlockedLogsScreenState extends State<BlockedLogsScreen> {
+  static const int _pageSize = 20;
+
   BlockedCategoryFilter _selectedCategory = BlockedCategoryFilter.all;
   String? _selectedDeviceId;
   String? _selectedDeviceName;
   bool _isBusy = false;
+  int _currentLimit = _pageSize;
+  Stream<List<BlockedLog>>? _logsStream;
 
   @override
   void initState() {
     super.initState();
     _applyGlobalDeviceSelection();
     _applyRequestedCategoryFilter(notifyState: false);
+    _rebindLogsStream(notifyState: false);
     FirestoreService.instance.selectedDeviceFilter.addListener(
       _onGlobalDeviceSelectionChanged,
     );
     FcmService.instance.requestedLogsCategoryFilter.addListener(
       _onRequestedCategoryFilterChanged,
     );
+    FirebaseConfigService.instance.appGenerationNotifier.addListener(
+      _rebindLogsStream,
+    );
   }
 
   @override
   void dispose() {
+    FirebaseConfigService.instance.appGenerationNotifier.removeListener(
+      _rebindLogsStream,
+    );
     FirestoreService.instance.selectedDeviceFilter.removeListener(
       _onGlobalDeviceSelectionChanged,
     );
@@ -44,6 +56,22 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
       _onRequestedCategoryFilterChanged,
     );
     super.dispose();
+  }
+
+  void _rebindLogsStream({bool notifyState = true}) {
+    _logsStream = FirestoreService.instance.watchBlockedLogs(
+      limit: _currentLimit,
+    );
+    if (notifyState && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _loadMoreLogs() {
+    setState(() {
+      _currentLimit += _pageSize;
+      _rebindLogsStream(notifyState: false);
+    });
   }
 
   void _onGlobalDeviceSelectionChanged() {
@@ -449,7 +477,7 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
     final now = DateTime.now();
 
     return StreamBuilder<List<BlockedLog>>(
-      stream: FirestoreService.instance.watchBlockedLogs(limit: 100),
+      stream: _logsStream,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting &&
             !snapshot.hasData) {
@@ -668,11 +696,24 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
       entries.add(_GroupedLogEntry.item(log));
     }
 
+    final hasMore = filteredLogs.length >= _currentLimit;
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 108),
-      itemCount: entries.length,
+      itemCount: entries.length + (hasMore ? 1 : 0),
       itemBuilder: (context, index) {
+        if (hasMore && index == entries.length) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 16),
+            child: Center(
+              child: OutlinedButton.icon(
+                onPressed: _loadMoreLogs,
+                icon: const Icon(Icons.expand_more_rounded),
+                label: const Text('Tải thêm 20 mục cũ hơn'),
+              ),
+            ),
+          );
+        }
         final entry = entries[index];
         if (entry.header != null) {
           return Padding(
@@ -861,4 +902,88 @@ class _GroupedLogEntry {
 
   final String? header;
   final BlockedLog? log;
+}
+
+/// Standalone page wrapper for [BlockedLogsScreen] pushed from the Quy định tab or notifications.
+class BlockedLogsPage extends StatefulWidget {
+  const BlockedLogsPage({super.key});
+
+  @override
+  State<BlockedLogsPage> createState() => _BlockedLogsPageState();
+}
+
+class _BlockedLogsPageState extends State<BlockedLogsPage> {
+  final GlobalKey<BlockedLogsScreenState> _logsKey =
+      GlobalKey<BlockedLogsScreenState>();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Lịch sử chặn & Cảnh báo'),
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Dọn dẹp lịch sử',
+            onSelected: (value) {
+              if (value == 'delete_disconnected_devices') {
+                _logsKey.currentState
+                    ?.confirmAndDeleteDisconnectedDeviceLogs();
+              } else if (value == 'delete_old_30') {
+                _logsKey.currentState?.confirmAndDeleteOlderThan30Days();
+              } else if (value == 'delete_filtered') {
+                _logsKey.currentState?.confirmAndDeleteFiltered();
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem<String>(
+                value: 'delete_disconnected_devices',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.desktop_access_disabled_rounded,
+                      size: 20,
+                      color: AppColors.coral,
+                    ),
+                    SizedBox(width: 10),
+                    Text(
+                      'Xóa lịch sử máy cũ không còn kết nối',
+                      style: TextStyle(color: AppColors.coral),
+                    ),
+                  ],
+                ),
+              ),
+              const PopupMenuItem<String>(
+                value: 'delete_old_30',
+                child: Row(
+                  children: [
+                    Icon(Icons.auto_delete_rounded, size: 20),
+                    SizedBox(width: 10),
+                    Text('Xóa lịch sử cũ hơn 30 ngày'),
+                  ],
+                ),
+              ),
+              const PopupMenuItem<String>(
+                value: 'delete_filtered',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.delete_sweep_rounded,
+                      size: 20,
+                      color: AppColors.coral,
+                    ),
+                    SizedBox(width: 10),
+                    Text(
+                      'Xóa toàn bộ lịch sử đang lọc',
+                      style: TextStyle(color: AppColors.coral),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      body: BlockedLogsScreen(key: _logsKey),
+    );
+  }
 }

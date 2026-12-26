@@ -1,4 +1,3 @@
-import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Semantic design tokens supporting both Light Mode and Dark Mode cleanly.
@@ -195,7 +194,7 @@ class AppTheme {
     AppColors colors,
     TextTheme baseTextTheme,
   ) {
-    final textTheme = GoogleFonts.beVietnamProTextTheme(baseTextTheme).apply(
+    final textTheme = baseTextTheme.apply(
       bodyColor: colors.primaryText,
       displayColor: colors.primaryText,
     );

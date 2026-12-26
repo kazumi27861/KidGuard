@@ -29,6 +29,9 @@ class MainActivity : FlutterFragmentActivity() {
                     "getCacheDir" -> {
                         result.success(cacheDir.absolutePath)
                     }
+                    "getSupportedAbis" -> {
+                        result.success(Build.SUPPORTED_ABIS.toList())
+                    }
                     "installApk" -> {
                         val path = call.argument<String>("path")?.trim()
                         if (path.isNullOrEmpty()) {

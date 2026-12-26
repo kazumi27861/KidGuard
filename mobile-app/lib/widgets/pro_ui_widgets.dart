@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:shimmer/shimmer.dart';
 
 import '../theme/app_theme.dart';
 
@@ -236,7 +235,50 @@ class GradientProgressBar extends StatelessWidget {
   }
 }
 
-/// Shimmer skeleton matching Tab 1 Hero banner + Device card silhouette.
+class _LightweightPulse extends StatefulWidget {
+  const _LightweightPulse({required this.baseColor, required this.child});
+
+  final Color baseColor;
+  final Widget child;
+
+  @override
+  State<_LightweightPulse> createState() => _LightweightPulseState();
+}
+
+class _LightweightPulseState extends State<_LightweightPulse>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: Tween<double>(begin: 0.45, end: 0.95).animate(
+        CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+      ),
+      child: IconTheme(
+        data: IconThemeData(color: widget.baseColor),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// Lightweight skeleton matching Tab 1 Hero banner + Device card silhouette.
 class DeviceSkeletonList extends StatelessWidget {
   const DeviceSkeletonList({super.key});
 
@@ -246,20 +288,16 @@ class DeviceSkeletonList extends StatelessWidget {
     final baseColor = colors.isDark
         ? const Color(0xFF1E293B)
         : const Color(0xFFE2E8F0);
-    final highlightColor = colors.isDark
-        ? const Color(0xFF334155)
-        : const Color(0xFFF8FAFC);
 
-    return Shimmer.fromColors(
+    return _LightweightPulse(
       baseColor: baseColor,
-      highlightColor: highlightColor,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
         children: [
           Container(
             height: 152,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: baseColor,
               borderRadius: BorderRadius.circular(24),
             ),
           ),
@@ -268,7 +306,7 @@ class DeviceSkeletonList extends StatelessWidget {
             Container(
               height: 210,
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: baseColor,
                 borderRadius: BorderRadius.circular(20),
               ),
             ),
@@ -280,7 +318,7 @@ class DeviceSkeletonList extends StatelessWidget {
   }
 }
 
-/// Shimmer skeleton matching Tab 2 blocked log tiles.
+/// Lightweight skeleton matching blocked log tiles.
 class LogSkeletonList extends StatelessWidget {
   const LogSkeletonList({super.key});
 
@@ -290,13 +328,9 @@ class LogSkeletonList extends StatelessWidget {
     final baseColor = colors.isDark
         ? const Color(0xFF1E293B)
         : const Color(0xFFE2E8F0);
-    final highlightColor = colors.isDark
-        ? const Color(0xFF334155)
-        : const Color(0xFFF8FAFC);
 
-    return Shimmer.fromColors(
+    return _LightweightPulse(
       baseColor: baseColor,
-      highlightColor: highlightColor,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
         children: [
@@ -307,7 +341,7 @@ class LogSkeletonList extends StatelessWidget {
                   width: 78,
                   height: 34,
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: baseColor,
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
@@ -320,7 +354,7 @@ class LogSkeletonList extends StatelessWidget {
             Container(
               height: 88,
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: baseColor,
                 borderRadius: BorderRadius.circular(20),
               ),
             ),
@@ -332,7 +366,7 @@ class LogSkeletonList extends StatelessWidget {
   }
 }
 
-/// Generic shimmer list for Tab 3 RulesScreen loading state.
+/// Lightweight skeleton for RulesScreen loading state.
 class RulesSkeletonList extends StatelessWidget {
   const RulesSkeletonList({super.key});
 
@@ -342,13 +376,9 @@ class RulesSkeletonList extends StatelessWidget {
     final baseColor = colors.isDark
         ? const Color(0xFF1E293B)
         : const Color(0xFFE2E8F0);
-    final highlightColor = colors.isDark
-        ? const Color(0xFF334155)
-        : const Color(0xFFF8FAFC);
 
-    return Shimmer.fromColors(
+    return _LightweightPulse(
       baseColor: baseColor,
-      highlightColor: highlightColor,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
         children: [
@@ -356,7 +386,7 @@ class RulesSkeletonList extends StatelessWidget {
             Container(
               height: 112,
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: baseColor,
                 borderRadius: BorderRadius.circular(20),
               ),
             ),

@@ -40,8 +40,8 @@ class UpdateCheckService {
   UpdateCheckService._();
 
   static const String githubRepo = 'kazumi27861/KidGuard';
-  static const String currentVersion = '3.2.0';
-  static const String currentBuildVersion = '3.2.0+15';
+  static const String currentVersion = '3.2.5';
+  static const String currentBuildVersion = '3.2.5+16';
 
   static const MethodChannel _updaterChannel = MethodChannel(
     'com.kidguard.parent/updater',
@@ -119,8 +119,13 @@ class UpdateCheckService {
           preferPublicApk ??
           FirebaseConfigService.instance.hasSavedDynamicConfig;
 
+      final preferredAbis = await resolveSupportedAbis();
       final assets = _extractAssets(decoded['assets']);
-      final selectedApk = selectApkAsset(assets, preferPublicApk: usePublic);
+      final selectedApk = selectApkAsset(
+        assets,
+        preferPublicApk: usePublic,
+        preferredAbis: preferredAbis,
+      );
 
       String? apkDownloadUrl;
       String? apkAssetName;
@@ -344,10 +349,49 @@ class UpdateCheckService {
         .toList(growable: false);
   }
 
-  /// Picks the right APK asset based on whether this installation uses dynamic/public config.
+  /// Resolves the device's supported Android ABIs in preference order.
+  static Future<List<String>> resolveSupportedAbis() async {
+    try {
+      final abis = await _updaterChannel.invokeMethod<List<dynamic>>(
+        'getSupportedAbis',
+      );
+      if (abis != null && abis.isNotEmpty) {
+        return abis
+            .whereType<String>()
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList(growable: false);
+      }
+    } catch (_) {
+      // Fallback on non-Android or unit-test environments.
+    }
+    return const <String>[];
+  }
+
+  /// Maps an Android ABI string to KidGuard's per-ABI release filename suffix.
+  static String? abiAssetSuffixFor(String abi) {
+    switch (abi.trim().toLowerCase()) {
+      case 'arm64-v8a':
+      case 'arm64':
+      case 'aarch64':
+        return 'arm64';
+      case 'armeabi-v7a':
+      case 'armeabi':
+      case 'armv7':
+        return 'armv7';
+      case 'x86_64':
+        return 'x86_64';
+      default:
+        return null;
+    }
+  }
+
+  /// Picks the right APK asset based on whether this installation uses dynamic/public config
+  /// and the device's CPU ABI (falling back to the Universal APK when per-ABI assets are absent).
   static Map<String, dynamic>? selectApkAsset(
     List<Map<String, dynamic>> assets, {
     required bool preferPublicApk,
+    List<String> preferredAbis = const <String>[],
   }) {
     Map<String, dynamic>? findByName(String target) {
       final targetLower = target.toLowerCase();
@@ -360,23 +404,27 @@ class UpdateCheckService {
       return null;
     }
 
-    if (preferPublicApk) {
-      final publicApk = findByName('KidGuard-Parent-Public.apk');
-      if (publicApk != null) {
-        return publicApk;
+    final basePrefix = preferPublicApk
+        ? 'KidGuard-Parent-Public'
+        : 'KidGuard-Parent';
+    final fallbackPrefix = preferPublicApk
+        ? 'KidGuard-Parent'
+        : 'KidGuard-Parent-Public';
+
+    for (final prefix in <String>[basePrefix, fallbackPrefix]) {
+      for (final abi in preferredAbis) {
+        final suffix = abiAssetSuffixFor(abi);
+        if (suffix != null) {
+          final abiApk = findByName('$prefix-$suffix.apk');
+          if (abiApk != null) {
+            return abiApk;
+          }
+        }
       }
-      final standardApk = findByName('KidGuard-Parent.apk');
-      if (standardApk != null) {
-        return standardApk;
-      }
-    } else {
-      final standardApk = findByName('KidGuard-Parent.apk');
-      if (standardApk != null) {
-        return standardApk;
-      }
-      final publicApk = findByName('KidGuard-Parent-Public.apk');
-      if (publicApk != null) {
-        return publicApk;
+
+      final universalApk = findByName('$prefix.apk');
+      if (universalApk != null) {
+        return universalApk;
       }
     }
 

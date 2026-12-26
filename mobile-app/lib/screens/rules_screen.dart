@@ -5,6 +5,7 @@ import '../models/global_config.dart';
 import '../services/firestore_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/pro_ui_widgets.dart';
+import 'blocked_logs_screen.dart';
 
 /// Tab 3 — Realtime management of keyword shields, whitelist exceptions, custom blocked domains, and games.
 class RulesScreen extends StatefulWidget {
@@ -123,6 +124,39 @@ class _RulesScreenState extends State<RulesScreen> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
           children: [
+            Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: ListTile(
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    Icons.shield_rounded,
+                    color: colorScheme.primary,
+                  ),
+                ),
+                title: const Text(
+                  'Lịch sử chặn & Cảnh báo bảo mật',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text(
+                  'Xem các trang web bị chặn và cảnh báo từ máy tính của con',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const BlockedLogsPage(),
+                    ),
+                  );
+                },
+              ),
+            ),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
