@@ -859,29 +859,13 @@ class _DeviceCard extends StatelessWidget {
                       PulsingStatusDot(isOnline: online, size: 10),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              device.deviceName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Tín hiệu cuối: $heartbeatText',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTheme.tabular(
-                                textTheme.bodySmall?.copyWith(
-                                  color: appColors.secondaryText,
-                                ),
-                              ),
-                            ),
-                          ],
+                        child: Text(
+                          device.deviceName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -950,6 +934,16 @@ class _DeviceCard extends StatelessWidget {
                         ],
                       ),
                     ],
+                  ),
+                  Text(
+                    'Tín hiệu cuối: $heartbeatText',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.tabular(
+                      textTheme.bodySmall?.copyWith(
+                        color: appColors.secondaryText,
+                      ),
+                    ),
                   ),
                 if (device.isInFocusMode(now) ||
                     device.isInParentMode(now) ||
