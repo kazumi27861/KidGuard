@@ -2,7 +2,7 @@
 
 [🇬🇧 English Guide](USER_GUIDE_EN.md) | [🏠 Trang chủ](../README.md) | [🌐 Web App iPhone/iPad](https://kidguard.pages.dev) | [🛡️ Bảo mật](../SECURITY.md) | [❓ Câu hỏi thường gặp](FAQ.md) | [📊 So sánh](COMPARISON.md) | [📡 Chặn DNS Router](ROUTER_SETUP.md) | [🔐 Xác minh bản cài](REPRODUCIBLE_BUILDS.md)
 
-> **Phiên bản:** PC Agent `v3.2.4` | Android App `v3.2.0+15` | Web App PWA `v3.2.0`  
+> **Phiên bản:** PC Agent `v3.2.4` | Android App `v3.2.5+16` | Web App PWA `v3.2.0`  
 > **Chế độ kết nối:** **Cloud Gia Đình** *(Mặc định — không cần file cấu hình)* | **Tự chủ Firebase riêng** *(Nâng cao)*
 
 ---
@@ -24,7 +24,7 @@
 
 **Tệp & đường dẫn tải chính thức:**
 - 💻 **Máy tính Windows 10/11 (của con):** `KidGuard_Setup_Public.exe` tại https://github.com/kazumi27861/KidGuard/releases/latest
-- 📱 **Điện thoại Android (của bố/mẹ):** `KidGuard-Parent-Public.apk` tại https://github.com/kazumi27861/KidGuard/releases/latest
+- 📱 **Điện thoại Android (của bố/mẹ):** `KidGuard-Parent-Public-arm64.apk` (~28.5 MB, khuyên dùng) hoặc bản gộp `KidGuard-Parent-Public.apk` tại https://github.com/kazumi27861/KidGuard/releases/latest
 - 🌐 **iPhone / iPad / Trình duyệt máy tính:** mở trực tiếp https://kidguard.pages.dev bằng **Safari**
 
 > [!NOTE]
