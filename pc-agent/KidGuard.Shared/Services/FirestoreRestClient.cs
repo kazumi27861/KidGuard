@@ -683,11 +683,18 @@ public sealed class FirestoreRestClient : IDisposable
             }
 
             case DailyHistoryEntry dhe:
-                return ToFirestoreValue(new Dictionary<string, object?>
+            {
+                var map = new Dictionary<string, object?>
                 {
                     ["activeSeconds"] = dhe.ActiveSeconds,
                     ["blockedCount"] = dhe.BlockedCount
-                });
+                };
+                if (dhe.AppUsage is { Count: > 0 })
+                {
+                    map["appUsage"] = dhe.AppUsage;
+                }
+                return ToFirestoreValue(map);
+            }
 
             case TodayOverride tov:
             {
@@ -1941,7 +1948,8 @@ public sealed class FirestoreRestClient : IDisposable
             result[dateKey] = new DailyHistoryEntry
             {
                 ActiveSeconds = ReadInt(entryMap, "activeSeconds", 0),
-                BlockedCount = ReadInt(entryMap, "blockedCount", 0)
+                BlockedCount = ReadInt(entryMap, "blockedCount", 0),
+                AppUsage = ReadIntMap(entryMap, "appUsage")
             };
         }
 

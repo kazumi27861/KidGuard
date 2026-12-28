@@ -51,6 +51,7 @@ export interface GlobalConfig {
 export interface DailyHistoryEntry {
   activeSeconds: number;
   blockedCount: number;
+  appUsage?: Record<string, number>;
 }
 
 export interface FocusScheduleItem {

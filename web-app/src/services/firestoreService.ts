@@ -201,9 +201,20 @@ function mapDeviceStatus(id: string, data: DocumentData | undefined): DeviceStat
     for (const [k, v] of Object.entries(d.weeklyHistory as Record<string, unknown>)) {
       if (v && typeof v === 'object') {
         const entry = v as Record<string, unknown>;
+        const appUsage: Record<string, number> = {};
+        if (entry.appUsage && typeof entry.appUsage === 'object') {
+          for (const [appKey, secs] of Object.entries(entry.appUsage as Record<string, unknown>)) {
+            const cleanKey = appKey.trim();
+            const parsedSecs = Math.max(0, Math.round(readNum(secs, 0)));
+            if (cleanKey && parsedSecs > 0) {
+              appUsage[cleanKey] = parsedSecs;
+            }
+          }
+        }
         weeklyHistory[k] = {
           activeSeconds: Math.max(0, Math.round(readNum(entry.activeSeconds, 0))),
           blockedCount: Math.max(0, Math.round(readNum(entry.blockedCount, 0))),
+          appUsage,
         };
       }
     }

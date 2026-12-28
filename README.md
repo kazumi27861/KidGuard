@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🛡️ KidGuard — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình (v3.2.5)
+# 🛡️ KidGuard — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình (v3.2.6)
 
 Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh chụp màn hình, 0 keylogger, 100% minh bạch mã nguồn.
 
@@ -9,8 +9,8 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/kazumi27861/KidGuard/badge)](https://scorecard.dev/viewer/?uri=github.com/kazumi27861/KidGuard)
 [![License: Source-Available / Non-Commercial](https://img.shields.io/badge/License-Source--Available%20%2F%20Non--Commercial-orange.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20iOS%20PWA-4F46E5.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
-[![Version](https://img.shields.io/badge/PC%20v3.2.4%20%7C%20Android-v3.2.5%2B16-4F46E5.svg)](https://github.com/kazumi27861/KidGuard/releases)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-318%20Passed%20(170%20xUnit%20%2B%2069%20Flutter%20%2B%2058%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#tính-năng-nổi-bật-pc-agent-v324--android-app-v32516--web-app-pwa-v320)
+[![Version](https://img.shields.io/badge/Version-v3.2.6%20(PC%20%7C%20Android%20%7C%20Web)-4F46E5.svg)](https://github.com/kazumi27861/KidGuard/releases)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-321%20Passed%20(171%20xUnit%20%2B%2071%20Flutter%20%2B%2058%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#tính-năng-nổi-bật-pc-agent-v326--android-app-v32617--web-app-pwa-v326)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](SECURITY.md)
 
 **3 điểm nổi bật:**
@@ -19,16 +19,16 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 3. **Lọc DNS & Chống tắt 4 lớp quyền `SYSTEM`** (`UserSessionTrayLauncher`, khóa Service/Process DACL, Watchdog 2 phút & Mở khóa bảo trì 15 phút).
 
 <p>
-  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Windows%20PC-.exe%20(v3.2.4)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Tải Windows PC" /></a>
-  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Android-.apk%20(v3.2.5%2B16)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Tải Android APK" /></a>
+  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Windows%20PC-.exe%20(v3.2.6)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Tải Windows PC" /></a>
+  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Android-.apk%20(v3.2.6%2B17)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Tải Android APK" /></a>
   <a href="https://kidguard.pages.dev"><img src="https://img.shields.io/badge/iPhone%20%2F%20iPad-Web%20App%20PWA-2563EB?style=for-the-badge&logo=safari&logoColor=white" alt="Mở Web App PWA" /></a>
 </p>
 
 </div>
 
 ### ⚡ Quick Start (5 bước — Cloud 0-JSON mặc định)
-1. Tải `KidGuard_Setup_Public.exe` trên PC Windows 10/11 và cài đặt 1 chạm (không cần file JSON).
-2. Cài `KidGuard-Parent-Public-arm64.apk` (~28.5 MB, cho đa số điện thoại Android) hoặc bản gộp `KidGuard-Parent-Public.apk` (hoặc mở https://kidguard.pages.dev bằng Safari trên iPhone → *Thêm vào Màn hình chính*).
+1. Tải `KidGuard_Setup_Public_v3.2.6.exe` trên PC Windows 10/11 và cài đặt 1 chạm (không cần file JSON).
+2. Cài `KidGuard-Parent-Public-v3.2.6.apk` (~28.5 MB, bản tối ưu cho điện thoại Android 64-bit đời mới) hoặc mở https://kidguard.pages.dev bằng Safari trên iPhone → *Thêm vào Màn hình chính*.
 3. Chọn **Cloud gia đình (0 file JSON)** → **Tạo tài khoản mới** bằng Email & Mật khẩu phụ huynh.
 4. Trên PC, đăng nhập cùng Email & Mật khẩu đó → đặt tên máy → bấm **Lưu & Kích hoạt**.
 5. Thiết lập **mã PIN phụ huynh riêng (4–6 số, không dùng mã yếu)** ở **Tab 4 (Cài đặt)** hoặc bật **Mã truy cập 1 lần TOTP 6 số**.
@@ -74,7 +74,7 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 
 ---
 
-## ✨ Tính năng nổi bật (PC Agent v3.2.4 | Android App v3.2.5+16 | Web App PWA v3.2.0)
+## ✨ Tính năng nổi bật (PC Agent v3.2.6 | Android App v3.2.6+17 | Web App PWA v3.2.6)
 
 | Nhóm tính năng | Chi tiết |
 |---|---|
@@ -88,7 +88,7 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 | 🔄 **Tự động cập nhật OTA an toàn kiểm tra `SHA256`** | • **Trên PC:** `KidGuard.Service` tự động kiểm tra bản mới trên GitHub Releases, tải về, xác minh toàn vẹn **`SHA256`** với `SHA256SUMS.txt` rồi cài đè âm thầm mà giữ nguyên cấu hình & chế độ kết nối (`autoUpdatePc` ở Tab 4).<br>• **Trên Android:** Tải và cài trực tiếp tệp APK ngay trong ứng dụng kèm thanh tiến trình `%` và tự kiểm tra mã `SHA256`. |
 | 🌐 **Web App PWA cho iPhone / iOS & Desktop (`web-app/`)** | Phụ huynh dùng iPhone/iPad mở **Safari → https://kidguard.pages.dev → Thêm vào Màn hình chính** để dùng như ứng dụng độc lập **không cần App Store**. Hỗ trợ đầy đủ **Thông báo đẩy Web Push (iOS 16.4+)**, khóa **PIN 4 số**, chế độ **Cloud 0-JSON** lẫn **Tự chủ Firebase riêng (Quét QR Safari / JSON)** và đồng bộ 100% tính năng `v3.2.0` với App Android. |
 | 🎬 **Đếm giờ video ngắn tự động (`v3.2.2`)** | Tự nhận diện **chỉ trong RAM** qua Windows UI Automation (không lưu/gửi full URL lên Cloud) để tính giờ riêng cho **Facebook Reels**, **Facebook Watch**, **Instagram Reels**, **TikTok** và **YouTube Shorts** — không tính nhầm Facebook bảng tin, nhóm hay chat học tập. `YouTube Shorts` không được miễn trừ là "YouTube học tập" trong Giờ học bài. |
-| 🧪 **Chất lượng kiểm chứng 318 bài Unit Test tự động** | Bao phủ đồng bộ 4 nền tảng: **170 bài xUnit** (.NET 8 PC Core, DnsTamperEvaluator IPv4+IPv6, ShortVideoUrlClassifier, TOTP RFC 6238, SHA-256 Approval, AppQuota, DNS Pro, IPv4-first HTTP, Named Pipe diagnostics, DPAPI `CurrentUser` migration, PIN strength, 4-layer `SYSTEM` anti-tamper & Cloud REST), **69 bài Flutter Test** (Android 3-tab UI, ABI-aware OTA, FCM priority routing, Auth error mapper, mode persistence, PIN strength, TOTP cross-platform, ShutdownRegistry, Cloud/Tự chủ), **58 bài Vitest** (Web App PWA Auth mapper, mode persistence, PIN strength, TOTP, Backup/Restore secret strip, Service Worker, Reward Bank) và **21 bài Node.js Test** (Cloudflare Worker JWT, rate-limit, cooldown 15m, FCM HTTP v1 + Web Push deep-link & token pruning). |
+| 🧪 **Chất lượng kiểm chứng 321 bài Unit Test tự động** | Bao phủ đồng bộ 4 nền tảng: **171 bài xUnit** (.NET 8 PC Core, DailyHistoryEntry appUsage, versioned OTA AutoUpdate, DnsTamperEvaluator IPv4+IPv6, ShortVideoUrlClassifier, TOTP RFC 6238, SHA-256 Approval, AppQuota, DNS Pro, IPv4-first HTTP, Named Pipe diagnostics, DPAPI `CurrentUser` migration, PIN strength, 4-layer `SYSTEM` anti-tamper & Cloud REST), **71 bài Flutter Test** (Android 3-tab UI, chi tiết app giải trí theo từng ngày, versioned ARM64 OTA, FCM priority routing, Auth error mapper, mode persistence, PIN strength, TOTP cross-platform, ShutdownRegistry, Cloud/Tự chủ), **58 bài Vitest** (Web App PWA Auth mapper, mode persistence, PIN strength, TOTP, Backup/Restore secret strip, Service Worker, Reward Bank) và **21 bài Node.js Test** (Cloudflare Worker JWT, rate-limit, cooldown 15m, FCM HTTP v1 + Web Push deep-link & token pruning). |
 | ⏱️ **Hạn mức phiên & Tổng ngày (T2–CN)** | Giới hạn phiên chơi liên tục (20p/nghỉ 20p) **và** hạn mức tổng trong ngày tách riêng **Ngày thường (T2–T6, mặc định 60p)** & **Cuối tuần (T7–CN, mặc định 120p)**; hỗ trợ **Giờ giới nghiêm (Curfew)** riêng cuối tuần (`22:30 – 07:00`). |
 | 📅 **Lịch "Giờ học bài" lặp theo tuần & YouTube học tập** | Tạo nhiều lịch học tự động theo thứ trong tuần (**T2–CN**, giờ bắt đầu – kết thúc) để PC tự vào **Focus Mode** đúng giờ học; hỗ trợ bật nhanh 1 chạm (`30/45/60/90p`) và chế độ **YouTube học tập** cho phép video bài giảng khớp `educationalYoutubeKeywords` mà không trừ hạn mức (video giải trí tự đóng sau **~2 giây**). |
 | 🧱 **Chặn cài đặt phần mềm lạ (`DownloadGuard`)** | Tự động ngăn chạy file `.exe`, `.msi` và các script lạ (`.bat`, `.cmd`, `.ps1`, `.vbs`...) khởi chạy từ thư mục **`Downloads`** và ổ **`USB`** khi chưa bật **Chế độ Bố/mẹ dùng máy**. |

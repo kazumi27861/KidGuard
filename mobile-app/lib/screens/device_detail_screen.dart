@@ -3549,14 +3549,27 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
             color: appColors.subtleSurface.withValues(alpha: 0.7),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Text(
-            '7 ngày qua: chặn $totalBlocked7Days trang • Hôm nay ${todayMinutes}p ($comparisonText)',
-            style: AppTheme.tabular(
-              textTheme.bodySmall?.copyWith(
-                color: appColors.secondaryText,
-                fontWeight: FontWeight.w600,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '7 ngày qua: chặn $totalBlocked7Days trang • Hôm nay ${todayMinutes}p ($comparisonText)',
+                style: AppTheme.tabular(
+                  textTheme.bodySmall?.copyWith(
+                    color: appColors.secondaryText,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(height: 2),
+              Text(
+                'Chạm vào cột hoặc ngày bên dưới để xem chi tiết ứng dụng giải trí đã dùng',
+                style: textTheme.labelSmall?.copyWith(
+                  color: appColors.accent,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 14),
@@ -3578,6 +3591,26 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
               borderData: FlBorderData(show: false),
               barTouchData: BarTouchData(
                 enabled: true,
+                touchCallback: (event, response) {
+                  if (event is FlTapUpEvent &&
+                      response?.spot != null) {
+                    final idx = response!.spot!.touchedBarGroupIndex;
+                    if (idx >= 0 && idx < days.length) {
+                      HapticFeedback.selectionClick();
+                      final day = days[idx];
+                      final dateKey = keyFormatter.format(day);
+                      _showDayEntertainmentAppsSheet(
+                        context: context,
+                        day: day,
+                        dateKey: dateKey,
+                        totalMinutes: dailyMinutes[idx],
+                        historyEntry: device.weeklyHistory[dateKey],
+                        isToday: idx == 6,
+                        device: device,
+                      );
+                    }
+                  }
+                },
                 touchTooltipData: BarTouchTooltipData(
                   tooltipBorderRadius: BorderRadius.circular(10),
                   getTooltipColor: (_) => appColors.isDark
@@ -3692,7 +3725,241 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
             ),
           ),
         ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 36,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: days.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 6),
+            itemBuilder: (context, index) {
+              final day = days[index];
+              final dateKey = keyFormatter.format(day);
+              final isToday = index == 6;
+              final mins = dailyMinutes[index];
+              final label = isToday
+                  ? 'Hôm nay (${mins}p)'
+                  : '${_weekdayShortLabel(day.weekday)} ${tooltipDateFormatter.format(day)} (${mins}p)';
+              return ActionChip(
+                visualDensity: VisualDensity.compact,
+                label: Text(
+                  label,
+                  style: AppTheme.tabular(
+                    TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+                      color: isToday ? appColors.accent : appColors.primaryText,
+                    ),
+                  ),
+                ),
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  _showDayEntertainmentAppsSheet(
+                    context: context,
+                    day: day,
+                    dateKey: dateKey,
+                    totalMinutes: mins,
+                    historyEntry: device.weeklyHistory[dateKey],
+                    isToday: isToday,
+                    device: device,
+                  );
+                },
+              );
+            },
+          ),
+        ),
       ],
+    );
+  }
+
+  void _showDayEntertainmentAppsSheet({
+    required BuildContext context,
+    required DateTime day,
+    required String dateKey,
+    required int totalMinutes,
+    required DailyHistoryEntry? historyEntry,
+    required bool isToday,
+    required DeviceStatus device,
+  }) {
+    final appColors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final dateLabel = DateFormat('dd/MM/yyyy').format(day);
+    final weekdayLabel = _weekdayShortLabel(day.weekday);
+
+    final rawAppUsage = <String, int>{};
+    if (historyEntry != null && historyEntry.appUsage.isNotEmpty) {
+      rawAppUsage.addAll(historyEntry.appUsage);
+    }
+    if (isToday && device.dailyAppUsage.isNotEmpty && rawAppUsage.isEmpty) {
+      rawAppUsage.addAll(device.dailyAppUsage);
+    }
+
+    final sortedApps = rawAppUsage.entries
+        .where((e) => e.value > 0 && e.key.trim().isNotEmpty)
+        .toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    final totalSeconds = sortedApps.fold<int>(0, (sum, e) => sum + e.value);
+    final blockedCount = historyEntry?.blockedCount ?? 0;
+    final totalDurationLabel = totalMinutes >= 60
+        ? '${totalMinutes ~/ 60}g ${totalMinutes % 60}p'
+        : '$totalMinutes phút';
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.sports_esports_rounded, color: appColors.accent),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isToday
+                                ? 'Chi tiết giải trí hôm nay ($dateLabel)'
+                                : 'Chi tiết giải trí $weekdayLabel ($dateLabel)',
+                            style: textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            'Chỉ tính game & web giải trí (không tính ứng dụng học tập)',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: appColors.secondaryText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    Chip(
+                      visualDensity: VisualDensity.compact,
+                      avatar: Icon(Icons.timer_outlined, size: 16, color: appColors.accent),
+                      label: Text('Tổng giải trí: $totalDurationLabel'),
+                    ),
+                    if (blockedCount > 0)
+                      Chip(
+                        visualDensity: VisualDensity.compact,
+                        avatar: const Icon(Icons.shield_outlined, size: 16, color: AppColors.coral),
+                        label: Text('Chặn web: $blockedCount lần'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (sortedApps.isEmpty)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: appColors.subtleSurface,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      totalMinutes <= 0
+                          ? 'Trong ngày này không ghi nhận thời gian dùng ứng dụng giải trí nào.'
+                          : 'Chưa có dữ liệu chi tiết từng ứng dụng cho ngày này (máy tính tự lưu chi tiết theo từng ngày từ bản PC v3.2.6).',
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: appColors.secondaryText,
+                      ),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.of(sheetCtx).size.height * 0.45,
+                    ),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: sortedApps.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (_, idx) {
+                        final entry = sortedApps[idx];
+                        final secs = entry.value;
+                        final mins = secs ~/ 60;
+                        final remSecs = secs % 60;
+                        final durLabel = mins >= 60
+                            ? '${mins ~/ 60}g ${mins % 60}p'
+                            : (mins > 0
+                                  ? '${mins}p ${remSecs}s'
+                                  : '${remSecs}s');
+                        final ratio = totalSeconds > 0
+                            ? (secs / totalSeconds).clamp(0.0, 1.0)
+                            : 0.0;
+                        final pct = (ratio * 100).round();
+
+                        return Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: appColors.subtleSurface.withValues(alpha: 0.7),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      entry.key,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.bodyMedium?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    '$durLabel ($pct%)',
+                                    style: AppTheme.tabular(
+                                      textTheme.bodySmall?.copyWith(
+                                        color: appColors.accent,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: LinearProgressIndicator(
+                                  value: ratio,
+                                  minHeight: 6,
+                                  backgroundColor: appColors.cardBorder,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    appColors.accent,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 

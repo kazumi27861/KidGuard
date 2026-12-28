@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kidguard_parent/models/device_status.dart';
 import 'package:kidguard_parent/models/global_config.dart';
 import 'package:kidguard_parent/services/fcm_service.dart';
 import 'package:kidguard_parent/services/update_check_service.dart';
@@ -98,6 +99,48 @@ void main() {
         preferredAbis: const ['arm64-v8a'],
       );
       expect(selected?['name'], 'KidGuard-Parent-arm64.apk');
+    });
+
+    test('prefers versioned single ARM64 APK filename when present', () {
+      final versionedAssets = <Map<String, dynamic>>[
+        {'name': 'KidGuard-Parent-Public-v3.2.6.apk', 'size': 29800000},
+        {'name': 'KidGuard-Parent-v3.2.6.apk', 'size': 29800000},
+      ];
+      final pub = UpdateCheckService.selectApkAsset(
+        versionedAssets,
+        preferPublicApk: true,
+        preferredAbis: const ['arm64-v8a'],
+        releaseVersion: '3.2.6',
+      );
+      expect(pub?['name'], 'KidGuard-Parent-Public-v3.2.6.apk');
+
+      final priv = UpdateCheckService.selectApkAsset(
+        versionedAssets,
+        preferPublicApk: false,
+        preferredAbis: const ['arm64-v8a'],
+        releaseVersion: '3.2.6',
+      );
+      expect(priv?['name'], 'KidGuard-Parent-v3.2.6.apk');
+    });
+  });
+
+  group('DailyHistoryEntry per-day entertainment app breakdown', () {
+    test('parses appUsage map cleanly and ignores invalid entries', () {
+      final entry = DailyHistoryEntry.fromMap(<Object?, Object?>{
+        'activeSeconds': 1800,
+        'blockedCount': 2,
+        'appUsage': <Object?, Object?>{
+          'RobloxPlayerBeta': 1200,
+          'msedge [Facebook Reels]': 600,
+          '': 100,
+          'zeroApp': 0,
+        },
+      });
+      expect(entry.activeSeconds, 1800);
+      expect(entry.blockedCount, 2);
+      expect(entry.appUsage['RobloxPlayerBeta'], 1200);
+      expect(entry.appUsage['msedge [Facebook Reels]'], 600);
+      expect(entry.appUsage.length, 2);
     });
   });
 

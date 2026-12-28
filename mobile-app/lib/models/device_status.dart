@@ -157,17 +157,31 @@ class DailyHistoryEntry {
   const DailyHistoryEntry({
     this.activeSeconds = 0,
     this.blockedCount = 0,
+    this.appUsage = const <String, int>{},
   });
 
   final int activeSeconds;
   final int blockedCount;
+  final Map<String, int> appUsage;
 
   factory DailyHistoryEntry.fromMap(Map<Object?, Object?> map) {
     final activeRaw = map['activeSeconds'];
     final blockedRaw = map['blockedCount'];
+    final appUsageRaw = map['appUsage'];
+    final parsedAppUsage = <String, int>{};
+    if (appUsageRaw is Map) {
+      appUsageRaw.forEach((key, val) {
+        final name = key?.toString().trim() ?? '';
+        final seconds = val is num ? val.toInt() : 0;
+        if (name.isNotEmpty && seconds > 0) {
+          parsedAppUsage[name] = seconds;
+        }
+      });
+    }
     return DailyHistoryEntry(
       activeSeconds: activeRaw is num ? activeRaw.toInt() : 0,
       blockedCount: blockedRaw is num ? blockedRaw.toInt() : 0,
+      appUsage: Map<String, int>.unmodifiable(parsedAppUsage),
     );
   }
 }

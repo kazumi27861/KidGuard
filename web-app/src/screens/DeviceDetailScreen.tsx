@@ -327,6 +327,7 @@ export function DeviceDetailScreen({
   const [weekendCurfewStart, setWeekendCurfewStart] = useState('22:30');
   const [weekendCurfewEnd, setWeekendCurfewEnd] = useState('07:00');
   const [curfewAction, setCurfewAction] = useState<'LOCK_SCREEN' | 'SHUTDOWN'>('LOCK_SCREEN');
+  const [selectedHistoryDateKey, setSelectedHistoryDateKey] = useState<string | null>(null);
 
   const markSettingsDirty = () => {
     settingsDirtyRef.current = true;
@@ -1863,7 +1864,7 @@ export function DeviceDetailScreen({
                     Xu hướng 7 ngày gần nhất
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Số phút giải trí mỗi ngày (tự hiển thị đủ 7 ngày)
+                    Số phút giải trí mỗi ngày — chạm vào ngày để xem chi tiết ứng dụng giải trí
                   </p>
                 </div>
                 <div className="text-right">
@@ -1905,17 +1906,137 @@ export function DeviceDetailScreen({
                       content={<SevenDayBarTooltip />}
                       cursor={{ fill: 'rgba(99, 102, 241, 0.08)' }}
                     />
-                    <Bar dataKey="activeMinutes" radius={[8, 8, 0, 0]} maxBarSize={34}>
+                    <Bar
+                      dataKey="activeMinutes"
+                      radius={[8, 8, 0, 0]}
+                      maxBarSize={34}
+                      onClick={(barData) => {
+                        const key = (barData as { dateKey?: string } | undefined)?.dateKey;
+                        if (key) {
+                          setSelectedHistoryDateKey((prev) => (prev === key ? null : key));
+                        }
+                      }}
+                    >
                       {sevenDaySeries.map((entry) => (
                         <Cell
                           key={entry.dateKey}
-                          fill={entry.isToday ? '#4338CA' : '#818CF8'}
+                          cursor="pointer"
+                          fill={
+                            selectedHistoryDateKey === entry.dateKey
+                              ? '#10B981'
+                              : entry.isToday
+                                ? '#4338CA'
+                                : '#818CF8'
+                          }
                         />
                       ))}
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>
+
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {sevenDaySeries.map((entry) => {
+                  const isSelected = selectedHistoryDateKey === entry.dateKey;
+                  return (
+                    <button
+                      key={entry.dateKey}
+                      type="button"
+                      onClick={() =>
+                        setSelectedHistoryDateKey((prev) =>
+                          prev === entry.dateKey ? null : entry.dateKey,
+                        )
+                      }
+                      className={`rounded-full px-2.5 py-1 text-xs font-medium tabular-nums transition ${
+                        isSelected
+                          ? 'bg-emerald-600 text-white'
+                          : entry.isToday
+                            ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                      }`}
+                    >
+                      {entry.label} ({entry.activeMinutes}p)
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedHistoryDateKey && (() => {
+                const point = sevenDaySeries.find((p) => p.dateKey === selectedHistoryDateKey);
+                if (!point) return null;
+                const hist = device.weeklyHistory[point.dateKey];
+                const rawUsage: Record<string, number> =
+                  hist?.appUsage && Object.keys(hist.appUsage).length > 0
+                    ? hist.appUsage
+                    : point.isToday
+                      ? device.dailyAppUsage
+                      : {};
+                const rows = Object.entries(rawUsage)
+                  .filter(([, secs]) => secs > 0)
+                  .sort((a, b) => b[1] - a[1]);
+                const totalSecs = rows.reduce((sum, [, s]) => sum + s, 0);
+
+                return (
+                  <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-700/70 dark:bg-slate-900/50">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-slate-900 dark:text-white">
+                          Chi tiết giải trí ngày {point.dateKey} ({point.activeMinutes}p)
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Chỉ ghi nhận game &amp; web giải trí (không tính app học tập)
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedHistoryDateKey(null)}
+                        className="text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                      >
+                        Đóng
+                      </button>
+                    </div>
+                    {rows.length === 0 ? (
+                      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                        {point.activeMinutes <= 0
+                          ? 'Không ghi nhận ứng dụng giải trí nào trong ngày này.'
+                          : 'Chưa có chi tiết từng ứng dụng cho ngày này (tự lưu chi tiết theo từng ngày từ bản PC v3.2.6).'}
+                      </p>
+                    ) : (
+                      <div className="mt-2.5 space-y-2">
+                        {rows.map(([appName, secs]) => {
+                          const mins = Math.floor(secs / 60);
+                          const rem = secs % 60;
+                          const label =
+                            mins >= 60
+                              ? `${Math.floor(mins / 60)}g ${mins % 60}p`
+                              : mins > 0
+                                ? `${mins}p ${rem}s`
+                                : `${rem}s`;
+                          const pct = totalSecs > 0 ? Math.round((secs / totalSecs) * 100) : 0;
+                          return (
+                            <div key={appName} className="space-y-1">
+                              <div className="flex items-center justify-between gap-2 text-xs">
+                                <span className="truncate font-semibold text-slate-800 dark:text-slate-100">
+                                  {appName}
+                                </span>
+                                <span className="shrink-0 font-bold text-indigo-600 tabular-nums dark:text-indigo-400">
+                                  {label} ({pct}%)
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                                <div
+                                  className="h-full rounded-full bg-indigo-500"
+                                  style={{ width: `${Math.min(100, pct)}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </section>
           </>
         )}

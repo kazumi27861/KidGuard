@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🛡️ KidGuard — Family PC Parental Control & Screen-Time Suite (v3.2.5)
+# 🛡️ KidGuard — Family PC Parental Control & Screen-Time Suite (v3.2.6)
 
 Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screenshots, zero keylogging, 100% public source.
 
@@ -9,8 +9,8 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/kazumi27861/KidGuard/badge)](https://scorecard.dev/viewer/?uri=github.com/kazumi27861/KidGuard)
 [![License: Source-Available / Non-Commercial](https://img.shields.io/badge/License-Source--Available%20%2F%20Non--Commercial-orange.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20iOS%20PWA-4F46E5.svg)](#quick-install-just-2-files--zero-json-ready)
-[![Version](https://img.shields.io/badge/PC%20v3.2.4%20%7C%20Android-v3.2.5%2B16-4F46E5.svg)](https://github.com/kazumi27861/KidGuard/releases)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-318%20Passed%20(170%20xUnit%20%2B%2069%20Flutter%20%2B%2058%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#key-features-pc-agent-v324--android-app-v32516--web-app-pwa-v320)
+[![Version](https://img.shields.io/badge/Version-v3.2.6%20(PC%20%7C%20Android%20%7C%20Web)-4F46E5.svg)](https://github.com/kazumi27861/KidGuard/releases)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-321%20Passed%20(171%20xUnit%20%2B%2071%20Flutter%20%2B%2058%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#key-features-pc-agent-v326--android-app-v32617--web-app-pwa-v326)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](SECURITY.md)
 
 **3 Highlights:**
@@ -19,16 +19,16 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 3. **4-Layer DNS & `SYSTEM`-Level Anti-Tamper** (`UserSessionTrayLauncher`, Service/Process DACL lock, 2-min Watchdog & 15-min Maintenance Unlock).
 
 <p>
-  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/Windows%20PC-.exe%20(v3.2.4)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows PC" /></a>
-  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/Android%20App-.apk%20(v3.2.5%2B16)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
+  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/Windows%20PC-.exe%20(v3.2.6)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows PC" /></a>
+  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/Android%20App-.apk%20(v3.2.6%2B17)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
   <a href="https://kidguard.pages.dev"><img src="https://img.shields.io/badge/iPhone%20%2F%20iPad-Web%20App%20PWA-2563EB?style=for-the-badge&logo=safari&logoColor=white" alt="Open Web App PWA" /></a>
 </p>
 
 </div>
 
 ### ⚡ Quick Start (5 Steps — Zero-JSON Cloud Default)
-1. Download and run `KidGuard_Setup_Public.exe` on the child's Windows 10/11 PC (zero JSON files needed).
-2. Install `KidGuard-Parent-Public-arm64.apk` (~28.5 MB, recommended for most Android phones) or the Universal `KidGuard-Parent-Public.apk` (or open https://kidguard.pages.dev in iPhone Safari → *Add to Home Screen*).
+1. Download and run `KidGuard_Setup_Public_v3.2.6.exe` on the child's Windows 10/11 PC (zero JSON files needed).
+2. Install `KidGuard-Parent-Public-v3.2.6.apk` (~28.5 MB, streamlined ARM64 build for modern Android phones) or open https://kidguard.pages.dev in iPhone Safari → *Add to Home Screen*.
 3. Select **Family Cloud (Zero JSON)** → **Create Account** with your parent Email & Password.
 4. On the PC, sign in with that same Email & Password → name the PC → click **Save & Activate**.
 5. Set a **custom parent PIN (4–6 digits, no weak defaults)** in **Tab 4 (Settings)** or enable **Offline 6-Digit TOTP One-Time Code**.
@@ -74,7 +74,7 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 
 ---
 
-## ✨ Key Features (PC Agent v3.2.4 | Android App v3.2.5+16 | Web App PWA v3.2.0)
+## ✨ Key Features (PC Agent v3.2.6 | Android App v3.2.6+17 | Web App PWA v3.2.6)
 
 | Area | Capabilities |
 |---|---|
@@ -88,7 +88,7 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 | 🔄 **SHA-256 Verified OTA Auto-Updates** | • **Windows PC:** `KidGuard.Service` checks GitHub Releases, downloads the new installer, verifies its **`SHA256`** hash against `SHA256SUMS.txt`, and silently upgrades in place while preserving your config & connection mode (`autoUpdatePc` toggle in Tab 4).<br>• **Android App:** Downloads and installs release APKs directly in-app with a live `%` progress bar and automatic `SHA256` verification. |
 | 🌐 **iPhone / iOS & Desktop Web App PWA (`web-app/`)** | Parents on iPhone or iPad simply open **Safari → https://kidguard.pages.dev → Add to Home Screen** for a native-feeling standalone app with **no App Store install**. Supports **iOS 16.4+ Web Push notifications**, a **4-digit PIN app lock**, both **Zero-JSON Cloud** and **Self-Hosted Firebase (Safari QR scanner / JSON)**, and full `v3.2.0` 4-tab parity with Android. |
 | 🎬 **Short-Video URL Tracking (`v3.2.2`)** | Classifies active browser address bars **strictly in RAM** via Windows UI Automation (full URLs are never stored or uploaded) to count **Facebook Reels**, **Facebook Watch**, **Instagram Reels**, **TikTok**, and **YouTube Shorts** without counting regular Facebook feed, groups, or chat. `YouTube Shorts` is never exempted as educational YouTube during Focus Mode. |
-| 🧪 **318 Automated Unit Tests Across All 4 Stacks** | Verified end-to-end across **170 xUnit tests** (.NET 8 PC Core, DnsTamperEvaluator IPv4+IPv6, ShortVideoUrlClassifier, RFC 6238 TOTP, SHA-256 Approvals, AppQuota, DNS Pro, IPv4-first HTTP, Named Pipe diagnostics, DPAPI `CurrentUser` migration, PIN strength, 4-layer `SYSTEM` anti-tamper & Cloud REST), **69 Flutter tests** (Android 3-tab UI, ABI-aware OTA, FCM priority routing, Auth error mapper, mode persistence, PIN strength, cross-platform TOTP, ShutdownRegistry, Cloud/Self-hosted), **58 Vitest tests** (Web App PWA Auth mapper, mode persistence, PIN strength, TOTP, Backup/Restore secret stripping, Service Worker, Reward Bank), and **21 Node.js tests** (Cloudflare Worker auth, JWT, rate-limit, 15m agreement cooldown, FCM HTTP v1 + Web Push deep-link & token pruning). |
+| 🧪 **321 Automated Unit Tests Across All 4 Stacks** | Verified end-to-end across **171 xUnit tests** (.NET 8 PC Core, DailyHistoryEntry appUsage, versioned OTA AutoUpdate, DnsTamperEvaluator IPv4+IPv6, ShortVideoUrlClassifier, RFC 6238 TOTP, SHA-256 Approvals, AppQuota, DNS Pro, IPv4-first HTTP, Named Pipe diagnostics, DPAPI `CurrentUser` migration, PIN strength, 4-layer `SYSTEM` anti-tamper & Cloud REST), **71 Flutter tests** (Android 3-tab UI, per-day entertainment app breakdown, versioned ARM64 OTA, FCM priority routing, Auth error mapper, mode persistence, PIN strength, cross-platform TOTP, ShutdownRegistry, Cloud/Self-hosted), **58 Vitest tests** (Web App PWA Auth mapper, mode persistence, PIN strength, TOTP, Backup/Restore secret stripping, Service Worker, Reward Bank), and **21 Node.js tests** (Cloudflare Worker auth, JWT, rate-limit, 15m agreement cooldown, FCM HTTP v1 + Web Push deep-link & token pruning). |
 | ⏱️ **Session Limits, Daily Quotas & Curfews** | Continuous session timer (30m play / 15m break reset) **plus** separate daily totals for **Weekdays (Mon–Fri, default 60m)** and **Weekends (Sat–Sun, default 120m)**, with dedicated weekday and weekend **Curfew** windows (`22:30 – 07:00`). |
 | 📅 **Recurring Weekly Focus Schedules & Educational YouTube** | Configure automatic weekly **Focus Mode ("Giờ học bài")** schedules (Mon–Sun, start–end time) or start one-tap `30 / 45 / 60 / 90` min Focus Mode; **Educational YouTube** lets study videos matching `educationalYoutubeKeywords` play without deducting quota while closing entertainment tabs in **~2 seconds**. |
 | 🧱 **Untrusted Installer & Script Blocking (`DownloadGuard`)** | Blocks unknown `.exe`, `.msi`, and scripts (`.bat`, `.cmd`, `.ps1`, `.vbs`, etc.) launched from **`Downloads`** and **`USB`** drives whenever **Parent Mode** is off. |

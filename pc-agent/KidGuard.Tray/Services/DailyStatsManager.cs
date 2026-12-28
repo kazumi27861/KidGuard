@@ -506,7 +506,10 @@ public sealed class DailyStatsManager
                     kv => new DailyHistoryStorageEntry
                     {
                         ActiveSeconds = kv.Value.ActiveSeconds,
-                        BlockedCount = kv.Value.BlockedCount
+                        BlockedCount = kv.Value.BlockedCount,
+                        AppUsage = kv.Value.AppUsage is { Count: > 0 }
+                            ? new Dictionary<string, int>(kv.Value.AppUsage, StringComparer.OrdinalIgnoreCase)
+                            : new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                     },
                     StringComparer.Ordinal),
                 DigestHistory = _digestHistory.ToDictionary(
@@ -547,7 +550,10 @@ public sealed class DailyStatsManager
             kv => new DailyHistoryEntry
             {
                 ActiveSeconds = kv.Value.ActiveSeconds,
-                BlockedCount = kv.Value.BlockedCount
+                BlockedCount = kv.Value.BlockedCount,
+                AppUsage = kv.Value.AppUsage is { Count: > 0 }
+                    ? new Dictionary<string, int>(kv.Value.AppUsage, StringComparer.OrdinalIgnoreCase)
+                    : new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             },
             StringComparer.Ordinal);
 
@@ -616,10 +622,12 @@ public sealed class DailyStatsManager
 
                     int activeSecs = Math.Max(0, entry.ActiveSeconds);
                     int blockedCount = Math.Max(0, entry.BlockedCount);
+                    var restoredAppUsage = NormalizeAppUsageMap(entry.AppUsage);
                     _weeklyHistory[trimmedDate] = new DailyHistoryEntry
                     {
                         ActiveSeconds = activeSecs,
-                        BlockedCount = blockedCount
+                        BlockedCount = blockedCount,
+                        AppUsage = restoredAppUsage
                     };
                     _weeklyUsage[trimmedDate] = activeSecs;
                 }
@@ -665,7 +673,8 @@ public sealed class DailyStatsManager
                     _weeklyHistory[loadedDate] = new DailyHistoryEntry
                     {
                         ActiveSeconds = loadedSecs,
-                        BlockedCount = loadedBlocked
+                        BlockedCount = loadedBlocked,
+                        AppUsage = NormalizeAppUsageMap(loaded.DailyAppUsage)
                     };
                     _weeklyUsage[loadedDate] = loadedSecs;
                     _digestHistory[loadedDate] = new DigestDayStorageEntry
@@ -731,7 +740,8 @@ public sealed class DailyStatsManager
             _weeklyHistory[_dailyDate] = new DailyHistoryEntry
             {
                 ActiveSeconds = _dailyTotalActiveSeconds,
-                BlockedCount = _dailyBlockedCount
+                BlockedCount = _dailyBlockedCount,
+                AppUsage = BuildTopAppUsageSnapshotLocked()
             };
             _weeklyUsage[_dailyDate] = _dailyTotalActiveSeconds;
             _digestHistory[_dailyDate] = new DigestDayStorageEntry
@@ -762,7 +772,8 @@ public sealed class DailyStatsManager
             _weeklyHistory[_dailyDate] = new DailyHistoryEntry
             {
                 ActiveSeconds = _dailyTotalActiveSeconds,
-                BlockedCount = _dailyBlockedCount
+                BlockedCount = _dailyBlockedCount,
+                AppUsage = BuildTopAppUsageSnapshotLocked()
             };
             _digestHistory[_dailyDate] = new DigestDayStorageEntry
             {
@@ -773,6 +784,43 @@ public sealed class DailyStatsManager
         }
 
         PruneWeeklyDictionariesLocked();
+    }
+
+    private Dictionary<string, int> BuildTopAppUsageSnapshotLocked(int maxApps = 12)
+    {
+        return _dailyAppUsage
+            .Where(kv => kv.Value > 0 && !string.IsNullOrWhiteSpace(kv.Key))
+            .OrderByDescending(kv => kv.Value)
+            .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Take(Math.Max(1, maxApps))
+            .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static Dictionary<string, int> NormalizeAppUsageMap(Dictionary<string, int>? raw, int maxApps = 12)
+    {
+        if (raw is null || raw.Count == 0)
+        {
+            return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        var merged = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string app, int secs) in raw)
+        {
+            string trimmed = app?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(trimmed) || secs <= 0)
+            {
+                continue;
+            }
+
+            merged.TryGetValue(trimmed, out int current);
+            merged[trimmed] = current + secs;
+        }
+
+        return merged
+            .OrderByDescending(kv => kv.Value)
+            .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Take(Math.Max(1, maxApps))
+            .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
     }
 
     private void PruneWeeklyDictionariesLocked()
@@ -905,6 +953,9 @@ public sealed class DailyStatsManager
 
         [JsonPropertyName("blockedCount")]
         public int BlockedCount { get; set; }
+
+        [JsonPropertyName("appUsage")]
+        public Dictionary<string, int>? AppUsage { get; set; }
     }
 
     private sealed class DigestDayStorageEntry

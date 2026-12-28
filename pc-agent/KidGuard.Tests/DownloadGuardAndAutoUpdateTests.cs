@@ -101,4 +101,18 @@ public sealed class DownloadGuardAndAutoUpdateTests
         Assert.Equal(validHashLower, parsedDigest);
         Assert.False(AutoUpdateService.TryParseGitHubDigest("sha256:not-a-valid-hash", out _));
     }
+
+    [Fact]
+    public void AutoUpdateService_ScorePublicInstallerAsset_PrefersVersionedOverLegacyAndRejectsNonPublic()
+    {
+        int exactVersioned = AutoUpdateService.ScorePublicInstallerAsset("KidGuard_Setup_Public_v3.2.6.exe", "3.2.6");
+        int legacyExact = AutoUpdateService.ScorePublicInstallerAsset("KidGuard_Setup_Public.exe", "3.2.6");
+        int internalSetup = AutoUpdateService.ScorePublicInstallerAsset("KidGuard_Setup_v3.2.6.exe", "3.2.6");
+        int apkFile = AutoUpdateService.ScorePublicInstallerAsset("KidGuard-Parent-Public-v3.2.6.apk", "3.2.6");
+
+        Assert.True(exactVersioned > legacyExact);
+        Assert.True(legacyExact > 0);
+        Assert.Equal(0, internalSetup);
+        Assert.Equal(0, apkFile);
+    }
 }

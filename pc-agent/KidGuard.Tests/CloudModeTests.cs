@@ -40,7 +40,7 @@ public sealed class CloudModeTests : IDisposable
     [Fact]
     public void AppVersion_Is310_AndCompiledCloudDefaults_AreConsistent()
     {
-        Assert.Equal("3.2.4", KidGuardConstants.AppVersion);
+        Assert.Equal("3.2.6", KidGuardConstants.AppVersion);
         Assert.Equal(@"C:\ProgramData\KidGuard\cloud_session.dat", KidGuardConstants.CloudSessionPath);
         bool expectedConfigured = CloudDefaults.IsConfiguredValues(
             CloudDefaults.ProjectId,
@@ -257,7 +257,16 @@ public sealed class CloudModeTests : IDisposable
             WeeklyUsage = new Dictionary<string, int> { ["2026-12-16"] = 1800 },
             WeeklyHistory = new Dictionary<string, DailyHistoryEntry>
             {
-                ["2026-12-16"] = new DailyHistoryEntry { ActiveSeconds = 1800, BlockedCount = 2 }
+                ["2026-12-16"] = new DailyHistoryEntry
+                {
+                    ActiveSeconds = 1800,
+                    BlockedCount = 2,
+                    AppUsage = new Dictionary<string, int>
+                    {
+                        ["chrome"] = 1200,
+                        ["RobloxPlayerBeta"] = 600
+                    }
+                }
             },
             CurfewEnabled = true,
             CurfewStart = "22:00",
@@ -309,6 +318,8 @@ public sealed class CloudModeTests : IDisposable
         Assert.Equal(-12, decodedDev.LatestWeeklyDigest.DiffPercent);
         Assert.Equal(digestTime, decodedDev.LatestWeeklyDigest.GeneratedAt);
         Assert.Equal(2, decodedDev.WeeklyHistory["2026-12-16"].BlockedCount);
+        Assert.Equal(1200, decodedDev.WeeklyHistory["2026-12-16"].AppUsage["chrome"]);
+        Assert.Equal(600, decodedDev.WeeklyHistory["2026-12-16"].AppUsage["RobloxPlayerBeta"]);
 
         // DeviceCommand
         var cmd = new DeviceCommand

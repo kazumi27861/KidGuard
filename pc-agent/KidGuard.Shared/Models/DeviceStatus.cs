@@ -406,4 +406,10 @@ public sealed class DailyHistoryEntry
 
     [FirestoreProperty("blockedCount")]
     public int BlockedCount { get; set; }
+
+    /// <summary>
+    /// Per-day entertainment app usage breakdown (app/web label -> active seconds).
+    /// </summary>
+    [FirestoreProperty("appUsage")]
+    public Dictionary<string, int> AppUsage { get; set; } = new Dictionary<string, int>();
 }

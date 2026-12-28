@@ -2,7 +2,7 @@
 
 [🇻🇳 Hướng dẫn tiếng Việt](USER_GUIDE_VI.md) | [🏠 Home](../README_EN.md) | [🌐 iPhone/iPad Web App](https://kidguard.pages.dev) | [🛡️ Security](../SECURITY.md) | [❓ FAQ](FAQ.md) | [📊 Comparison](COMPARISON.md) | [📡 Router DNS](ROUTER_SETUP.md) | [🔐 Verify Releases](REPRODUCIBLE_BUILDS.md)
 
-> **Version:** PC Agent `v3.2.4` | Android App `v3.2.5+16` | Web App PWA `v3.2.0`  
+> **Version:** PC Agent `v3.2.6` | Android App `v3.2.6+17` | Web App PWA `v3.2.6`  
 > **Connection Modes:** **Family Cloud** *(Default — zero config files)* | **Self-Hosted Firebase** *(Advanced)*
 
 ---
@@ -23,8 +23,8 @@
 | 🔧 **Self-Hosted Firebase (Advanced)** | 1 free personal Firebase project + `firebase-admin.json` + `google-services.json` | **~5 minutes** | Families who want 100% independent data ownership |
 
 **Official Downloads & Web App:**
-- 💻 **Child's Windows 10/11 PC:** `KidGuard_Setup_Public.exe` at https://github.com/kazumi27861/KidGuard/releases/latest
-- 📱 **Parent's Android Phone:** `KidGuard-Parent-Public-arm64.apk` (~28.5 MB, recommended) or Universal `KidGuard-Parent-Public.apk` at https://github.com/kazumi27861/KidGuard/releases/latest
+- 💻 **Child's Windows 10/11 PC:** `KidGuard_Setup_Public_v3.2.6.exe` at https://github.com/kazumi27861/KidGuard/releases/latest
+- 📱 **Parent's Android Phone (64-bit):** `KidGuard-Parent-Public-v3.2.6.apk` (~28.5 MB) at https://github.com/kazumi27861/KidGuard/releases/latest
 - 🌐 **iPhone / iPad / Desktop Browser:** open https://kidguard.pages.dev in **Safari**
 
 > [!NOTE]

@@ -134,9 +134,11 @@ public sealed class AutoUpdateService : IDisposable
                 return false;
             }
 
+            string? installerName = null;
             string? installerUrl = null;
             string? installerDigest = null;
             string? checksumsUrl = null;
+            int bestInstallerScore = 0;
 
             foreach (JsonElement asset in assetsEl.EnumerateArray())
             {
@@ -152,14 +154,16 @@ public sealed class AutoUpdateService : IDisposable
                     continue;
                 }
 
-                if (name.Equals(PreferredInstallerAssetName, StringComparison.OrdinalIgnoreCase))
+                int score = ScorePublicInstallerAsset(name, remoteVer);
+                if (score > bestInstallerScore)
                 {
+                    bestInstallerScore = score;
+                    installerName = name.Trim();
                     installerUrl = downloadUrl;
-                    if (asset.TryGetProperty("digest", out JsonElement digestEl)
-                        && digestEl.ValueKind == JsonValueKind.String)
-                    {
-                        installerDigest = digestEl.GetString();
-                    }
+                    installerDigest = asset.TryGetProperty("digest", out JsonElement digestEl)
+                        && digestEl.ValueKind == JsonValueKind.String
+                        ? digestEl.GetString()
+                        : null;
                 }
                 else if (name.Equals(ChecksumsAssetName, StringComparison.OrdinalIgnoreCase))
                 {
@@ -167,11 +171,11 @@ public sealed class AutoUpdateService : IDisposable
                 }
             }
 
-            if (string.IsNullOrWhiteSpace(installerUrl))
+            if (string.IsNullOrWhiteSpace(installerUrl) || string.IsNullOrWhiteSpace(installerName))
             {
-                WriteAutoUpdateLog($"ABORT v{remoteVer}: asset '{PreferredInstallerAssetName}' not found.");
+                WriteAutoUpdateLog($"ABORT v{remoteVer}: asset '{PreferredInstallerAssetName}' (or versioned equivalent) not found.");
                 _logger.LogWarning(
-                    "AutoUpdate aborted for v{Version}: asset '{Asset}' not found.",
+                    "AutoUpdate aborted for v{Version}: asset '{Asset}' (or versioned equivalent) not found.",
                     remoteVer,
                     PreferredInstallerAssetName);
                 return false;
@@ -191,7 +195,7 @@ public sealed class AutoUpdateService : IDisposable
                         string sumsText = await sumsResp.Content
                             .ReadAsStringAsync(cancellationToken)
                             .ConfigureAwait(false);
-                        _ = TryParseSha256FromSumsText(sumsText, PreferredInstallerAssetName, out expectedSha256);
+                        _ = TryParseSha256FromSumsText(sumsText, installerName, out expectedSha256);
                     }
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -211,10 +215,11 @@ public sealed class AutoUpdateService : IDisposable
 
             if (!IsValidSha256Hex(expectedSha256))
             {
-                WriteAutoUpdateLog($"ABORT v{remoteVer}: no expected SHA256 checksum found for '{PreferredInstallerAssetName}'. Refusing to execute unverified binary.");
+                WriteAutoUpdateLog($"ABORT v{remoteVer}: no expected SHA256 checksum found for '{installerName}'. Refusing to execute unverified binary.");
                 _logger.LogWarning(
-                    "AutoUpdate ABORTED for v{Version}: no valid SHA256 checksum found in {Checksums} or GitHub asset digest.",
+                    "AutoUpdate ABORTED for v{Version}: no valid SHA256 checksum found for '{Asset}' in {Checksums} or GitHub asset digest.",
                     remoteVer,
+                    installerName,
                     ChecksumsAssetName);
                 return false;
             }
@@ -224,7 +229,7 @@ public sealed class AutoUpdateService : IDisposable
             string safeVer = SanitizeFileNameSegment(remoteVer);
             string installerPath = Path.Combine(updateDir, $"KidGuard_Setup_{safeVer}.exe");
 
-            WriteAutoUpdateLog($"START v{remoteVer}: downloading '{PreferredInstallerAssetName}' (expected SHA256={expectedSha256}).");
+            WriteAutoUpdateLog($"START v{remoteVer}: downloading '{installerName}' (expected SHA256={expectedSha256}).");
             _logger.LogInformation("AutoUpdate downloading KidGuard v{Version} to '{Path}'...", remoteVer, installerPath);
 
             try
@@ -493,6 +498,47 @@ public sealed class AutoUpdateService : IDisposable
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Scores a GitHub release asset name for public Windows PC installer selection.
+    /// Supports both versioned names (e.g. KidGuard_Setup_Public_v3.2.6.exe) and legacy KidGuard_Setup_Public.exe.
+    /// </summary>
+    public static int ScorePublicInstallerAsset(string? assetName, string? remoteVersion)
+    {
+        if (string.IsNullOrWhiteSpace(assetName))
+        {
+            return 0;
+        }
+
+        string trimmed = assetName.Trim();
+        if (!trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+
+        string normalizedVer = NormalizeVersionLabel(remoteVersion ?? string.Empty);
+        if (!string.IsNullOrWhiteSpace(normalizedVer))
+        {
+            if (trimmed.Equals($"KidGuard_Setup_Public_v{normalizedVer}.exe", StringComparison.OrdinalIgnoreCase)
+                || trimmed.Equals($"KidGuard_Setup_Public-{normalizedVer}.exe", StringComparison.OrdinalIgnoreCase)
+                || trimmed.Equals($"KidGuard_Setup_Public_{normalizedVer}.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                return 100;
+            }
+        }
+
+        if (trimmed.Equals(PreferredInstallerAssetName, StringComparison.OrdinalIgnoreCase))
+        {
+            return 80;
+        }
+
+        if (trimmed.StartsWith("KidGuard_Setup_Public", StringComparison.OrdinalIgnoreCase))
+        {
+            return 60;
+        }
+
+        return 0;
     }
 
     /// <summary>

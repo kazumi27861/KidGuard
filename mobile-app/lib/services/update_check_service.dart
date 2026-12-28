@@ -40,8 +40,8 @@ class UpdateCheckService {
   UpdateCheckService._();
 
   static const String githubRepo = 'kazumi27861/KidGuard';
-  static const String currentVersion = '3.2.5';
-  static const String currentBuildVersion = '3.2.5+16';
+  static const String currentVersion = '3.2.6';
+  static const String currentBuildVersion = '3.2.6+17';
 
   static const MethodChannel _updaterChannel = MethodChannel(
     'com.kidguard.parent/updater',
@@ -125,6 +125,7 @@ class UpdateCheckService {
         assets,
         preferPublicApk: usePublic,
         preferredAbis: preferredAbis,
+        releaseVersion: latestVersion,
       );
 
       String? apkDownloadUrl;
@@ -386,12 +387,13 @@ class UpdateCheckService {
     }
   }
 
-  /// Picks the right APK asset based on whether this installation uses dynamic/public config
-  /// and the device's CPU ABI (falling back to the Universal APK when per-ABI assets are absent).
+  /// Picks the right APK asset based on whether this installation uses dynamic/public config,
+  /// optional release version suffix (e.g. KidGuard-Parent-Public-v3.2.6.apk), and CPU ABI.
   static Map<String, dynamic>? selectApkAsset(
     List<Map<String, dynamic>> assets, {
     required bool preferPublicApk,
     List<String> preferredAbis = const <String>[],
+    String? releaseVersion,
   }) {
     Map<String, dynamic>? findByName(String target) {
       final targetLower = target.toLowerCase();
@@ -404,14 +406,56 @@ class UpdateCheckService {
       return null;
     }
 
-    final basePrefix = preferPublicApk
-        ? 'KidGuard-Parent-Public'
-        : 'KidGuard-Parent';
-    final fallbackPrefix = preferPublicApk
-        ? 'KidGuard-Parent'
-        : 'KidGuard-Parent-Public';
+    Map<String, dynamic>? findByPrefix(String prefix, {required bool isPublic}) {
+      final prefixLower = prefix.toLowerCase();
+      for (final asset in assets) {
+        final name = (asset['name'] as String? ?? '').trim().toLowerCase();
+        if (!name.endsWith('.apk') || !name.startsWith(prefixLower)) {
+          continue;
+        }
+        final looksPublic = name.contains('public');
+        if (looksPublic == isPublic) {
+          return asset;
+        }
+      }
+      return null;
+    }
 
-    for (final prefix in <String>[basePrefix, fallbackPrefix]) {
+    final cleanVer = (releaseVersion ?? '').trim().replaceFirst(RegExp(r'^[vV]'), '');
+    final prefixes = preferPublicApk
+        ? const <(String, bool)>[
+            ('KidGuard-Parent-Public', true),
+            ('KidGuard-Parent', false),
+          ]
+        : const <(String, bool)>[
+            ('KidGuard-Parent', false),
+            ('KidGuard-Parent-Public', true),
+          ];
+
+    for (final (prefix, isPublic) in prefixes) {
+      // 1. Prefer versioned single/ABI APKs first (e.g. KidGuard-Parent-Public-v3.2.6.apk).
+      if (cleanVer.isNotEmpty) {
+        for (final abi in preferredAbis) {
+          final suffix = abiAssetSuffixFor(abi);
+          if (suffix != null) {
+            final versionedAbi =
+                findByName('$prefix-v$cleanVer-$suffix.apk') ??
+                findByName('${prefix}_v${cleanVer}_$suffix.apk');
+            if (versionedAbi != null) {
+              return versionedAbi;
+            }
+          }
+        }
+        final versionedSingle =
+            findByName('$prefix-v$cleanVer.apk') ??
+            findByName('${prefix}_v$cleanVer.apk') ??
+            findByName('$prefix-$cleanVer.apk');
+        if (versionedSingle != null) {
+          return versionedSingle;
+        }
+      }
+
+      // 2. Match unversioned per-ABI APKs (e.g. KidGuard-Parent-Public-arm64.apk).
       for (final abi in preferredAbis) {
         final suffix = abiAssetSuffixFor(abi);
         if (suffix != null) {
@@ -422,9 +466,15 @@ class UpdateCheckService {
         }
       }
 
+      // 3. Fallback to unversioned Universal APK or any versioned APK with same prefix.
       final universalApk = findByName('$prefix.apk');
       if (universalApk != null) {
         return universalApk;
+      }
+
+      final anyMatchingPrefix = findByPrefix(prefix, isPublic: isPublic);
+      if (anyMatchingPrefix != null) {
+        return anyMatchingPrefix;
       }
     }
 

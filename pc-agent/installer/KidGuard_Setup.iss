@@ -11,7 +11,7 @@
 [Setup]
 AppId={{8C9E5A3B-4E12-4F7D-9B21-6A5E0F3C1D84}
 AppName=KidGuard
-AppVersion=3.2.4
+AppVersion=3.2.6
 AppPublisher=KidGuard
 DefaultDirName={autopf}\KidGuard
 DisableWelcomePage=yes
@@ -26,9 +26,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\..\releases\PC
 #ifdef PUBLIC_BUILD
-OutputBaseFilename=KidGuard_Setup_Public
+OutputBaseFilename=KidGuard_Setup_Public_v3.2.6
 #else
-OutputBaseFilename=KidGuard_Setup
+OutputBaseFilename=KidGuard_Setup_v3.2.6
 #endif
 Compression=lzma2/ultra64
 SolidCompression=yes
