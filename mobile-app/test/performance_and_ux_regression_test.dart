@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kidguard_parent/models/device_status.dart';
 import 'package:kidguard_parent/models/global_config.dart';
 import 'package:kidguard_parent/services/fcm_service.dart';
+import 'package:kidguard_parent/services/firebase_config_service.dart';
 import 'package:kidguard_parent/services/update_check_service.dart';
 
 void main() {
@@ -151,6 +152,17 @@ void main() {
       expect(config.weekdayDailyLimitMinutes, greaterThan(0));
       expect(config.experimentalAuditOnlyMode, isFalse);
       expect(config.experimentalAgreementMode, isFalse);
+    });
+
+    test('internalSelfHostedOnly always resolves to nativeDefault over stale cloud_shared', () {
+      final source = FirebaseConfigService.resolveStartupSource(
+        savedConfig: null,
+        storedConnectionMode: FirebaseConfigService.modeCloudShared,
+        cloudDefaultsConfigured: true,
+        preferNativeFirebase: true,
+        internalSelfHostedOnly: true,
+      );
+      expect(source, StartupFirebaseSource.nativeDefault);
     });
   });
 }

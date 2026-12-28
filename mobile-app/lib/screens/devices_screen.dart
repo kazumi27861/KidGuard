@@ -46,6 +46,12 @@ class DevicesScreenState extends State<DevicesScreen>
     FirebaseConfigService.instance.appGenerationNotifier.addListener(
       _rebindStreams,
     );
+    FirebaseConfigService.instance.connectionModeNotifier.addListener(
+      _rebindStreams,
+    );
+    FirebaseConfigService.instance.cloudFamilyUidNotifier.addListener(
+      _rebindStreams,
+    );
     _rebindStreams(notifyState: false);
     _startUiTickTimer();
   }
@@ -54,6 +60,12 @@ class DevicesScreenState extends State<DevicesScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     FirebaseConfigService.instance.appGenerationNotifier.removeListener(
+      _rebindStreams,
+    );
+    FirebaseConfigService.instance.connectionModeNotifier.removeListener(
+      _rebindStreams,
+    );
+    FirebaseConfigService.instance.cloudFamilyUidNotifier.removeListener(
       _rebindStreams,
     );
     ShutdownRegistry.instance.removeListener(_onShutdownRegistryChanged);

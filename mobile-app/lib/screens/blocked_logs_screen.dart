@@ -42,11 +42,23 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
     FirebaseConfigService.instance.appGenerationNotifier.addListener(
       _rebindLogsStream,
     );
+    FirebaseConfigService.instance.connectionModeNotifier.addListener(
+      _rebindLogsStream,
+    );
+    FirebaseConfigService.instance.cloudFamilyUidNotifier.addListener(
+      _rebindLogsStream,
+    );
   }
 
   @override
   void dispose() {
     FirebaseConfigService.instance.appGenerationNotifier.removeListener(
+      _rebindLogsStream,
+    );
+    FirebaseConfigService.instance.connectionModeNotifier.removeListener(
+      _rebindLogsStream,
+    );
+    FirebaseConfigService.instance.cloudFamilyUidNotifier.removeListener(
       _rebindLogsStream,
     );
     FirestoreService.instance.selectedDeviceFilter.removeListener(
