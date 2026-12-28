@@ -2,7 +2,7 @@
 
 [🇻🇳 Hướng dẫn tiếng Việt](USER_GUIDE_VI.md) | [🏠 Home](../README_EN.md) | [🌐 iPhone/iPad Web App](https://kidguard.pages.dev) | [🛡️ Security](../SECURITY.md) | [❓ FAQ](FAQ.md) | [📊 Comparison](COMPARISON.md) | [📡 Router DNS](ROUTER_SETUP.md) | [🔐 Verify Releases](REPRODUCIBLE_BUILDS.md)
 
-> **Version:** PC Agent `v3.2.6` | Android App `v3.2.6+17` | Web App PWA `v3.2.6`  
+> **Version:** PC Agent `v3.2.6` | Android App `v3.2.6+18` | Web App PWA `v3.2.6`  
 > **Connection Modes:** **Family Cloud** *(Default — zero config files)* | **Self-Hosted Firebase** *(Advanced)*
 
 ---

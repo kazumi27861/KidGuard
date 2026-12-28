@@ -3834,7 +3834,7 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
                             ),
                           ),
                           Text(
-                            'Chỉ tính game & web giải trí (không tính ứng dụng học tập)',
+                            'Chỉ tính game & web giải trí • Tỷ lệ % tính trong nhóm ứng dụng hiển thị (tối đa 12 app nhiều nhất)',
                             style: textTheme.bodySmall?.copyWith(
                               color: appColors.secondaryText,
                             ),

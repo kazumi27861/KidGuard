@@ -387,16 +387,33 @@ class UpdateCheckService {
     }
   }
 
-  /// Picks the right APK asset based on whether this installation uses dynamic/public config,
-  /// optional release version suffix (e.g. KidGuard-Parent-Public-v3.2.6.apk), and CPU ABI.
+  /// Picks the right APK asset strictly matching both channel (Public vs Internal)
+  /// and CPU ABI (falling back only to a verified Universal APK — never crossing channels
+  /// or handing an ARM64-only package to an ARMv7/x86_64 device).
   static Map<String, dynamic>? selectApkAsset(
     List<Map<String, dynamic>> assets, {
     required bool preferPublicApk,
     List<String> preferredAbis = const <String>[],
     String? releaseVersion,
   }) {
+    final prefix = preferPublicApk
+        ? 'KidGuard-Parent-Public'
+        : 'KidGuard-Parent';
+    final prefixLower = prefix.toLowerCase();
+
+    bool isChannelMatch(String nameLower) {
+      if (!nameLower.endsWith('.apk') || !nameLower.startsWith(prefixLower)) {
+        return false;
+      }
+      final isPublicAsset = nameLower.startsWith('kidguard-parent-public');
+      return isPublicAsset == preferPublicApk;
+    }
+
     Map<String, dynamic>? findByName(String target) {
       final targetLower = target.toLowerCase();
+      if (!isChannelMatch(targetLower)) {
+        return null;
+      }
       for (final asset in assets) {
         final name = (asset['name'] as String? ?? '').trim().toLowerCase();
         if (name == targetLower) {
@@ -406,84 +423,63 @@ class UpdateCheckService {
       return null;
     }
 
-    Map<String, dynamic>? findByPrefix(String prefix, {required bool isPublic}) {
-      final prefixLower = prefix.toLowerCase();
-      for (final asset in assets) {
-        final name = (asset['name'] as String? ?? '').trim().toLowerCase();
-        if (!name.endsWith('.apk') || !name.startsWith(prefixLower)) {
-          continue;
-        }
-        final looksPublic = name.contains('public');
-        if (looksPublic == isPublic) {
-          return asset;
-        }
-      }
-      return null;
-    }
+    final cleanVer = (releaseVersion ?? '')
+        .trim()
+        .replaceFirst(RegExp(r'^[vV]'), '')
+        .split('+')
+        .first
+        .trim();
 
-    final cleanVer = (releaseVersion ?? '').trim().replaceFirst(RegExp(r'^[vV]'), '');
-    final prefixes = preferPublicApk
-        ? const <(String, bool)>[
-            ('KidGuard-Parent-Public', true),
-            ('KidGuard-Parent', false),
-          ]
-        : const <(String, bool)>[
-            ('KidGuard-Parent', false),
-            ('KidGuard-Parent-Public', true),
-          ];
+    final normalizedAbis = preferredAbis
+        .map(abiAssetSuffixFor)
+        .whereType<String>()
+        .toList(growable: false);
+    final supportsArm64 = normalizedAbis.contains('arm64');
 
-    for (final (prefix, isPublic) in prefixes) {
-      // 1. Prefer versioned single/ABI APKs first (e.g. KidGuard-Parent-Public-v3.2.6.apk).
+    // 1. Strict ABI match (versioned first, then unversioned) in device ABI priority order.
+    for (final suffix in normalizedAbis) {
       if (cleanVer.isNotEmpty) {
-        for (final abi in preferredAbis) {
-          final suffix = abiAssetSuffixFor(abi);
-          if (suffix != null) {
-            final versionedAbi =
-                findByName('$prefix-v$cleanVer-$suffix.apk') ??
-                findByName('${prefix}_v${cleanVer}_$suffix.apk');
-            if (versionedAbi != null) {
-              return versionedAbi;
-            }
-          }
-        }
-        final versionedSingle =
-            findByName('$prefix-v$cleanVer.apk') ??
-            findByName('${prefix}_v$cleanVer.apk') ??
-            findByName('$prefix-$cleanVer.apk');
-        if (versionedSingle != null) {
-          return versionedSingle;
+        final versionedAbi =
+            findByName('$prefix-v$cleanVer-$suffix.apk') ??
+            findByName('${prefix}_v${cleanVer}_$suffix.apk') ??
+            findByName('$prefix-$cleanVer-$suffix.apk');
+        if (versionedAbi != null) {
+          return versionedAbi;
         }
       }
-
-      // 2. Match unversioned per-ABI APKs (e.g. KidGuard-Parent-Public-arm64.apk).
-      for (final abi in preferredAbis) {
-        final suffix = abiAssetSuffixFor(abi);
-        if (suffix != null) {
-          final abiApk = findByName('$prefix-$suffix.apk');
-          if (abiApk != null) {
-            return abiApk;
-          }
-        }
-      }
-
-      // 3. Fallback to unversioned Universal APK or any versioned APK with same prefix.
-      final universalApk = findByName('$prefix.apk');
-      if (universalApk != null) {
-        return universalApk;
-      }
-
-      final anyMatchingPrefix = findByPrefix(prefix, isPublic: isPublic);
-      if (anyMatchingPrefix != null) {
-        return anyMatchingPrefix;
+      final unversionedAbi = findByName('$prefix-$suffix.apk');
+      if (unversionedAbi != null) {
+        return unversionedAbi;
       }
     }
 
-    for (final asset in assets) {
-      final name = (asset['name'] as String? ?? '').trim().toLowerCase();
-      if (name.endsWith('.apk')) {
-        return asset;
+    // 2. Legacy v3.2.6 ARM64-only versioned single APK (`-v3.2.6.apk`): ONLY allowed on ARM64 devices.
+    if (cleanVer.isNotEmpty && supportsArm64) {
+      final versionedArm64Legacy =
+          findByName('$prefix-v$cleanVer.apk') ??
+          findByName('${prefix}_v$cleanVer.apk') ??
+          findByName('$prefix-$cleanVer.apk');
+      if (versionedArm64Legacy != null) {
+        return versionedArm64Legacy;
       }
     }
+
+    // 3. Verified Universal fallback (same channel only).
+    if (cleanVer.isNotEmpty) {
+      final versionedUniversal =
+          findByName('$prefix-v$cleanVer-universal.apk') ??
+          findByName('${prefix}_v${cleanVer}_universal.apk');
+      if (versionedUniversal != null) {
+        return versionedUniversal;
+      }
+    }
+    final universalApk =
+        findByName('$prefix-universal.apk') ?? findByName('$prefix.apk');
+    if (universalApk != null) {
+      return universalApk;
+    }
+
+    // Never cross channels or return an unverified arbitrary .apk.
     return null;
   }
 
@@ -580,7 +576,8 @@ class UpdateCheckService {
     return cleaned.trim();
   }
 
-  /// Returns true when [latest] is strictly newer than [current] using semantic versioning.
+  /// Returns true when [latest] is strictly newer than [current] using semantic versioning
+  /// and optional `+buildNumber` tie-breaking (e.g. `3.2.6+18` > `3.2.6+17`).
   static bool isNewerVersion(String latest, String current) {
     final latestParts = _parseSemverParts(normalizeVersion(latest));
     final currentParts = _parseSemverParts(normalizeVersion(current));
@@ -595,7 +592,21 @@ class UpdateCheckService {
         return l > c;
       }
     }
+
+    final latestBuild = _parseBuildNumber(latest);
+    final currentBuild = _parseBuildNumber(current);
+    if (latestBuild != null && currentBuild != null) {
+      return latestBuild > currentBuild;
+    }
     return false;
+  }
+
+  static int? _parseBuildNumber(String raw) {
+    final plusIdx = raw.indexOf('+');
+    if (plusIdx < 0 || plusIdx == raw.length - 1) {
+      return null;
+    }
+    return int.tryParse(raw.substring(plusIdx + 1).trim());
   }
 
   static List<int> _parseSemverParts(String version) {

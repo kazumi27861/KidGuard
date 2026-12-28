@@ -16,6 +16,37 @@ import 'firestore_path_provider.dart';
 import 'parent_role_service.dart';
 import 'totp_generator.dart';
 
+/// Paginated slice of blocked logs returned by [FirestoreService].
+class BlockedLogsPageResult {
+  const BlockedLogsPageResult({
+    required this.logs,
+    required this.lastDocument,
+    required this.rawCount,
+    required this.hasMore,
+  });
+
+  final List<BlockedLog> logs;
+  final DocumentSnapshot<Map<String, dynamic>>? lastDocument;
+  final int rawCount;
+  final bool hasMore;
+}
+
+/// Thrown when a paginated bulk deletion is interrupted mid-way (e.g. network drop)
+/// after one or more batches were already committed.
+class PartialDeleteException implements Exception {
+  const PartialDeleteException({
+    required this.deletedCount,
+    required this.cause,
+  });
+
+  final int deletedCount;
+  final Object cause;
+
+  @override
+  String toString() =>
+      'Đã xóa $deletedCount mục trước khi mất kết nối. Vui lòng thử lại để xóa nốt phần còn lại.';
+}
+
 /// Blocked-log bundle grouped by an offline or already-deleted device for cleanup.
 class DisconnectedDeviceLogGroup {
   const DisconnectedDeviceLogGroup({
@@ -181,16 +212,171 @@ class FirestoreService {
     return raw is String ? raw.trim().toLowerCase() : '';
   }
 
+  /// Merges the live newest page with previously loaded older pages, deduplicating
+  /// by document ID and sorting stably by `(timestamp desc, id desc)`.
+  static List<BlockedLog> mergeBlockedLogPages(
+    List<BlockedLog> livePage,
+    List<BlockedLog> olderPages,
+  ) {
+    final byId = <String, BlockedLog>{};
+    for (final log in olderPages) {
+      byId[log.id] = log;
+    }
+    for (final log in livePage) {
+      byId[log.id] = log;
+    }
+    final merged = byId.values.toList(growable: false);
+    merged.sort((a, b) {
+      final aMs = a.timestamp?.millisecondsSinceEpoch ?? -1;
+      final bMs = b.timestamp?.millisecondsSinceEpoch ?? -1;
+      final timeCmp = bMs.compareTo(aMs);
+      if (timeCmp != 0) {
+        return timeCmp;
+      }
+      return b.id.compareTo(a.id);
+    });
+    return merged;
+  }
+
+  /// Evaluates whether [log] belongs to the confirmed deletion scope.
+  /// Strictly distinguishes devices sharing the same name via `deviceId` when available,
+  /// and excludes records created after [confirmedAtUtc].
+  static bool matchesBlockedLogScope(
+    BlockedLog log, {
+    String? deviceId,
+    String? deviceName,
+    BlockedCategoryFilter category = BlockedCategoryFilter.all,
+    DateTime? confirmedAtUtc,
+  }) {
+    if (confirmedAtUtc != null &&
+        log.timestamp != null &&
+        log.timestamp!.toUtc().isAfter(confirmedAtUtc)) {
+      return false;
+    }
+    if (!log.matchesFilter(category)) {
+      return false;
+    }
+
+    final activeDeviceId = deviceId?.trim() ?? '';
+    final activeDeviceName = deviceName?.trim() ?? '';
+    final hasDeviceId = activeDeviceId.isNotEmpty;
+    final hasDeviceName = activeDeviceName.isNotEmpty;
+
+    if (hasDeviceId) {
+      if (log.deviceId.isNotEmpty) {
+        return log.deviceId == activeDeviceId;
+      }
+      // Legacy records without deviceId fall back to exact deviceName only when known.
+      return hasDeviceName && log.deviceName == activeDeviceName;
+    }
+    if (hasDeviceName) {
+      return log.deviceName == activeDeviceName;
+    }
+    return true;
+  }
+
+  /// Paginates through an entire ordered dataset in pages of [pageSize], even across
+  /// pages containing zero matching records, deleting matching refs in committed batches.
+  static Future<int> runPaginatedDeletion<TDoc, TRef>({
+    required Future<List<TDoc>> Function(TDoc? startAfter, int pageSize)
+        fetchPage,
+    required TRef? Function(TDoc doc) matchRef,
+    required Future<int> Function(List<TRef> refs) deleteBatch,
+    int pageSize = 500,
+  }) async {
+    var deletedTotal = 0;
+    TDoc? cursor;
+
+    while (true) {
+      final List<TDoc> page;
+      try {
+        page = await fetchPage(cursor, pageSize);
+      } catch (e) {
+        if (deletedTotal > 0) {
+          throw PartialDeleteException(deletedCount: deletedTotal, cause: e);
+        }
+        rethrow;
+      }
+
+      if (page.isEmpty) {
+        break;
+      }
+
+      final refsToDelete = <TRef>[];
+      for (final doc in page) {
+        final ref = matchRef(doc);
+        if (ref != null) {
+          refsToDelete.add(ref);
+        }
+      }
+
+      if (refsToDelete.isNotEmpty) {
+        try {
+          deletedTotal += await deleteBatch(refsToDelete);
+        } catch (e) {
+          if (e is PartialDeleteException) {
+            throw PartialDeleteException(
+              deletedCount: deletedTotal + e.deletedCount,
+              cause: e.cause,
+            );
+          }
+          if (deletedTotal > 0) {
+            throw PartialDeleteException(deletedCount: deletedTotal, cause: e);
+          }
+          rethrow;
+        }
+      }
+
+      cursor = page.last;
+      if (page.length < pageSize) {
+        break;
+      }
+    }
+
+    return deletedTotal;
+  }
+
   Stream<List<BlockedLog>> watchBlockedLogs({int limit = 20}) {
+    return watchLatestBlockedLogsPage(pageSize: limit).map((page) => page.logs);
+  }
+
+  /// Watches only the newest page of blocked logs so older pages loaded via cursor
+  /// pagination do not expand the live Firestore listener.
+  Stream<BlockedLogsPageResult> watchLatestBlockedLogsPage({
+    int pageSize = 20,
+  }) {
     return _blockedLogsCol
         .orderBy('timestamp', descending: true)
-        .limit(limit)
+        .limit(pageSize)
         .snapshots()
-        .map(
-          (snapshot) => snapshot.docs
-              .map(BlockedLog.fromFirestore)
-              .toList(growable: false),
-        );
+        .map((snapshot) {
+          final docs = snapshot.docs;
+          return BlockedLogsPageResult(
+            logs: docs.map(BlockedLog.fromFirestore).toList(growable: false),
+            lastDocument: docs.isNotEmpty ? docs.last : null,
+            rawCount: docs.length,
+            hasMore: docs.length >= pageSize,
+          );
+        });
+  }
+
+  /// Fetches the next older page of blocked logs using [startAfter] cursor.
+  Future<BlockedLogsPageResult> fetchOlderBlockedLogsPage({
+    required DocumentSnapshot<Map<String, dynamic>> startAfter,
+    int pageSize = 20,
+  }) async {
+    final snapshot = await _blockedLogsCol
+        .orderBy('timestamp', descending: true)
+        .startAfterDocument(startAfter)
+        .limit(pageSize)
+        .get();
+    final docs = snapshot.docs;
+    return BlockedLogsPageResult(
+      logs: docs.map(BlockedLog.fromFirestore).toList(growable: false),
+      lastDocument: docs.isNotEmpty ? docs.last : null,
+      rawCount: docs.length,
+      hasMore: docs.length >= pageSize,
+    );
   }
 
   /// Forces a server fetch for Pull-to-Refresh and propagates errors when offline.
@@ -215,60 +401,66 @@ class FirestoreService {
     Duration olderThan = const Duration(days: 30),
   }) async {
     final cutoff = Timestamp.fromDate(DateTime.now().subtract(olderThan));
-    final snapshot = await _blockedLogsCol
-        .where('timestamp', isLessThan: cutoff)
-        .limit(500)
-        .get();
-    final refs = snapshot.docs
-        .map((doc) => doc.reference)
-        .toList(growable: false);
-    await _deleteRefsInBatches(refs);
-    return snapshot.docs.length;
+    return runPaginatedDeletion<
+      QueryDocumentSnapshot<Map<String, dynamic>>,
+      DocumentReference<Map<String, dynamic>>
+    >(
+      pageSize: 500,
+      fetchPage: (cursor, pageSize) async {
+        Query<Map<String, dynamic>> query = _blockedLogsCol
+            .where('timestamp', isLessThan: cutoff)
+            .orderBy('timestamp', descending: true)
+            .limit(pageSize);
+        if (cursor != null) {
+          query = query.startAfterDocument(cursor);
+        }
+        final snap = await query.get();
+        return snap.docs;
+      },
+      matchRef: (doc) => doc.reference,
+      deleteBatch: _deleteRefsInBatches,
+    );
   }
 
   Future<int> deleteFilteredBlockedLogs({
     String? deviceId,
     String? deviceName,
     BlockedCategoryFilter category = BlockedCategoryFilter.all,
+    DateTime? confirmedAtUtc,
   }) async {
-    final activeDeviceId = deviceId?.trim();
-    final activeDeviceName = deviceName?.trim();
-    final hasDeviceId = activeDeviceId != null && activeDeviceId.isNotEmpty;
-    final hasDeviceName =
-        activeDeviceName != null && activeDeviceName.isNotEmpty;
+    final cutoffUtc = (confirmedAtUtc ?? DateTime.now()).toUtc();
+    final confirmedTimestamp = Timestamp.fromDate(cutoffUtc);
 
-    final QuerySnapshot<Map<String, dynamic>> snapshot;
-    if (hasDeviceId && !hasDeviceName) {
-      snapshot = await _blockedLogsCol
-          .where('deviceId', isEqualTo: activeDeviceId)
-          .limit(500)
-          .get();
-    } else {
-      snapshot = await _blockedLogsCol.limit(500).get();
-    }
-
-    final refsToDelete = <DocumentReference<Map<String, dynamic>>>[];
-    for (final doc in snapshot.docs) {
-      final log = BlockedLog.fromFirestore(doc);
-      if (!log.matchesFilter(category)) {
-        continue;
-      }
-      if (hasDeviceId) {
-        if (log.deviceId.isNotEmpty) {
-          if (log.deviceId != activeDeviceId) {
-            continue;
-          }
-        } else if (hasDeviceName && log.deviceName != activeDeviceName) {
-          continue;
+    return runPaginatedDeletion<
+      QueryDocumentSnapshot<Map<String, dynamic>>,
+      DocumentReference<Map<String, dynamic>>
+    >(
+      pageSize: 500,
+      fetchPage: (cursor, pageSize) async {
+        Query<Map<String, dynamic>> query = _blockedLogsCol
+            .where('timestamp', isLessThanOrEqualTo: confirmedTimestamp)
+            .orderBy('timestamp', descending: true)
+            .limit(pageSize);
+        if (cursor != null) {
+          query = query.startAfterDocument(cursor);
         }
-      } else if (hasDeviceName && log.deviceName != activeDeviceName) {
-        continue;
-      }
-      refsToDelete.add(doc.reference);
-    }
-
-    await _deleteRefsInBatches(refsToDelete);
-    return refsToDelete.length;
+        final snap = await query.get();
+        return snap.docs;
+      },
+      matchRef: (doc) {
+        final log = BlockedLog.fromFirestore(doc);
+        return matchesBlockedLogScope(
+              log,
+              deviceId: deviceId,
+              deviceName: deviceName,
+              category: category,
+              confirmedAtUtc: cutoffUtc,
+            )
+            ? doc.reference
+            : null;
+      },
+      deleteBatch: _deleteRefsInBatches,
+    );
   }
 
   Future<List<DisconnectedDeviceLogGroup>> findDisconnectedDeviceBlockedLogs({
@@ -276,7 +468,6 @@ class FirestoreService {
   }) async {
     final checkTime = now ?? DateTime.now();
     final devicesSnap = await _devicesCol.get();
-    final logsSnap = await _blockedLogsCol.get();
 
     final existingIds = <String>{};
     final existingNames = <String>{};
@@ -302,39 +493,60 @@ class FirestoreService {
     }
 
     final grouped = <String, _MutableLogGroup>{};
-    for (final doc in logsSnap.docs) {
-      final log = BlockedLog.fromFirestore(doc);
-      final isOnline =
-          (log.deviceId.isNotEmpty && onlineIds.contains(log.deviceId)) ||
-          (log.deviceId.isEmpty && onlineNames.contains(log.deviceName));
-      if (isOnline) {
-        continue;
+    const scanPageSize = 500;
+    DocumentSnapshot<Map<String, dynamic>>? scanCursor;
+
+    while (true) {
+      Query<Map<String, dynamic>> query = _blockedLogsCol
+          .orderBy(FieldPath.documentId)
+          .limit(scanPageSize);
+      if (scanCursor != null) {
+        query = query.startAfterDocument(scanCursor);
+      }
+      final logsSnap = await query.get();
+      if (logsSnap.docs.isEmpty) {
+        break;
       }
 
-      final isDeleted =
-          (log.deviceId.isNotEmpty && !existingIds.contains(log.deviceId)) ||
-          (log.deviceId.isEmpty && !existingNames.contains(log.deviceName));
+      for (final doc in logsSnap.docs) {
+        final log = BlockedLog.fromFirestore(doc);
+        final isOnline =
+            (log.deviceId.isNotEmpty && onlineIds.contains(log.deviceId)) ||
+            (log.deviceId.isEmpty && onlineNames.contains(log.deviceName));
+        if (isOnline) {
+          continue;
+        }
 
-      final trimmedName = log.deviceName.trim();
-      final displayName = trimmedName.isNotEmpty
-          ? trimmedName
-          : (log.deviceId.isNotEmpty ? log.deviceId : 'Máy không xác định');
-      final groupKey = log.deviceId.isNotEmpty
-          ? 'id:${log.deviceId}'
-          : 'name:$displayName';
+        final isDeleted =
+            (log.deviceId.isNotEmpty && !existingIds.contains(log.deviceId)) ||
+            (log.deviceId.isEmpty && !existingNames.contains(log.deviceName));
 
-      final bucket = grouped.putIfAbsent(
-        groupKey,
-        () => _MutableLogGroup(
-          key: groupKey,
-          displayName: displayName,
-          isDeletedFromDevices: isDeleted,
-        ),
-      );
-      if (isDeleted) {
-        bucket.isDeletedFromDevices = true;
+        final trimmedName = log.deviceName.trim();
+        final displayName = trimmedName.isNotEmpty
+            ? trimmedName
+            : (log.deviceId.isNotEmpty ? log.deviceId : 'Máy không xác định');
+        final groupKey = log.deviceId.isNotEmpty
+            ? 'id:${log.deviceId}'
+            : 'name:$displayName';
+
+        final bucket = grouped.putIfAbsent(
+          groupKey,
+          () => _MutableLogGroup(
+            key: groupKey,
+            displayName: displayName,
+            isDeletedFromDevices: isDeleted,
+          ),
+        );
+        if (isDeleted) {
+          bucket.isDeletedFromDevices = true;
+        }
+        bucket.refs.add(doc.reference);
       }
-      bucket.refs.add(doc.reference);
+
+      scanCursor = logsSnap.docs.last;
+      if (logsSnap.docs.length < scanPageSize) {
+        break;
+      }
     }
 
     final groups = grouped.values
@@ -1005,21 +1217,31 @@ class FirestoreService {
     }
   }
 
-  Future<void> _deleteRefsInBatches(
+  Future<int> _deleteRefsInBatches(
     List<DocumentReference<Map<String, dynamic>>> refs,
   ) async {
     if (refs.isEmpty) {
-      return;
+      return 0;
     }
     const chunkSize = 400;
+    var committed = 0;
     for (var i = 0; i < refs.length; i += chunkSize) {
       final batch = _db.batch();
       final end = (i + chunkSize < refs.length) ? i + chunkSize : refs.length;
       for (var j = i; j < end; j++) {
         batch.delete(refs[j]);
       }
-      await batch.commit();
+      try {
+        await batch.commit();
+        committed += (end - i);
+      } catch (e) {
+        if (committed > 0) {
+          throw PartialDeleteException(deletedCount: committed, cause: e);
+        }
+        rethrow;
+      }
     }
+    return committed;
   }
 
   Future<void> addCustomBlockedDomain(String rawDomain) async {

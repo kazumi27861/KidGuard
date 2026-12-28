@@ -1984,7 +1984,7 @@ export function DeviceDetailScreen({
                           Chi tiết giải trí ngày {point.dateKey} ({point.activeMinutes}p)
                         </p>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Chỉ ghi nhận game &amp; web giải trí (không tính app học tập)
+                          Chỉ ghi nhận game &amp; web giải trí • Tỷ lệ % tính trong nhóm ứng dụng hiển thị (tối đa 12 app nhiều nhất)
                         </p>
                       </div>
                       <button

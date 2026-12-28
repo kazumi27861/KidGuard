@@ -10,7 +10,7 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 [![License: Source-Available / Non-Commercial](https://img.shields.io/badge/License-Source--Available%20%2F%20Non--Commercial-orange.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20iOS%20PWA-4F46E5.svg)](#quick-install-just-2-files--zero-json-ready)
 [![Version](https://img.shields.io/badge/Version-v3.2.6%20(PC%20%7C%20Android%20%7C%20Web)-4F46E5.svg)](https://github.com/kazumi27861/KidGuard/releases)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-321%20Passed%20(171%20xUnit%20%2B%2071%20Flutter%20%2B%2058%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#key-features-pc-agent-v326--android-app-v32617--web-app-pwa-v326)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-329%20Passed%20(171%20xUnit%20%2B%2079%20Flutter%20%2B%2058%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#key-features-pc-agent-v326--android-app-v32618--web-app-pwa-v326)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](SECURITY.md)
 
 **3 Highlights:**
@@ -20,7 +20,7 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 
 <p>
   <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/Windows%20PC-.exe%20(v3.2.6)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows PC" /></a>
-  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/Android%20App-.apk%20(v3.2.6%2B17)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
+  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/Android%20App-.apk%20(v3.2.6%2B18)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
   <a href="https://kidguard.pages.dev"><img src="https://img.shields.io/badge/iPhone%20%2F%20iPad-Web%20App%20PWA-2563EB?style=for-the-badge&logo=safari&logoColor=white" alt="Open Web App PWA" /></a>
 </p>
 
@@ -74,7 +74,7 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 
 ---
 
-## ✨ Key Features (PC Agent v3.2.6 | Android App v3.2.6+17 | Web App PWA v3.2.6)
+## ✨ Key Features (PC Agent v3.2.6 | Android App v3.2.6+18 | Web App PWA v3.2.6)
 
 | Area | Capabilities |
 |---|---|

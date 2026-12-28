@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart' show DocumentSnapshot;
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,8 +25,12 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
   String? _selectedDeviceId;
   String? _selectedDeviceName;
   bool _isBusy = false;
-  int _currentLimit = _pageSize;
-  Stream<List<BlockedLog>>? _logsStream;
+  bool _isLoadingMore = false;
+  Stream<BlockedLogsPageResult>? _livePageStream;
+  List<BlockedLog> _olderLogs = const <BlockedLog>[];
+  DocumentSnapshot<Map<String, dynamic>>? _olderCursor;
+  bool _hasMoreOlder = false;
+  int _paginationGeneration = 0;
 
   @override
   void initState() {
@@ -71,19 +76,70 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
   }
 
   void _rebindLogsStream({bool notifyState = true}) {
-    _logsStream = FirestoreService.instance.watchBlockedLogs(
-      limit: _currentLimit,
+    _paginationGeneration++;
+    _olderLogs = const <BlockedLog>[];
+    _olderCursor = null;
+    _hasMoreOlder = false;
+    _isLoadingMore = false;
+    _livePageStream = FirestoreService.instance.watchLatestBlockedLogsPage(
+      pageSize: _pageSize,
     );
     if (notifyState && mounted) {
       setState(() {});
     }
   }
 
-  void _loadMoreLogs() {
+  void _resetOlderPages() {
+    _paginationGeneration++;
+    _olderLogs = const <BlockedLog>[];
+    _olderCursor = null;
+    _hasMoreOlder = false;
+    _isLoadingMore = false;
+  }
+
+  Future<void> _loadMoreLogs(
+    DocumentSnapshot<Map<String, dynamic>>? liveLastDoc,
+  ) async {
+    if (_isLoadingMore) {
+      return;
+    }
+    final cursor = _olderCursor ?? liveLastDoc;
+    if (cursor == null) {
+      return;
+    }
+
+    final gen = _paginationGeneration;
     setState(() {
-      _currentLimit += _pageSize;
-      _rebindLogsStream(notifyState: false);
+      _isLoadingMore = true;
     });
+
+    try {
+      final page = await FirestoreService.instance.fetchOlderBlockedLogsPage(
+        startAfter: cursor,
+        pageSize: _pageSize,
+      );
+      if (!mounted || gen != _paginationGeneration) {
+        return;
+      }
+      setState(() {
+        _olderLogs = FirestoreService.mergeBlockedLogPages(
+          _olderLogs,
+          page.logs,
+        );
+        _olderCursor = page.lastDocument ?? cursor;
+        _hasMoreOlder = page.hasMore;
+      });
+    } catch (e) {
+      if (mounted && gen == _paginationGeneration) {
+        _showSnackBar('Không thể tải thêm lịch sử cũ: $e');
+      }
+    } finally {
+      if (mounted && gen == _paginationGeneration) {
+        setState(() {
+          _isLoadingMore = false;
+        });
+      }
+    }
   }
 
   void _onGlobalDeviceSelectionChanged() {
@@ -131,9 +187,11 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
 
   Future<void> _handleRefresh() async {
     try {
-      await FirestoreService.instance.refreshBlockedLogs();
+      await FirestoreService.instance.refreshBlockedLogs(limit: _pageSize);
       if (mounted) {
-        setState(() {});
+        setState(() {
+          _resetOlderPages();
+        });
       }
       _showSnackBar('Đã làm mới lịch sử chặn');
     } catch (e) {
@@ -488,8 +546,8 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
     final dateFormat = DateFormat('HH:mm:ss • dd/MM');
     final now = DateTime.now();
 
-    return StreamBuilder<List<BlockedLog>>(
-      stream: _logsStream,
+    return StreamBuilder<BlockedLogsPageResult>(
+      stream: _livePageStream,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting &&
             !snapshot.hasData) {
@@ -508,36 +566,67 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
           );
         }
 
-        final allLogs = snapshot.data ?? const <BlockedLog>[];
-        final deviceNamesSet = <String>{
-          for (final log in allLogs)
-            if (log.deviceName.isNotEmpty) log.deviceName,
-          if (_selectedDeviceName != null && _selectedDeviceName!.isNotEmpty)
-            _selectedDeviceName!,
-        };
-        final deviceNames = deviceNamesSet.toList()..sort();
+        final livePage =
+            snapshot.data ??
+            const BlockedLogsPageResult(
+              logs: <BlockedLog>[],
+              lastDocument: null,
+              rawCount: 0,
+              hasMore: false,
+            );
+        final allLogs = FirestoreService.mergeBlockedLogPages(
+          livePage.logs,
+          _olderLogs,
+        );
+        final hasMoreRaw =
+            _olderCursor != null ? _hasMoreOlder : livePage.hasMore;
+
+        // Build distinct device filter entries preserving deviceId so same-named PCs never collide.
+        final deviceEntriesByKey = <String, ({String? id, String name})>{};
+        final nameCounts = <String, Set<String>>{};
+        for (final log in allLogs) {
+          final name = log.deviceName.trim();
+          final id = log.deviceId.trim();
+          if (name.isEmpty && id.isEmpty) {
+            continue;
+          }
+          final effectiveName = name.isNotEmpty ? name : id;
+          final key = id.isNotEmpty ? 'id:$id' : 'name:$effectiveName';
+          deviceEntriesByKey.putIfAbsent(
+            key,
+            () => (id: id.isNotEmpty ? id : null, name: effectiveName),
+          );
+          if (id.isNotEmpty) {
+            nameCounts.putIfAbsent(effectiveName, () => <String>{}).add(id);
+          }
+        }
+        if ((_selectedDeviceId != null && _selectedDeviceId!.isNotEmpty) ||
+            (_selectedDeviceName != null && _selectedDeviceName!.isNotEmpty)) {
+          final selId = _selectedDeviceId?.trim() ?? '';
+          final selName = (_selectedDeviceName?.trim().isNotEmpty ?? false)
+              ? _selectedDeviceName!.trim()
+              : selId;
+          final selKey = selId.isNotEmpty ? 'id:$selId' : 'name:$selName';
+          deviceEntriesByKey.putIfAbsent(
+            selKey,
+            () => (id: selId.isNotEmpty ? selId : null, name: selName),
+          );
+        }
+        final deviceEntries = deviceEntriesByKey.values.toList()
+          ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
         final activeDeviceName = _selectedDeviceName;
         final activeDeviceId = _selectedDeviceId;
 
         final filteredLogs = allLogs
-            .where((log) {
-              if (!log.matchesFilter(_selectedCategory)) {
-                return false;
-              }
-              if (activeDeviceId != null && activeDeviceId.isNotEmpty) {
-                if (log.deviceId.isNotEmpty) {
-                  return log.deviceId == activeDeviceId;
-                }
-                return activeDeviceName == null ||
-                    log.deviceName == activeDeviceName;
-              }
-              if (activeDeviceName != null &&
-                  log.deviceName != activeDeviceName) {
-                return false;
-              }
-              return true;
-            })
+            .where(
+              (log) => FirestoreService.matchesBlockedLogScope(
+                log,
+                deviceId: activeDeviceId,
+                deviceName: activeDeviceName,
+                category: _selectedCategory,
+              ),
+            )
             .toList(growable: false);
 
         return Column(
@@ -557,6 +646,7 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
                           onSelected: (_) {
                             setState(() {
                               _selectedCategory = filter;
+                              _resetOlderPages();
                             });
                           },
                         ),
@@ -565,7 +655,7 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
                     .toList(growable: false),
               ),
             ),
-            if (deviceNames.isNotEmpty)
+            if (deviceEntries.isNotEmpty)
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -581,20 +671,34 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
                           setState(() {
                             _selectedDeviceId = null;
                             _selectedDeviceName = null;
+                            _resetOlderPages();
                           });
                         },
                       ),
                     ),
-                    ...deviceNames.map((name) {
+                    ...deviceEntries.map((entry) {
+                      final hasDuplicateName =
+                          (nameCounts[entry.name]?.length ?? 0) > 1;
+                      final shortId = entry.id != null && entry.id!.length > 4
+                          ? entry.id!.substring(entry.id!.length - 4)
+                          : entry.id;
+                      final chipLabel = hasDuplicateName && shortId != null
+                          ? '${entry.name} (#$shortId)'
+                          : entry.name;
+                      final isSelected = entry.id != null
+                          ? activeDeviceId == entry.id
+                          : (activeDeviceId == null &&
+                                activeDeviceName == entry.name);
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: ChoiceChip(
-                          label: Text(name),
-                          selected: activeDeviceName == name,
+                          label: Text(chipLabel),
+                          selected: isSelected,
                           onSelected: (_) {
                             setState(() {
-                              _selectedDeviceId = null;
-                              _selectedDeviceName = name;
+                              _selectedDeviceId = entry.id;
+                              _selectedDeviceName = entry.name;
+                              _resetOlderPages();
                             });
                           },
                         ),
@@ -646,7 +750,7 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
                                         Text(
                                           allLogs.isEmpty
                                               ? 'Chưa phát hiện truy cập độc hại nào'
-                                              : 'Không có kết quả phù hợp bộ lọc',
+                                              : 'Chưa có mục khớp trong ${allLogs.length} bản ghi gần nhất',
                                           textAlign: TextAlign.center,
                                           style: const TextStyle(
                                             fontSize: 16.5,
@@ -657,12 +761,41 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
                                         Text(
                                           allLogs.isEmpty
                                               ? 'Lá chắn DNS 4 lớp của KidGuard vẫn đang bảo vệ liên tục.'
-                                              : 'Hãy thử đổi bộ lọc phân loại hoặc tên máy ở phía trên.',
+                                              : (hasMoreRaw
+                                                    ? 'Bạn có thể tải thêm các bản ghi cũ hơn hoặc đổi bộ lọc ở phía trên.'
+                                                    : 'Hãy thử đổi bộ lọc phân loại hoặc tên máy ở phía trên.'),
                                           textAlign: TextAlign.center,
                                           style: TextStyle(
                                             color: appColors.secondaryText,
                                           ),
                                         ),
+                                        if (hasMoreRaw) ...[
+                                          const SizedBox(height: 14),
+                                          OutlinedButton.icon(
+                                            onPressed: _isLoadingMore
+                                                ? null
+                                                : () => _loadMoreLogs(
+                                                    livePage.lastDocument,
+                                                  ),
+                                            icon: _isLoadingMore
+                                                ? const SizedBox(
+                                                    width: 16,
+                                                    height: 16,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                          strokeWidth: 2,
+                                                        ),
+                                                  )
+                                                : const Icon(
+                                                    Icons.expand_more_rounded,
+                                                  ),
+                                            label: Text(
+                                              _isLoadingMore
+                                                  ? 'Đang tải thêm...'
+                                                  : 'Tải thêm 20 mục cũ hơn',
+                                            ),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                   ),
@@ -679,6 +812,8 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
                         filteredLogs: filteredLogs,
                         dateFormat: dateFormat,
                         now: now,
+                        hasMore: hasMoreRaw,
+                        onLoadMore: () => _loadMoreLogs(livePage.lastDocument),
                       ),
               ),
             ),
@@ -695,6 +830,8 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
     required List<BlockedLog> filteredLogs,
     required DateFormat dateFormat,
     required DateTime now,
+    required bool hasMore,
+    required VoidCallback onLoadMore,
   }) {
     final entries = <_GroupedLogEntry>[];
     String? lastHeader;
@@ -708,7 +845,6 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
       entries.add(_GroupedLogEntry.item(log));
     }
 
-    final hasMore = filteredLogs.length >= _currentLimit;
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 108),
@@ -719,9 +855,19 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
             padding: const EdgeInsets.only(top: 6, bottom: 16),
             child: Center(
               child: OutlinedButton.icon(
-                onPressed: _loadMoreLogs,
-                icon: const Icon(Icons.expand_more_rounded),
-                label: const Text('Tải thêm 20 mục cũ hơn'),
+                onPressed: _isLoadingMore ? null : onLoadMore,
+                icon: _isLoadingMore
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.expand_more_rounded),
+                label: Text(
+                  _isLoadingMore
+                      ? 'Đang tải thêm...'
+                      : 'Tải thêm 20 mục cũ hơn',
+                ),
               ),
             ),
           );

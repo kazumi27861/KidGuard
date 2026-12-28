@@ -81,8 +81,8 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Test Cloudflare Worker FCM Relay
-        run: node --test cloud-relay/test/worker.test.mjs
+      - name: Test Cloudflare Worker FCM Relay (all 3 suites)
+        run: node --test cloud-relay/test/*.mjs
 
       - name: Analyze and run Flutter unit tests
         working-directory: mobile-app
@@ -91,24 +91,28 @@ jobs:
           flutter analyze --no-pub
           flutter test
 
-      - name: Build Universal Keyless KidGuard-Parent-Public.apk
+      - name: Build Public Keyless ARM64 & Universal APKs
         working-directory: mobile-app
         env:
           KIDGUARD_PUBLIC_BUILD: "1"
         run: |
-          flutter build apk --release
+          APP_VER=$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          flutter build apk --release --split-per-abi --dart-define=KIDGUARD_PUBLIC_BUILD=true
+          flutter build apk --release --dart-define=KIDGUARD_PUBLIC_BUILD=true
           mkdir -p ../releases/Android
-          cp build/app/outputs/flutter-apk/app-release.apk ../releases/Android/KidGuard-Parent-Public.apk
-          ls -lh ../releases/Android/KidGuard-Parent-Public.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "../releases/Android/KidGuard-Parent-Public-v${APP_VER}-arm64.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "../releases/Android/KidGuard-Parent-Public-v${APP_VER}-universal.apk"
+          ls -lh ../releases/Android/
 
-      - name: Build Personalized KidGuard-Parent.apk (when GOOGLE_SERVICES_JSON_B64 is set)
+      - name: Build Personalized KidGuard-Parent APKs (when GOOGLE_SERVICES_JSON_B64 is set)
         if: steps.check_secret.outputs.configured == 'true'
         working-directory: mobile-app
         run: |
-          flutter build apk --release --dart-define=KIDGUARD_PREFER_NATIVE_FIREBASE=true
+          APP_VER=$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          flutter build apk --release --split-per-abi --dart-define=KIDGUARD_INTERNAL_ONLY=true --dart-define=KIDGUARD_PREFER_NATIVE_FIREBASE=true
           mkdir -p ../releases/Android
-          cp build/app/outputs/flutter-apk/app-release.apk ../releases/Android/KidGuard-Parent.apk
-          ls -lh ../releases/Android/KidGuard-Parent.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "../releases/Android/KidGuard-Parent-v${APP_VER}-arm64.apk"
+          ls -lh ../releases/Android/
 
       - name: Generate SHA256SUMS.txt
         run: |

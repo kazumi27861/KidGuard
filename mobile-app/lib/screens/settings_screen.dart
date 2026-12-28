@@ -55,6 +55,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _obscurePin = true;
   String _activeSheet = 'account';
   Timer? _totpTickTimer;
+  bool _isInForeground = true;
 
   @override
   void initState() {
@@ -62,7 +63,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     WidgetsBinding.instance.addObserver(this);
     _customRoleController.text = ParentRoleService.instance.role;
     unawaited(TotpGenerator.loadCachedSecret());
-    _startTotpTimer();
+    _syncTotpTimer();
   }
 
   @override
@@ -79,8 +80,16 @@ class _SettingsScreenState extends State<SettingsScreen>
     super.dispose();
   }
 
-  void _startTotpTimer() {
-    _totpTickTimer?.cancel();
+  void _syncTotpTimer() {
+    final shouldRun = _isInForeground && _activeSheet == 'security';
+    if (!shouldRun) {
+      _totpTickTimer?.cancel();
+      _totpTickTimer = null;
+      return;
+    }
+    if (_totpTickTimer != null) {
+      return;
+    }
     _totpTickTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (mounted && _activeSheet == 'security') {
         setState(() {});
@@ -93,10 +102,11 @@ class _SettingsScreenState extends State<SettingsScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
-      _totpTickTimer?.cancel();
-      _totpTickTimer = null;
+      _isInForeground = false;
+      _syncTotpTimer();
     } else if (state == AppLifecycleState.resumed) {
-      _startTotpTimer();
+      _isInForeground = true;
+      _syncTotpTimer();
       if (mounted && _activeSheet == 'security') {
         setState(() {});
       }
@@ -931,6 +941,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                           setState(() {
                             _activeSheet = entry.$1;
                           });
+                          _syncTotpTimer();
                         },
                       ),
                     ),
