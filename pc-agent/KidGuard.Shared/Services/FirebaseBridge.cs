@@ -41,7 +41,7 @@ public sealed class FirebaseBridge : IAsyncDisposable
     private const int PipeReadTimeoutMs = 60000;
     private const int PipeMaxRetryAttempts = 3;
     private static readonly TimeSpan ProxyPollInterval = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan DefaultCloudPollInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DefaultCloudPollInterval = TimeSpan.FromSeconds(5);
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     private static readonly object FirebaseAppInitLock = new();

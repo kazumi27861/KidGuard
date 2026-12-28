@@ -65,7 +65,7 @@
 1. On the child's PC, in the **Link KidGuard Device** window *(or right-click the tray shield → **Đăng nhập / Liên kết tài khoản**)*:
    - Choose **Use now — 0 JSON files** → sign in with the **exact same Email & Password** created on your phone *(with **Forgot password?** available)*.
 2. Choose **Register new PC** (give it a friendly name like `Study PC - Minh` and keep hardware-ID binding checked to prevent duplicates after reinstalling Windows) → click **Save & Activate**.
-3. **Done!** The PC polls for lock/approval/config updates every **10 seconds** in Family Cloud mode and sends usage heartbeats every **15 seconds** (plus instant updates whenever the active app, lock state, or blocked alerts change). Starting in `v3.2.2`, the PC also tracks short-video sections (**Facebook Reels**, **Facebook Watch**, **Instagram Reels**, **TikTok**, **YouTube Shorts**) **strictly in RAM** without counting regular Facebook feed, groups, or chat.
+3. **Done!** The PC polls for lock/approval/config updates every **5 seconds** in Family Cloud mode and sends usage heartbeats every **15 seconds** (plus instant updates whenever the active app, lock state, or blocked alerts change). Starting in `v3.2.2`, the PC also tracks short-video sections (**Facebook Reels**, **Facebook Watch**, **Instagram Reels**, **TikTok**, **YouTube Shorts**) **strictly in RAM** without counting regular Facebook feed, groups, or chat.
 
 - **Using both Mom's and Dad's phones:** Install the Android APK or iPhone Web App on both phones, sign in with the **same Email & Password**, and set each device's role (**Dad / Mom**) in **Tab 4 (Settings)**.
 - **Two different PINs — don't mix them up:**
