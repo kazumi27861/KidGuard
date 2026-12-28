@@ -91,7 +91,7 @@ jobs:
           flutter analyze --no-pub
           flutter test
 
-      - name: Build Public Keyless ARM64 & Universal APKs
+      - name: Build Public Keyless ARM64 & Universal APKs (with v3.2.4/v3.2.5 compatibility aliases)
         working-directory: mobile-app
         env:
           KIDGUARD_PUBLIC_BUILD: "1"
@@ -100,23 +100,30 @@ jobs:
           flutter build apk --release --split-per-abi --dart-define=KIDGUARD_PUBLIC_BUILD=true
           flutter build apk --release --dart-define=KIDGUARD_PUBLIC_BUILD=true
           mkdir -p ../releases/Android
+          rm -f ../releases/Android/*.apk
+
+          # Primary versioned signed APKs (2 builds)
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "../releases/Android/KidGuard-Parent-Public-v${APP_VER}-arm64.apk"
           cp build/app/outputs/flutter-apk/app-release.apk "../releases/Android/KidGuard-Parent-Public-v${APP_VER}-universal.apk"
-          ls -lh ../releases/Android/
 
-      - name: Build Personalized KidGuard-Parent APKs (when GOOGLE_SERVICES_JSON_B64 is set)
-        if: steps.check_secret.outputs.configured == 'true'
-        working-directory: mobile-app
-        run: |
-          APP_VER=$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
-          flutter build apk --release --split-per-abi --dart-define=KIDGUARD_INTERNAL_ONLY=true --dart-define=KIDGUARD_PREFER_NATIVE_FIREBASE=true
-          mkdir -p ../releases/Android
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "../releases/Android/KidGuard-Parent-v${APP_VER}-arm64.apk"
+          # Byte-identical compatibility aliases for v3.2.4 / v3.2.5 updaters (copied, never rebuilt)
+          cp "../releases/Android/KidGuard-Parent-Public-v${APP_VER}-arm64.apk" "../releases/Android/KidGuard-Parent-Public-arm64.apk"
+          cp "../releases/Android/KidGuard-Parent-Public-v${APP_VER}-universal.apk" "../releases/Android/KidGuard-Parent-Public.apk"
+
+          # Verify alias SHA-256 identity and ensure no internal APK is present in public outputs
+          ARM64_HASH=$(sha256sum "../releases/Android/KidGuard-Parent-Public-v${APP_VER}-arm64.apk" | awk '{print $1}')
+          ARM64_ALIAS_HASH=$(sha256sum "../releases/Android/KidGuard-Parent-Public-arm64.apk" | awk '{print $1}')
+          UNIV_HASH=$(sha256sum "../releases/Android/KidGuard-Parent-Public-v${APP_VER}-universal.apk" | awk '{print $1}')
+          UNIV_ALIAS_HASH=$(sha256sum "../releases/Android/KidGuard-Parent-Public.apk" | awk '{print $1}')
+          test "$ARM64_HASH" = "$ARM64_ALIAS_HASH"
+          test "$UNIV_HASH" = "$UNIV_ALIAS_HASH"
+          ! ls ../releases/Android/KidGuard-Parent.apk 2>/dev/null
+          ! ls ../releases/Android/KidGuard-Parent-v*.apk 2>/dev/null
           ls -lh ../releases/Android/
 
       - name: Generate SHA256SUMS.txt
         run: |
-          (cd releases/Android && sha256sum *.apk > ../SHA256SUMS.txt)
+          (cd releases/Android && sha256sum *.apk | sort -k2 > ../SHA256SUMS.txt)
           cat releases/SHA256SUMS.txt
 
       - name: Upload Android APK artifacts

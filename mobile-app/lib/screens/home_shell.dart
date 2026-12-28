@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -48,26 +46,25 @@ class _HomeShellState extends State<HomeShell> {
 
   final GlobalKey<DevicesScreenState> _devicesKey =
       GlobalKey<DevicesScreenState>();
-  late final List<Widget> _pages;
+  final Set<int> _initializedTabs = <int>{0};
+  late final Widget _devicesPage;
+  Widget? _rulesPage;
+  Widget? _settingsPage;
   int _selectedDeviceCount = 0;
 
   @override
   void initState() {
     super.initState();
-    _pages = <Widget>[
-      DevicesScreen(
-        key: _devicesKey,
-        onSelectionChanged: (count) {
-          if (_selectedDeviceCount != count && mounted) {
-            setState(() {
-              _selectedDeviceCount = count;
-            });
-          }
-        },
-      ),
-      const RulesScreen(),
-      const SettingsScreen(),
-    ];
+    _devicesPage = DevicesScreen(
+      key: _devicesKey,
+      onSelectionChanged: (count) {
+        if (_selectedDeviceCount != count && mounted) {
+          setState(() {
+            _selectedDeviceCount = count;
+          });
+        }
+      },
+    );
     FcmService.instance.syncFcmToken();
     FcmService.instance.requestedDeviceDetailId.addListener(
       _handleRequestedDeviceDetail,
@@ -280,7 +277,19 @@ class _HomeShellState extends State<HomeShell> {
     return ValueListenableBuilder<int>(
       valueListenable: FcmService.instance.selectedTabIndex,
       builder: (context, selectedIndex, _) {
-        final safeIndex = selectedIndex.clamp(0, _pages.length - 1);
+        final safeIndex = selectedIndex.clamp(0, _navItems.length - 1);
+        _initializedTabs.add(safeIndex);
+        if (_initializedTabs.contains(1)) {
+          _rulesPage ??= const RulesScreen();
+        }
+        if (_initializedTabs.contains(2)) {
+          _settingsPage ??= const SettingsScreen();
+        }
+        final lazyPages = <Widget>[
+          _devicesPage,
+          _rulesPage ?? const SizedBox.shrink(),
+          _settingsPage ?? const SizedBox.shrink(),
+        ];
         final inSelectionMode = safeIndex == 0 && _selectedDeviceCount > 0;
 
         return PopScope(
@@ -293,50 +302,31 @@ class _HomeShellState extends State<HomeShell> {
           child: Scaffold(
             extendBody: true,
             appBar: _buildAppBar(context, safeIndex),
-            body: TweenAnimationBuilder<double>(
-              key: ValueKey<int>(safeIndex),
-              tween: Tween<double>(begin: 0, end: 1),
-              duration: const Duration(milliseconds: 190),
-              curve: Curves.easeOutCubic,
-              builder: (context, value, child) {
-                return Opacity(
-                  opacity: 0.65 + (0.35 * value),
-                  child: Transform.translate(
-                    offset: Offset(0, (1 - value) * 6),
-                    child: child,
-                  ),
-                );
-              },
-              child: IndexedStack(index: safeIndex, children: _pages),
-            ),
+            body: IndexedStack(index: safeIndex, children: lazyPages),
             bottomNavigationBar: SafeArea(
               minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(28),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                  child: Container(
-                    height: 68,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: appColors.cardSurface.withValues(
-                        alpha: appColors.isDark ? 0.82 : 0.86,
+              child: Container(
+                height: 68,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: appColors.cardSurface.withValues(
+                    alpha: appColors.isDark ? 0.96 : 0.98,
+                  ),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: appColors.cardBorder, width: 1),
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: Colors.black.withValues(
+                        alpha: appColors.isDark ? 0.35 : 0.08,
                       ),
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(color: appColors.cardBorder, width: 1),
-                      boxShadow: <BoxShadow>[
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: appColors.isDark ? 0.35 : 0.08,
-                          ),
-                          blurRadius: 24,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
+                      blurRadius: 20,
+                      offset: const Offset(0, 6),
                     ),
+                  ],
+                ),
                 child: Row(
                   children: _navItems.asMap().entries.map((entry) {
                     final index = entry.key;
@@ -399,10 +389,8 @@ class _HomeShellState extends State<HomeShell> {
                       ),
                     );
                   }).toList(growable: false),
-                  ),
                 ),
               ),
-            ),
             ),
           ),
         );

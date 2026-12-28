@@ -2,8 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 
-/// Breathing status dot for Online devices and static dot for Offline devices.
-class PulsingStatusDot extends StatefulWidget {
+/// Lightweight status dot for Online (soft emerald halo) and Offline devices.
+/// Avoids continuous 60–120fps animation ticks while idle to preserve battery & GPU RAM.
+class PulsingStatusDot extends StatelessWidget {
   const PulsingStatusDot({
     super.key,
     required this.isOnline,
@@ -14,48 +15,11 @@ class PulsingStatusDot extends StatefulWidget {
   final double size;
 
   @override
-  State<PulsingStatusDot> createState() => _PulsingStatusDotState();
-}
-
-class _PulsingStatusDotState extends State<PulsingStatusDot>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1600),
-    );
-    if (widget.isOnline) {
-      _controller.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant PulsingStatusDot oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.isOnline && !_controller.isAnimating) {
-      _controller.repeat(reverse: true);
-    } else if (!widget.isOnline && _controller.isAnimating) {
-      _controller.stop();
-      _controller.value = 0;
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    if (!widget.isOnline) {
+    if (!isOnline) {
       return Container(
-        width: widget.size,
-        height: widget.size,
+        width: size,
+        height: size,
         decoration: BoxDecoration(
           color: Colors.grey.shade500,
           shape: BoxShape.circle,
@@ -64,37 +28,29 @@ class _PulsingStatusDotState extends State<PulsingStatusDot>
     }
 
     return SizedBox(
-      width: widget.size * 2,
-      height: widget.size * 2,
+      width: size * 1.8,
+      height: size * 1.8,
       child: Center(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, child) {
-            final t = Curves.easeInOut.transform(_controller.value);
-            final ringSize = widget.size + (widget.size * 0.9 * t);
-            return Stack(
-              alignment: Alignment.center,
-              children: [
-                Container(
-                  width: ringSize,
-                  height: ringSize,
-                  decoration: BoxDecoration(
-                    color: AppColors.emerald.withValues(alpha: 0.32 * (1 - t)),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                child!,
-              ],
-            );
-          },
-          child: Container(
-            width: widget.size,
-            height: widget.size,
-            decoration: const BoxDecoration(
-              color: AppColors.emerald,
-              shape: BoxShape.circle,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Container(
+              width: size * 1.65,
+              height: size * 1.65,
+              decoration: BoxDecoration(
+                color: AppColors.emerald.withValues(alpha: 0.22),
+                shape: BoxShape.circle,
+              ),
             ),
-          ),
+            Container(
+              width: size,
+              height: size,
+              decoration: const BoxDecoration(
+                color: AppColors.emerald,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ],
         ),
       ),
     );

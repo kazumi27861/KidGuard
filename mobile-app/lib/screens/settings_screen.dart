@@ -56,6 +56,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   String _activeSheet = 'account';
   Timer? _totpTickTimer;
   bool _isInForeground = true;
+  Stream<GlobalConfig>? _configStream;
 
   @override
   void initState() {
@@ -63,12 +64,33 @@ class _SettingsScreenState extends State<SettingsScreen>
     WidgetsBinding.instance.addObserver(this);
     _customRoleController.text = ParentRoleService.instance.role;
     unawaited(TotpGenerator.loadCachedSecret());
+    FcmService.instance.selectedTabIndex.addListener(_onSelectedTabChanged);
+    FirebaseConfigService.instance.appGenerationNotifier.addListener(
+      _rebindConfigStream,
+    );
+    FirebaseConfigService.instance.connectionModeNotifier.addListener(
+      _rebindConfigStream,
+    );
+    FirebaseConfigService.instance.cloudFamilyUidNotifier.addListener(
+      _rebindConfigStream,
+    );
+    _rebindConfigStream(notifyState: false);
     _syncTotpTimer();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    FcmService.instance.selectedTabIndex.removeListener(_onSelectedTabChanged);
+    FirebaseConfigService.instance.appGenerationNotifier.removeListener(
+      _rebindConfigStream,
+    );
+    FirebaseConfigService.instance.connectionModeNotifier.removeListener(
+      _rebindConfigStream,
+    );
+    FirebaseConfigService.instance.cloudFamilyUidNotifier.removeListener(
+      _rebindConfigStream,
+    );
     _totpTickTimer?.cancel();
     _maxMinutesController.dispose();
     _breakMinutesController.dispose();
@@ -80,8 +102,27 @@ class _SettingsScreenState extends State<SettingsScreen>
     super.dispose();
   }
 
+  void _rebindConfigStream({bool notifyState = true}) {
+    _configStream = FirestoreService.instance.watchGlobalConfig();
+    if (notifyState && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _onSelectedTabChanged() {
+    _syncTotpTimer();
+    if (FcmService.instance.selectedTabIndex.value == 2 &&
+        _activeSheet == 'security' &&
+        mounted) {
+      setState(() {});
+    }
+  }
+
   void _syncTotpTimer() {
-    final shouldRun = _isInForeground && _activeSheet == 'security';
+    final shouldRun =
+        _isInForeground &&
+        FcmService.instance.selectedTabIndex.value == 2 &&
+        _activeSheet == 'security';
     if (!shouldRun) {
       _totpTickTimer?.cancel();
       _totpTickTimer = null;
@@ -91,7 +132,9 @@ class _SettingsScreenState extends State<SettingsScreen>
       return;
     }
     _totpTickTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (mounted && _activeSheet == 'security') {
+      if (mounted &&
+          FcmService.instance.selectedTabIndex.value == 2 &&
+          _activeSheet == 'security') {
         setState(() {});
       }
     });
@@ -107,7 +150,9 @@ class _SettingsScreenState extends State<SettingsScreen>
     } else if (state == AppLifecycleState.resumed) {
       _isInForeground = true;
       _syncTotpTimer();
-      if (mounted && _activeSheet == 'security') {
+      if (mounted &&
+          FcmService.instance.selectedTabIndex.value == 2 &&
+          _activeSheet == 'security') {
         setState(() {});
       }
     }
@@ -888,7 +933,7 @@ class _SettingsScreenState extends State<SettingsScreen>
         .toUpperCase();
 
     return StreamBuilder<GlobalConfig>(
-      stream: FirestoreService.instance.watchGlobalConfig(),
+      stream: _configStream,
       builder: (context, snapshot) {
         final config = snapshot.data;
         if (config != null) {

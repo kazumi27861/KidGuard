@@ -47,6 +47,152 @@ class PartialDeleteException implements Exception {
       'Đã xóa $deletedCount mục trước khi mất kết nối. Vui lòng thử lại để xóa nốt phần còn lại.';
 }
 
+/// Deterministic, boundary-safe pagination tracker that keeps live page 1
+/// synchronized with cursor-loaded older pages without losing records pushed
+/// across the page boundary when new logs arrive, while still honoring deletions
+/// and cancelling stale in-flight page fetches across filter/account switches.
+class BlockedLogsPaginationTracker {
+  BlockedLogsPaginationTracker({this.pageSize = 20});
+
+  final int pageSize;
+
+  List<BlockedLog> _previousLivePage = const <BlockedLog>[];
+  final Map<String, BlockedLog> _boundaryPreserved = <String, BlockedLog>{};
+  final Map<String, BlockedLog> _olderPages = <String, BlockedLog>{};
+  final Set<String> _deletedIds = <String>{};
+  int _generation = 0;
+
+  int get generation => _generation;
+
+  /// Deterministic descending comparator: `(timestamp desc, id desc)`.
+  static int compareLogsDesc(BlockedLog a, BlockedLog b) {
+    final aMs = a.timestamp?.millisecondsSinceEpoch ?? -1;
+    final bMs = b.timestamp?.millisecondsSinceEpoch ?? -1;
+    final timeCmp = bMs.compareTo(aMs);
+    if (timeCmp != 0) {
+      return timeCmp;
+    }
+    return b.id.compareTo(a.id);
+  }
+
+  /// Resets all cached pagination state (call on filter/account switch or pull-to-refresh)
+  /// and returns the new generation token to invalidate any in-flight older-page fetch.
+  int reset() {
+    _generation++;
+    _previousLivePage = const <BlockedLog>[];
+    _boundaryPreserved.clear();
+    _olderPages.clear();
+    _deletedIds.clear();
+    return _generation;
+  }
+
+  /// Marks specific log IDs as deleted so they cannot resurface from older pages.
+  void markDeletedIds(Iterable<String> ids) {
+    for (final id in ids) {
+      _deletedIds.add(id);
+      _boundaryPreserved.remove(id);
+      _olderPages.remove(id);
+    }
+  }
+
+  /// Applies a fresh realtime snapshot of page 1 and returns the merged,
+  /// deduplicated, boundary-consistent list across live + preserved + older pages.
+  List<BlockedLog> applyLiveSnapshot(List<BlockedLog> nextLivePage) {
+    final sortedNext = List<BlockedLog>.of(nextLivePage)..sort(compareLogsDesc);
+    final nextIds = <String>{for (final l in sortedNext) l.id};
+    final tail = sortedNext.isNotEmpty ? sortedNext.last : null;
+    final liveWindowFull = sortedNext.length >= pageSize;
+
+    for (final id in nextIds) {
+      _deletedIds.remove(id);
+      _boundaryPreserved.remove(id);
+    }
+
+    for (final prev in _previousLivePage) {
+      if (nextIds.contains(prev.id)) {
+        continue;
+      }
+      // If the live window is full AND the missing item is strictly older than
+      // the new live tail, it was pushed across the page boundary by new inserts
+      // at the top — preserve it so it never vanishes between page 1 and page 2.
+      if (liveWindowFull &&
+          tail != null &&
+          compareLogsDesc(prev, tail) > 0) {
+        if (!_deletedIds.contains(prev.id)) {
+          _boundaryPreserved[prev.id] = prev;
+        }
+      } else {
+        // Otherwise it vanished from inside the live window -> deleted on server.
+        _deletedIds.add(prev.id);
+        _boundaryPreserved.remove(prev.id);
+        _olderPages.remove(prev.id);
+      }
+    }
+
+    // Any previously cached record strictly newer than the live tail that is no
+    // longer in the live window was deleted on the server.
+    if (tail != null) {
+      final stalePreserved = _boundaryPreserved.values
+          .where((l) => !nextIds.contains(l.id) && compareLogsDesc(l, tail) < 0)
+          .map((l) => l.id)
+          .toList(growable: false);
+      for (final id in stalePreserved) {
+        _deletedIds.add(id);
+        _boundaryPreserved.remove(id);
+      }
+
+      final staleOlder = _olderPages.values
+          .where((l) => !nextIds.contains(l.id) && compareLogsDesc(l, tail) < 0)
+          .map((l) => l.id)
+          .toList(growable: false);
+      for (final id in staleOlder) {
+        _deletedIds.add(id);
+        _olderPages.remove(id);
+      }
+    }
+
+    _previousLivePage = sortedNext;
+    return currentMergedLogs;
+  }
+
+  /// Appends a cursor-fetched older page if [generation] matches the current token.
+  /// Returns `true` if applied, or `false` if discarded as stale.
+  bool applyOlderPage(List<BlockedLog> pageLogs, {required int generation}) {
+    if (generation != _generation) {
+      return false;
+    }
+    for (final log in pageLogs) {
+      if (_deletedIds.contains(log.id)) {
+        continue;
+      }
+      _olderPages[log.id] = log;
+    }
+    return true;
+  }
+
+  List<BlockedLog> get currentMergedLogs {
+    final byId = <String, BlockedLog>{};
+    for (final entry in _olderPages.entries) {
+      if (!_deletedIds.contains(entry.key)) {
+        byId[entry.key] = entry.value;
+      }
+    }
+    for (final entry in _boundaryPreserved.entries) {
+      if (!_deletedIds.contains(entry.key)) {
+        byId[entry.key] = entry.value;
+      }
+    }
+    for (final log in _previousLivePage) {
+      if (!_deletedIds.contains(log.id)) {
+        byId[log.id] = log;
+      }
+    }
+    final merged = byId.values.toList(growable: false);
+    merged.sort(compareLogsDesc);
+    return merged;
+  }
+}
+
 /// Blocked-log bundle grouped by an offline or already-deleted device for cleanup.
 class DisconnectedDeviceLogGroup {
   const DisconnectedDeviceLogGroup({
@@ -76,6 +222,64 @@ class FirestoreService {
 
   Future<void>? _pendingEnsureGlobalConfig;
   String? _pendingEnsurePath;
+
+  // Session-scoped shared GlobalConfig multicast stream state (P2-02).
+  String? _globalConfigSessionKey;
+  GlobalConfig? _cachedGlobalConfig;
+  StreamSubscription<GlobalConfig>? _globalConfigUpstreamSub;
+  final Set<StreamController<GlobalConfig>> _globalConfigListeners =
+      <StreamController<GlobalConfig>>{};
+  int _globalConfigUpstreamSubscribeCount = 0;
+  Stream<GlobalConfig> Function()? _globalConfigSourceOverride;
+
+  /// Active UI listeners attached to the shared [watchGlobalConfig] stream.
+  @visibleForTesting
+  int get activeGlobalConfigListenerCount => _globalConfigListeners.length;
+
+  /// Total number of upstream Firestore subscriptions opened for [watchGlobalConfig]
+  /// since the last [resetSessionStreams] call.
+  @visibleForTesting
+  int get globalConfigUpstreamSubscribeCount =>
+      _globalConfigUpstreamSubscribeCount;
+
+  /// Whether an upstream Firestore listener is currently active for [watchGlobalConfig].
+  @visibleForTesting
+  bool get hasActiveGlobalConfigUpstream => _globalConfigUpstreamSub != null;
+
+  /// Injects a test source stream for [watchGlobalConfig] without Firebase initialization.
+  @visibleForTesting
+  void setGlobalConfigSourceForTest(Stream<GlobalConfig> Function()? factory) {
+    resetSessionStreams();
+    _globalConfigSourceOverride = factory;
+  }
+
+  String _computeGlobalConfigSessionKey() {
+    if (_globalConfigSourceOverride != null) {
+      final cfg = FirebaseConfigService.instance;
+      return 'test|${cfg.appGenerationNotifier.value}|${cfg.connectionMode}|${cfg.cloudFamilyUid ?? ''}';
+    }
+    final cfg = FirebaseConfigService.instance;
+    return '${cfg.appGenerationNotifier.value}|${cfg.connectionMode}|${cfg.cloudFamilyUid ?? ''}|${_paths.globalConfigDocPath}';
+  }
+
+  /// Cancels any active shared session streams and wipes in-memory cache so
+  /// signing out or switching family accounts never leaks cached config across accounts.
+  void resetSessionStreams() {
+    _globalConfigUpstreamSub?.cancel();
+    _globalConfigUpstreamSub = null;
+    _cachedGlobalConfig = null;
+    _globalConfigSessionKey = null;
+    _globalConfigUpstreamSubscribeCount = 0;
+    final stale = List<StreamController<GlobalConfig>>.of(
+      _globalConfigListeners,
+    );
+    _globalConfigListeners.clear();
+    for (final ctrl in stale) {
+      if (!ctrl.isClosed) {
+        unawaited(ctrl.close());
+      }
+    }
+  }
 
   FirebaseFirestore get _db => FirebaseConfigService.instance.activeFirestore;
 
@@ -192,14 +396,83 @@ class FirestoreService {
   }
 
   Stream<GlobalConfig> watchGlobalConfig() {
-    return _globalConfigRef.snapshots().map((doc) {
-      final config = GlobalConfig.fromFirestore(doc);
-      final secret = config.parentTotpSecret?.trim();
-      if (secret != null && secret.isNotEmpty) {
-        unawaited(TotpGenerator.cacheSecret(secret));
-      }
-      return config;
-    });
+    final sessionKey = _computeGlobalConfigSessionKey();
+    if (_globalConfigSessionKey != null &&
+        _globalConfigSessionKey != sessionKey) {
+      resetSessionStreams();
+    }
+    _globalConfigSessionKey = sessionKey;
+
+    late final StreamController<GlobalConfig> controller;
+    controller = StreamController<GlobalConfig>(
+      onListen: () {
+        _globalConfigListeners.add(controller);
+        final cached = _cachedGlobalConfig;
+        if (cached != null && !controller.isClosed) {
+          controller.add(cached);
+        }
+        _ensureGlobalConfigUpstream(sessionKey);
+      },
+      onCancel: () {
+        _globalConfigListeners.remove(controller);
+        if (_globalConfigListeners.isEmpty) {
+          _globalConfigUpstreamSub?.cancel();
+          _globalConfigUpstreamSub = null;
+        }
+      },
+    );
+    return controller.stream;
+  }
+
+  void _ensureGlobalConfigUpstream(String expectedSessionKey) {
+    if (_globalConfigUpstreamSub != null ||
+        _globalConfigListeners.isEmpty ||
+        _globalConfigSessionKey != expectedSessionKey) {
+      return;
+    }
+
+    final Stream<GlobalConfig> source =
+        _globalConfigSourceOverride != null
+        ? _globalConfigSourceOverride!()
+        : _globalConfigRef.snapshots().map((doc) {
+            final config = GlobalConfig.fromFirestore(doc);
+            final secret = config.parentTotpSecret?.trim();
+            if (secret != null && secret.isNotEmpty) {
+              unawaited(TotpGenerator.cacheSecret(secret));
+            }
+            return config;
+          });
+
+    _globalConfigUpstreamSubscribeCount++;
+    _globalConfigUpstreamSub = source.listen(
+      (config) {
+        if (_globalConfigSessionKey != expectedSessionKey) {
+          return;
+        }
+        _cachedGlobalConfig = config;
+        final listeners = List<StreamController<GlobalConfig>>.of(
+          _globalConfigListeners,
+        );
+        for (final ctrl in listeners) {
+          if (!ctrl.isClosed) {
+            ctrl.add(config);
+          }
+        }
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (_globalConfigSessionKey != expectedSessionKey) {
+          return;
+        }
+        final listeners = List<StreamController<GlobalConfig>>.of(
+          _globalConfigListeners,
+        );
+        for (final ctrl in listeners) {
+          if (!ctrl.isClosed) {
+            ctrl.addError(error, stackTrace);
+          }
+        }
+      },
+    );
   }
 
   Future<String> fetchParentPinHash() async {

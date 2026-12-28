@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/global_config.dart';
+import '../services/firebase_config_service.dart';
 import '../services/firestore_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/pro_ui_widgets.dart';
@@ -31,9 +32,41 @@ class _RulesScreenState extends State<RulesScreen> {
   bool _isMutating = false;
   String _domainKeywordFilter = '';
   String _activeSheet = 'quick';
+  Stream<GlobalConfig>? _configStream;
+
+  @override
+  void initState() {
+    super.initState();
+    FirebaseConfigService.instance.appGenerationNotifier.addListener(
+      _rebindConfigStream,
+    );
+    FirebaseConfigService.instance.connectionModeNotifier.addListener(
+      _rebindConfigStream,
+    );
+    FirebaseConfigService.instance.cloudFamilyUidNotifier.addListener(
+      _rebindConfigStream,
+    );
+    _rebindConfigStream(notifyState: false);
+  }
+
+  void _rebindConfigStream({bool notifyState = true}) {
+    _configStream = FirestoreService.instance.watchGlobalConfig();
+    if (notifyState && mounted) {
+      setState(() {});
+    }
+  }
 
   @override
   void dispose() {
+    FirebaseConfigService.instance.appGenerationNotifier.removeListener(
+      _rebindConfigStream,
+    );
+    FirebaseConfigService.instance.connectionModeNotifier.removeListener(
+      _rebindConfigStream,
+    );
+    FirebaseConfigService.instance.cloudFamilyUidNotifier.removeListener(
+      _rebindConfigStream,
+    );
     _domainKeywordController.dispose();
     _domainKeywordFilterController.dispose();
     _titleKeywordController.dispose();
@@ -95,7 +128,7 @@ class _RulesScreenState extends State<RulesScreen> {
     final colorScheme = Theme.of(context).colorScheme;
 
     return StreamBuilder<GlobalConfig>(
-      stream: FirestoreService.instance.watchGlobalConfig(),
+      stream: _configStream,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting &&
             !snapshot.hasData) {

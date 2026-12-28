@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/device_status.dart';
 import '../models/global_config.dart';
+import '../services/fcm_service.dart';
 import '../services/firebase_config_service.dart';
 import '../services/firestore_service.dart';
 import '../services/shutdown_registry.dart';
@@ -32,6 +33,7 @@ class DevicesScreenState extends State<DevicesScreen>
 
   List<DeviceStatus> _latestDevices = const <DeviceStatus>[];
   Timer? _uiTickTimer;
+  Duration? _uiTickInterval;
   Stream<GlobalConfig>? _configStream;
   Stream<List<DeviceStatus>>? _devicesStream;
   bool _isInForeground = true;
@@ -52,13 +54,15 @@ class DevicesScreenState extends State<DevicesScreen>
     FirebaseConfigService.instance.cloudFamilyUidNotifier.addListener(
       _rebindStreams,
     );
+    FcmService.instance.selectedTabIndex.addListener(_onSelectedTabChanged);
     _rebindStreams(notifyState: false);
-    _startUiTickTimer();
+    _syncUiTickTimer();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    FcmService.instance.selectedTabIndex.removeListener(_onSelectedTabChanged);
     FirebaseConfigService.instance.appGenerationNotifier.removeListener(
       _rebindStreams,
     );
@@ -81,13 +85,32 @@ class DevicesScreenState extends State<DevicesScreen>
     }
   }
 
-  void _startUiTickTimer() {
+  void _onSelectedTabChanged() {
+    _syncUiTickTimer();
+    if (FcmService.instance.selectedTabIndex.value == 0 && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _syncUiTickTimer() {
+    final shouldRun =
+        _isInForeground && FcmService.instance.selectedTabIndex.value == 0;
+    if (!shouldRun) {
+      _uiTickTimer?.cancel();
+      _uiTickTimer = null;
+      _uiTickInterval = null;
+      return;
+    }
+    final desiredInterval = ShutdownRegistry.instance.hasAnyPending
+        ? const Duration(seconds: 1)
+        : const Duration(seconds: 15);
+    if (_uiTickTimer != null && _uiTickInterval == desiredInterval) {
+      return;
+    }
     _uiTickTimer?.cancel();
-    // Refresh every second to keep countdowns accurate while foregrounded.
-    _uiTickTimer = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => _handleUiTick(),
-    );
+    _uiTickInterval = desiredInterval;
+    // Tick every 1s only while a remote shutdown countdown is active; otherwise 15s.
+    _uiTickTimer = Timer.periodic(desiredInterval, (_) => _handleUiTick());
   }
 
   @override
@@ -96,34 +119,31 @@ class DevicesScreenState extends State<DevicesScreen>
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
       _isInForeground = false;
-      _uiTickTimer?.cancel();
-      _uiTickTimer = null;
+      _syncUiTickTimer();
       return;
     }
 
     if (state == AppLifecycleState.resumed && !_isInForeground) {
       _isInForeground = true;
-      _startUiTickTimer();
-      if (mounted) {
+      _syncUiTickTimer();
+      if (mounted && FcmService.instance.selectedTabIndex.value == 0) {
         setState(() {});
       }
     }
   }
 
   void _onShutdownRegistryChanged() {
+    _syncUiTickTimer();
     if (mounted) {
       setState(() {});
     }
   }
 
   void _handleUiTick() {
-    final now = DateTime.now();
     unawaited(ShutdownRegistry.instance.pruneExpired());
-
-    if (ShutdownRegistry.instance.hasAnyPending || now.second % 15 == 0) {
-      if (mounted) {
-        setState(() {});
-      }
+    _syncUiTickTimer();
+    if (mounted) {
+      setState(() {});
     }
   }
 

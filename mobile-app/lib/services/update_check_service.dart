@@ -13,6 +13,7 @@ class UpdateCheckResult {
     required this.latestVersion,
     required this.releaseUrl,
     required this.message,
+    this.latestComparisonVersion,
     this.apkDownloadUrl,
     this.apkAssetName,
     this.expectedSha256,
@@ -22,6 +23,7 @@ class UpdateCheckResult {
 
   final bool hasUpdate;
   final String latestVersion;
+  final String? latestComparisonVersion;
   final String releaseUrl;
   final String message;
   final String? apkDownloadUrl;
@@ -40,24 +42,178 @@ class UpdateCheckService {
   UpdateCheckService._();
 
   static const String githubRepo = 'kazumi27861/KidGuard';
-  static const String currentVersion = '3.2.6';
-  static const String currentBuildVersion = '3.2.6+18';
+  static const String currentVersion = '3.2.7';
+  static const String currentBuildVersion = '3.2.7+19';
 
   static const MethodChannel _updaterChannel = MethodChannel(
     'com.kidguard.parent/updater',
   );
 
+  /// Extracts a full comparison version string (`major.minor.patch[+build]`)
+  /// from GitHub Release metadata (`tag_name`, `name`, and `body`).
+  ///
+  /// Keeps [displayVersion] clean (`3.2.7`) while preserving `+build` (`3.2.7+19`)
+  /// when declared either in `tag_name` or in release notes/title.
+  static String extractComparisonVersion(
+    Map<String, dynamic> releaseJson,
+    String displayVersion,
+  ) {
+    final rawTag = (releaseJson['tag_name'] as String? ?? '').trim();
+    final cleanedTag = rawTag.replaceFirst(RegExp(r'^[vV]'), '').trim();
+    if (_parseBuildNumber(cleanedTag) != null &&
+        normalizeVersion(cleanedTag) == displayVersion) {
+      return '$displayVersion+${_parseBuildNumber(cleanedTag)}';
+    }
+
+    if (displayVersion.isNotEmpty) {
+      final escaped = RegExp.escape(displayVersion);
+      final buildPattern = RegExp(
+        '(?:Android\\s+(?:App\\s+)?)?v?$escaped\\+(\\d+)',
+        caseSensitive: false,
+      );
+      for (final field in <String?>[
+        releaseJson['name'] as String?,
+        releaseJson['body'] as String?,
+      ]) {
+        if (field == null || field.isEmpty) {
+          continue;
+        }
+        final match = buildPattern.firstMatch(field);
+        if (match != null) {
+          final build = int.tryParse(match.group(1) ?? '');
+          if (build != null) {
+            return '$displayVersion+$build';
+          }
+        }
+      }
+    }
+
+    return displayVersion;
+  }
+
+  /// End-to-end pure evaluation of a GitHub Release JSON payload against
+  /// [installedVersion] (defaults to [currentBuildVersion]), selecting the
+  /// strictly matching APK asset and resolving its SHA-256 checksum.
+  static Future<UpdateCheckResult> evaluateReleaseJson(
+    Map<String, dynamic> decoded, {
+    String installedVersion = currentBuildVersion,
+    required bool preferPublicApk,
+    List<String> preferredAbis = const <String>[],
+    Future<String?> Function(String url)? fetchText,
+  }) async {
+    final installedDisplay = normalizeVersion(installedVersion);
+    final rawTag = (decoded['tag_name'] as String? ?? '').trim();
+    final displayVersion = normalizeVersion(rawTag);
+    final releaseUrl = (decoded['html_url'] as String? ?? '').trim();
+    final releaseNotes = (decoded['body'] as String?)?.trim();
+
+    if (displayVersion.isEmpty) {
+      return UpdateCheckResult(
+        hasUpdate: false,
+        latestVersion: installedDisplay,
+        latestComparisonVersion: installedVersion,
+        releaseUrl: '',
+        message: 'Không tìm thấy thông tin phiên bản mới nhất.',
+      );
+    }
+
+    final comparisonVersion = extractComparisonVersion(decoded, displayVersion);
+    final assets = _extractAssets(decoded['assets']);
+    final selectedApk = selectApkAsset(
+      assets,
+      preferPublicApk: preferPublicApk,
+      preferredAbis: preferredAbis,
+      releaseVersion: displayVersion,
+    );
+
+    String? apkDownloadUrl;
+    String? apkAssetName;
+    int? apkSizeBytes;
+    String? expectedSha256;
+
+    if (selectedApk != null) {
+      apkDownloadUrl =
+          (selectedApk['browser_download_url'] as String?)?.trim();
+      apkAssetName = (selectedApk['name'] as String?)?.trim();
+      final rawSize = selectedApk['size'];
+      apkSizeBytes = rawSize is num ? rawSize.toInt() : null;
+
+      // 1. Prefer GitHub Release Asset `digest: "sha256:..."` if present.
+      expectedSha256 = _extractDigestSha256(selectedApk['digest']);
+
+      // 2. Fallback to SHA256SUMS.txt asset if available.
+      if ((expectedSha256 == null || expectedSha256.isEmpty) &&
+          apkAssetName != null &&
+          apkAssetName.isNotEmpty &&
+          fetchText != null) {
+        final sumsAsset = _findSha256SumsAsset(assets);
+        final sumsUrl =
+            (sumsAsset?['browser_download_url'] as String?)?.trim();
+        if (sumsUrl != null && sumsUrl.isNotEmpty) {
+          final sumsText = await fetchText(sumsUrl);
+          if (sumsText != null && sumsText.isNotEmpty) {
+            expectedSha256 = parseSha256ForAsset(sumsText, apkAssetName);
+          }
+        }
+      }
+    }
+
+    final hasUpdate = isNewerVersion(comparisonVersion, installedVersion);
+    final sameSemverBuildUpdate =
+        hasUpdate && displayVersion == installedDisplay;
+    final labelLatest = sameSemverBuildUpdate
+        ? comparisonVersion
+        : displayVersion;
+    final labelCurrent = sameSemverBuildUpdate
+        ? installedVersion
+        : installedDisplay;
+
+    if (hasUpdate) {
+      final compatWarning = selectedApk == null
+          ? ' Chưa có tệp APK tương thích với kiến trúc CPU của thiết bị này.'
+          : '';
+      return UpdateCheckResult(
+        hasUpdate: true,
+        latestVersion: displayVersion,
+        latestComparisonVersion: comparisonVersion,
+        releaseUrl: releaseUrl,
+        message:
+            'Đã có phiên bản mới v$labelLatest (hiện tại: v$labelCurrent).$compatWarning',
+        apkDownloadUrl: apkDownloadUrl,
+        apkAssetName: apkAssetName,
+        expectedSha256: expectedSha256,
+        apkSizeBytes: apkSizeBytes,
+        releaseNotes: releaseNotes,
+      );
+    }
+
+    return UpdateCheckResult(
+      hasUpdate: false,
+      latestVersion: displayVersion,
+      latestComparisonVersion: comparisonVersion,
+      releaseUrl: releaseUrl,
+      message: 'Bạn đang dùng phiên bản mới nhất (v$installedVersion).',
+      apkDownloadUrl: apkDownloadUrl,
+      apkAssetName: apkAssetName,
+      expectedSha256: expectedSha256,
+      apkSizeBytes: apkSizeBytes,
+      releaseNotes: releaseNotes,
+    );
+  }
+
   static Future<UpdateCheckResult> checkForUpdate({
     bool? preferPublicApk,
+    String installedVersion = currentBuildVersion,
   }) async {
     final repo = githubRepo.trim();
     if (repo.isEmpty || repo.contains('YOUR_USERNAME')) {
       return const UpdateCheckResult(
         hasUpdate: false,
         latestVersion: currentVersion,
+        latestComparisonVersion: currentBuildVersion,
         releaseUrl: '',
         message:
-            'Đang sử dụng KidGuard v$currentVersion. Chưa cấu hình địa chỉ GitHub Releases để kiểm tra tự động.',
+            'Đang sử dụng KidGuard v$currentBuildVersion. Chưa cấu hình địa chỉ GitHub Releases để kiểm tra tự động.',
       );
     }
 
@@ -85,6 +241,7 @@ class UpdateCheckService {
         return UpdateCheckResult(
           hasUpdate: false,
           latestVersion: currentVersion,
+          latestComparisonVersion: currentBuildVersion,
           releaseUrl: '',
           message:
               'Không thể kiểm tra cập nhật lúc này (mã phản hồi ${response.statusCode}).',
@@ -96,99 +253,29 @@ class UpdateCheckService {
         return const UpdateCheckResult(
           hasUpdate: false,
           latestVersion: currentVersion,
+          latestComparisonVersion: currentBuildVersion,
           releaseUrl: '',
           message: 'Dữ liệu phản hồi từ máy chủ cập nhật không hợp lệ.',
-        );
-      }
-
-      final rawTag = (decoded['tag_name'] as String? ?? '').trim();
-      final latestVersion = normalizeVersion(rawTag);
-      final releaseUrl = (decoded['html_url'] as String? ?? '').trim();
-      final releaseNotes = (decoded['body'] as String?)?.trim();
-
-      if (latestVersion.isEmpty) {
-        return const UpdateCheckResult(
-          hasUpdate: false,
-          latestVersion: currentVersion,
-          releaseUrl: '',
-          message: 'Không tìm thấy thông tin phiên bản mới nhất.',
         );
       }
 
       final usePublic =
           preferPublicApk ??
           FirebaseConfigService.instance.hasSavedDynamicConfig;
-
       final preferredAbis = await resolveSupportedAbis();
-      final assets = _extractAssets(decoded['assets']);
-      final selectedApk = selectApkAsset(
-        assets,
+
+      return await evaluateReleaseJson(
+        decoded,
+        installedVersion: installedVersion,
         preferPublicApk: usePublic,
         preferredAbis: preferredAbis,
-        releaseVersion: latestVersion,
-      );
-
-      String? apkDownloadUrl;
-      String? apkAssetName;
-      int? apkSizeBytes;
-      String? expectedSha256;
-
-      if (selectedApk != null) {
-        apkDownloadUrl =
-            (selectedApk['browser_download_url'] as String?)?.trim();
-        apkAssetName = (selectedApk['name'] as String?)?.trim();
-        final rawSize = selectedApk['size'];
-        apkSizeBytes = rawSize is num ? rawSize.toInt() : null;
-
-        // 1. Prefer GitHub Release Asset `digest: "sha256:..."` if present.
-        expectedSha256 = _extractDigestSha256(selectedApk['digest']);
-
-        // 2. Fallback to SHA256SUMS.txt asset if available.
-        if ((expectedSha256 == null || expectedSha256.isEmpty) &&
-            apkAssetName != null &&
-            apkAssetName.isNotEmpty) {
-          final sumsAsset = _findSha256SumsAsset(assets);
-          final sumsUrl =
-              (sumsAsset?['browser_download_url'] as String?)?.trim();
-          if (sumsUrl != null && sumsUrl.isNotEmpty) {
-            final sumsText = await _fetchTextBestEffort(client, sumsUrl);
-            if (sumsText != null && sumsText.isNotEmpty) {
-              expectedSha256 = parseSha256ForAsset(sumsText, apkAssetName);
-            }
-          }
-        }
-      }
-
-      if (isNewerVersion(latestVersion, currentVersion)) {
-        return UpdateCheckResult(
-          hasUpdate: true,
-          latestVersion: latestVersion,
-          releaseUrl: releaseUrl,
-          message:
-              'Đã có phiên bản mới v$latestVersion (hiện tại: v$currentVersion).',
-          apkDownloadUrl: apkDownloadUrl,
-          apkAssetName: apkAssetName,
-          expectedSha256: expectedSha256,
-          apkSizeBytes: apkSizeBytes,
-          releaseNotes: releaseNotes,
-        );
-      }
-
-      return UpdateCheckResult(
-        hasUpdate: false,
-        latestVersion: latestVersion,
-        releaseUrl: releaseUrl,
-        message: 'Bạn đang dùng phiên bản mới nhất (v$currentVersion).',
-        apkDownloadUrl: apkDownloadUrl,
-        apkAssetName: apkAssetName,
-        expectedSha256: expectedSha256,
-        apkSizeBytes: apkSizeBytes,
-        releaseNotes: releaseNotes,
+        fetchText: (url) => _fetchTextBestEffort(client, url),
       );
     } catch (_) {
       return const UpdateCheckResult(
         hasUpdate: false,
         latestVersion: currentVersion,
+        latestComparisonVersion: currentBuildVersion,
         releaseUrl: '',
         message:
             'Không thể kết nối máy chủ kiểm tra cập nhật. Vui lòng thử lại sau.',

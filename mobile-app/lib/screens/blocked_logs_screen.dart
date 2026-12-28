@@ -27,10 +27,10 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
   bool _isBusy = false;
   bool _isLoadingMore = false;
   Stream<BlockedLogsPageResult>? _livePageStream;
-  List<BlockedLog> _olderLogs = const <BlockedLog>[];
+  final BlockedLogsPaginationTracker _paginationTracker =
+      BlockedLogsPaginationTracker(pageSize: _pageSize);
   DocumentSnapshot<Map<String, dynamic>>? _olderCursor;
   bool _hasMoreOlder = false;
-  int _paginationGeneration = 0;
 
   @override
   void initState() {
@@ -76,8 +76,7 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
   }
 
   void _rebindLogsStream({bool notifyState = true}) {
-    _paginationGeneration++;
-    _olderLogs = const <BlockedLog>[];
+    _paginationTracker.reset();
     _olderCursor = null;
     _hasMoreOlder = false;
     _isLoadingMore = false;
@@ -90,8 +89,7 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
   }
 
   void _resetOlderPages() {
-    _paginationGeneration++;
-    _olderLogs = const <BlockedLog>[];
+    _paginationTracker.reset();
     _olderCursor = null;
     _hasMoreOlder = false;
     _isLoadingMore = false;
@@ -108,7 +106,7 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
       return;
     }
 
-    final gen = _paginationGeneration;
+    final gen = _paginationTracker.generation;
     setState(() {
       _isLoadingMore = true;
     });
@@ -118,23 +116,25 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
         startAfter: cursor,
         pageSize: _pageSize,
       );
-      if (!mounted || gen != _paginationGeneration) {
+      if (!mounted || gen != _paginationTracker.generation) {
         return;
       }
       setState(() {
-        _olderLogs = FirestoreService.mergeBlockedLogPages(
-          _olderLogs,
+        final applied = _paginationTracker.applyOlderPage(
           page.logs,
+          generation: gen,
         );
-        _olderCursor = page.lastDocument ?? cursor;
-        _hasMoreOlder = page.hasMore;
+        if (applied) {
+          _olderCursor = page.lastDocument ?? cursor;
+          _hasMoreOlder = page.hasMore;
+        }
       });
     } catch (e) {
-      if (mounted && gen == _paginationGeneration) {
+      if (mounted && gen == _paginationTracker.generation) {
         _showSnackBar('Không thể tải thêm lịch sử cũ: $e');
       }
     } finally {
-      if (mounted && gen == _paginationGeneration) {
+      if (mounted && gen == _paginationTracker.generation) {
         setState(() {
           _isLoadingMore = false;
         });
@@ -434,6 +434,7 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
         _selectedDeviceName = null;
         FirestoreService.instance.setSelectedDeviceFilter(null);
       }
+      setState(_resetOlderPages);
       _showSnackBar(
         'Đã xóa $deletedCount bản ghi của ${selectedGroups.length} máy cũ.',
       );
@@ -471,6 +472,9 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
       final count = await FirestoreService.instance.deleteOldBlockedLogs(
         olderThan: const Duration(days: 30),
       );
+      if (mounted) {
+        setState(_resetOlderPages);
+      }
       _showSnackBar(
         count == 0
             ? 'Không có bản ghi nào cũ hơn 30 ngày.'
@@ -523,6 +527,9 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
         deviceName: _selectedDeviceName,
         category: _selectedCategory,
       );
+      if (mounted) {
+        setState(_resetOlderPages);
+      }
       _showSnackBar(
         count == 0
             ? 'Không có bản ghi nào phù hợp để xóa.'
@@ -574,10 +581,7 @@ class BlockedLogsScreenState extends State<BlockedLogsScreen> {
               rawCount: 0,
               hasMore: false,
             );
-        final allLogs = FirestoreService.mergeBlockedLogPages(
-          livePage.logs,
-          _olderLogs,
-        );
+        final allLogs = _paginationTracker.applyLiveSnapshot(livePage.logs);
         final hasMoreRaw =
             _olderCursor != null ? _hasMoreOlder : livePage.hasMore;
 

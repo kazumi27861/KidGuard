@@ -64,7 +64,7 @@ public static class KidGuardConstants
     public const string NotificationTypeWeeklyDigest = "WEEKLY_DIGEST";
     public const string NotificationTypeApprovalRequest = "APPROVAL_REQUEST";
 
-    public const string AppVersion = "3.2.6";
+    public const string AppVersion = "3.2.7";
 #if KIDGUARD_INTERNAL_ONLY
     public const bool IsInternalOnlyBuild = true;
 #else

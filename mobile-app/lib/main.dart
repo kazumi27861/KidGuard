@@ -89,6 +89,7 @@ class _AuthGateState extends State<_AuthGate> {
 
   void _bindAuthStream() {
     _authSub?.cancel();
+    FirestoreService.instance.resetSessionStreams();
     final auth = FirebaseConfigService.instance.activeAuth;
     final initialUser = auth.currentUser;
     FirebaseConfigService.instance.syncCloudFamilyUid(initialUser?.uid);
@@ -122,6 +123,7 @@ class _AuthGateState extends State<_AuthGate> {
       }
     } else if (user == null) {
       _ensuredCloudUid = null;
+      FirestoreService.instance.resetSessionStreams();
     }
 
     if (!mounted) {
