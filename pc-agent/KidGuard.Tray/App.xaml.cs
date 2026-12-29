@@ -143,7 +143,9 @@ public partial class App : System.Windows.Application
         _firebaseBridge = new FirebaseBridge(_localConfig, useServicePipeProxy: true);
         _firebaseBridge.DeviceDeletedRemotely += OnDeviceDeletedRemotely;
         _firebaseBridge.DetailedServiceNotificationReceived += OnDetailedServiceNotificationReceived;
+#if KIDGUARD_INTERNAL_ONLY
         _firebaseBridge.StudyExamAiBlockStateChanged += OnStudyExamAiBlockStateChanged;
+#endif
         _firebaseBridge.GlobalConfigChanged += OnGlobalConfigUpdated;
 
         _dailyStatsManager = new DailyStatsManager();
@@ -410,8 +412,10 @@ public partial class App : System.Windows.Application
         _activityMonitor.ClockTamperDetected += OnClockTamperDetected;
         _activityMonitor.PerAppLimitWarning += OnPerAppLimitWarning;
         _activityMonitor.PerAppLimitExceeded += OnPerAppLimitExceeded;
+#if KIDGUARD_INTERNAL_ONLY
         _activityMonitor.StudyExamAiTabBlocked += OnStudyExamAiTabBlocked;
         _activityMonitor.SetStudyExamAiBlockActive(_firebaseBridge.IsStudyExamAiBlockActive);
+#endif
         _activityMonitor.Start();
     }
 
@@ -432,7 +436,9 @@ public partial class App : System.Windows.Application
         _activityMonitor.ClockTamperDetected -= OnClockTamperDetected;
         _activityMonitor.PerAppLimitWarning -= OnPerAppLimitWarning;
         _activityMonitor.PerAppLimitExceeded -= OnPerAppLimitExceeded;
+#if KIDGUARD_INTERNAL_ONLY
         _activityMonitor.StudyExamAiTabBlocked -= OnStudyExamAiTabBlocked;
+#endif
         _activityMonitor.Stop();
         _activityMonitor.Dispose();
         _activityMonitor = null;
@@ -1287,6 +1293,7 @@ public partial class App : System.Windows.Application
             return;
         }
 
+#if KIDGUARD_INTERNAL_ONLY
         if (string.Equals(kind, "STUDY_REWARD_GRANTED", StringComparison.Ordinal))
         {
             int grantedMinutes = StudyRewardLedger.DefaultRewardMinutesPerPerfectRun;
@@ -1314,6 +1321,7 @@ public partial class App : System.Windows.Application
             });
             return;
         }
+#endif
 
         if (string.Equals(kind, "PAUSE_INTERNET", StringComparison.Ordinal)
             || string.Equals(kind, "EXAM_MODE", StringComparison.Ordinal)
@@ -3341,7 +3349,9 @@ public partial class App : System.Windows.Application
 
                 _firebaseBridge.DeviceDeletedRemotely -= OnDeviceDeletedRemotely;
                 _firebaseBridge.DetailedServiceNotificationReceived -= OnDetailedServiceNotificationReceived;
+#if KIDGUARD_INTERNAL_ONLY
                 _firebaseBridge.StudyExamAiBlockStateChanged -= OnStudyExamAiBlockStateChanged;
+#endif
                 _firebaseBridge.GlobalConfigChanged -= OnGlobalConfigUpdated;
                 await _firebaseBridge.DisposeAsync();
                 _firebaseBridge = null;

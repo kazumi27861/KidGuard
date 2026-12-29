@@ -40,6 +40,9 @@ public sealed class StudyBridgeRequest
 
     [JsonPropertyName("totalQuestions")]
     public int TotalQuestions { get; set; }
+
+    [JsonPropertyName("usedHint")]
+    public bool UsedHint { get; set; }
 }
 
 public sealed class StudyBridgeResponse
@@ -234,7 +237,8 @@ public sealed class StudyBridgePipeServer
                 Label = req.Label ?? string.Empty,
                 Score = req.Score,
                 Pending = Math.Max(0, req.Pending),
-                TotalQuestions = Math.Max(0, req.TotalQuestions)
+                TotalQuestions = Math.Max(0, req.TotalQuestions),
+                UsedHint = req.UsedHint
             };
 
             StudyRewardDecision decision = await _onStudyCompleted(payload, cancellationToken).ConfigureAwait(false);

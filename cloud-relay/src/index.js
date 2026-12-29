@@ -714,7 +714,7 @@ function buildWebPushTargetLink(baseHttpsUrl, data) {
     return url.href;
   }
 
-  if (type === 'TIME_LIMIT' || type === 'EXTRA_TIME_REQUEST' || type === 'WEEKLY_DIGEST') {
+  if (type === 'TIME_LIMIT' || type === 'EXTRA_TIME_REQUEST' || type === 'WEEKLY_DIGEST' || type === 'STUDY_REPORT') {
     const url = new URL('/', baseHttpsUrl);
     url.searchParams.set('tab', 'devices');
     if (deviceId) {

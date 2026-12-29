@@ -46,10 +46,12 @@ public sealed class Worker : BackgroundService
     private TotpSecretStore? _totpSecretStore;
     private DownloadApprovalManager? _downloadApprovalManager;
     private TamperProtectionCoordinator? _tamperProtection;
+#if KIDGUARD_INTERNAL_ONLY
     private StudyRewardLedger? _studyRewardLedger;
     private StudyBridgePipeServer? _studyBridgePipeServer;
     private DateTime _studyExamAiBlockUntilUtc = DateTime.MinValue;
     private bool _wasStudyExamAiBlockActive;
+#endif
     private volatile bool _watchdogPausedForMaintenance;
     private volatile bool _isServiceStopping;
     private CloudSessionStore? _cloudSessionStore;
@@ -107,9 +109,11 @@ public sealed class Worker : BackgroundService
         _totpSecretStore = new TotpSecretStore();
         _downloadApprovalManager = new DownloadApprovalManager(KidGuardConstants.ApprovedFilesPath);
         TotpSecretStore.TryApplyLockedFileAcl(KidGuardConstants.ApprovedFilesPath);
+#if KIDGUARD_INTERNAL_ONLY
         _studyRewardLedger = new StudyRewardLedger(
             KidGuardConstants.StudyRewardsPath,
             TotpSecretStore.TryApplyLockedFileAcl);
+#endif
 
         _firebaseBridge = new FirebaseBridge(_localConfig);
         _bypassEventLogger?.HandleServiceStart(
@@ -141,12 +145,16 @@ public sealed class Worker : BackgroundService
             onPendingCommandsReceived: cmds => _ = HandlePendingApprovalCommandsAsync(cmds, stoppingToken),
             isStudyExamAiBlockActive: IsStudyExamAiBlockActiveNow);
         Task firebaseProxyPipeTask = _firebaseProxyPipeServer.RunAsync(stoppingToken);
+#if KIDGUARD_INTERNAL_ONLY
         _studyBridgePipeServer = new StudyBridgePipeServer(
             _loggerFactory.CreateLogger<StudyBridgePipeServer>(),
             onExamStateChanged: HandleStudyExamStateChanged,
             onStudyCompleted: (payload, ct) => HandleStudyCompletedAsync(payload, ct),
             isAiBlockActive: IsStudyExamAiBlockActiveNow);
         Task studyBridgePipeTask = _studyBridgePipeServer.RunAsync(stoppingToken);
+#else
+        Task studyBridgePipeTask = Task.CompletedTask;
+#endif
         _autoUpdateService = new AutoUpdateService(
             _loggerFactory.CreateLogger<AutoUpdateService>(),
             (title, body) => _firebaseProxyPipeServer?.EnqueueTrayNotification(title, body),
@@ -1656,12 +1664,17 @@ public sealed class Worker : BackgroundService
 
     private bool IsStudyExamAiBlockActiveNow()
     {
+#if KIDGUARD_INTERNAL_ONLY
         lock (_modeSyncLock)
         {
             return _studyExamAiBlockUntilUtc > DateTime.UtcNow;
         }
+#else
+        return false;
+#endif
     }
 
+#if KIDGUARD_INTERNAL_ONLY
     private void HandleStudyExamStateChanged(bool active, string? label)
     {
         bool transitionedToActive = false;
@@ -1760,6 +1773,7 @@ public sealed class Worker : BackgroundService
 
         return decision;
     }
+#endif
 
     private static string BuildSourceSignature(IEnumerable<BlocklistSource> sources)
     {

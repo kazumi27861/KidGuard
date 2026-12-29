@@ -8,6 +8,7 @@ namespace KidGuard.Shared.Helpers;
 public enum StudyRewardOutcome
 {
     Granted,
+    NotEligibleForReward,
     ScoreBelowPerfect,
     PendingParentReview,
     DuplicateEvent,
@@ -46,6 +47,9 @@ public sealed class StudyCompletionPayload
 
     [JsonPropertyName("totalQuestions")]
     public int TotalQuestions { get; set; }
+
+    [JsonPropertyName("usedHint")]
+    public bool UsedHint { get; set; }
 }
 
 /// <summary>
@@ -61,6 +65,7 @@ public sealed class StudyRewardLedger
     public const int DefaultMaxMathPerDay = 3;
     public const int DefaultMaxVietnamesePerDay = 3;
     public const int DefaultMaxTotalPerDay = 6;
+    public const int DefaultMinPracticeQuestions = 5;
     public const double PerfectScoreThreshold = 9.995;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -105,6 +110,13 @@ public sealed class StudyRewardLedger
             if (payload.Pending > 0 || !payload.Score.HasValue)
             {
                 return BuildDecisionLocked(0, StudyRewardOutcome.PendingParentReview);
+            }
+
+            string kind = (payload.Kind ?? string.Empty).Trim().ToLowerInvariant();
+            bool isExamOrPaper = kind is "exam" or "paper";
+            if (!isExamOrPaper && (payload.TotalQuestions < DefaultMinPracticeQuestions || payload.UsedHint))
+            {
+                return BuildDecisionLocked(0, StudyRewardOutcome.NotEligibleForReward);
             }
 
             if (payload.Score.Value < PerfectScoreThreshold)

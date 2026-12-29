@@ -466,10 +466,14 @@ public sealed class ActivityMonitor : IDisposable
         }
 
         bool isBrowser = Win32WindowHelper.IsBrowserProcess(processName);
+#if KIDGUARD_INTERNAL_ONLY
         string? activeBrowserUrl = isBrowser
             ? _getActiveBrowserUrl(windowInfo.WindowHandle, $"{processName}\0{windowTitle}")
             : null;
         bool isKidStudy = ServiceBlockCatalog.IsKidStudyActivity(processName, windowTitle, activeBrowserUrl);
+#else
+        bool isKidStudy = false;
+#endif
 
         bool isAlwaysAllowed = isKidStudy
             || (!string.IsNullOrWhiteSpace(processName)
@@ -485,7 +489,8 @@ public sealed class ActivityMonitor : IDisposable
                 && !string.IsNullOrWhiteSpace(windowTitle)
                 && FindMatchedTitleKeyword(windowTitle, config.WhitelistTitleKeywords, minLength: 2) is not null);
 
-        // KidStudy exam shield: immediately block any open AI assistant browser tab or desktop AI app
+#if KIDGUARD_INTERNAL_ONLY
+        // KidStudy exam shield (Internal build only): immediately block any open AI assistant browser tab or desktop AI app
         if (_studyExamAiBlockActive
             && !parentModeActive
             && !isKidStudy
@@ -535,6 +540,7 @@ public sealed class ActivityMonitor : IDisposable
 
             return;
         }
+#endif
 
         // Layer 4: Browser tab title shield (catches randomized/unlisted domains) — bypassed in Parent Mode and Whitelist
         if (!parentModeActive && isBrowser && !string.IsNullOrWhiteSpace(windowTitle) && !isWhitelistedTitle)
@@ -567,6 +573,11 @@ public sealed class ActivityMonitor : IDisposable
             }
         }
 
+#if !KIDGUARD_INTERNAL_ONLY
+        string? activeBrowserUrl = isBrowser && !isAlwaysAllowed
+            ? _getActiveBrowserUrl(windowInfo.WindowHandle, $"{processName}\0{windowTitle}")
+            : null;
+#endif
         string? matchedShortVideo = isBrowser && !isAlwaysAllowed
             ? ShortVideoUrlClassifier.Classify(activeBrowserUrl)
             : null;

@@ -87,6 +87,7 @@ class FcmService {
       case 'AGREEMENT_REQUEST':
       case 'CURFEW_SHUTDOWN':
       case 'WEEKLY_DIGEST':
+      case 'STUDY_REPORT':
         return 0; // Tab 1 — Trang chủ
       default:
         return null;
@@ -116,6 +117,7 @@ class FcmService {
       case 'TAMPER_ALERT':
       case 'TIME_LIMIT':
       case 'CURFEW_SHUTDOWN':
+      case 'STUDY_REPORT':
         return true;
       default:
         return false;
