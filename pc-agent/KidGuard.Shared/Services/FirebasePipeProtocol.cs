@@ -759,6 +759,9 @@ public sealed class FirebasePipeResponse
 
     [JsonPropertyName("approvalRequest")]
     public ApprovalRequestDto? ApprovalRequest { get; set; }
+
+    [JsonPropertyName("studyExamAiBlockActive")]
+    public bool? StudyExamAiBlockActive { get; set; }
 }
 
 internal static class FirebasePipeConversion

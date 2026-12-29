@@ -30,6 +30,7 @@ public sealed class Worker : BackgroundService
     private static readonly TimeSpan ClockTamperAlertCooldown = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan AutoUpdateInitialDelay = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan AutoUpdateInterval = TimeSpan.FromHours(6);
+    private static readonly TimeSpan StudyExamAiBlockLeaseDuration = TimeSpan.FromSeconds(90);
 
     private readonly ILogger<Worker> _logger;
     private readonly ILoggerFactory _loggerFactory;
@@ -45,6 +46,10 @@ public sealed class Worker : BackgroundService
     private TotpSecretStore? _totpSecretStore;
     private DownloadApprovalManager? _downloadApprovalManager;
     private TamperProtectionCoordinator? _tamperProtection;
+    private StudyRewardLedger? _studyRewardLedger;
+    private StudyBridgePipeServer? _studyBridgePipeServer;
+    private DateTime _studyExamAiBlockUntilUtc = DateTime.MinValue;
+    private bool _wasStudyExamAiBlockActive;
     private volatile bool _watchdogPausedForMaintenance;
     private volatile bool _isServiceStopping;
     private CloudSessionStore? _cloudSessionStore;
@@ -102,6 +107,9 @@ public sealed class Worker : BackgroundService
         _totpSecretStore = new TotpSecretStore();
         _downloadApprovalManager = new DownloadApprovalManager(KidGuardConstants.ApprovedFilesPath);
         TotpSecretStore.TryApplyLockedFileAcl(KidGuardConstants.ApprovedFilesPath);
+        _studyRewardLedger = new StudyRewardLedger(
+            KidGuardConstants.StudyRewardsPath,
+            TotpSecretStore.TryApplyLockedFileAcl);
 
         _firebaseBridge = new FirebaseBridge(_localConfig);
         _bypassEventLogger?.HandleServiceStart(
@@ -130,8 +138,15 @@ public sealed class Worker : BackgroundService
             totpSecretStore: _totpSecretStore,
             downloadApprovalManager: _downloadApprovalManager,
             localDnsServer: _dnsServer,
-            onPendingCommandsReceived: cmds => _ = HandlePendingApprovalCommandsAsync(cmds, stoppingToken));
+            onPendingCommandsReceived: cmds => _ = HandlePendingApprovalCommandsAsync(cmds, stoppingToken),
+            isStudyExamAiBlockActive: IsStudyExamAiBlockActiveNow);
         Task firebaseProxyPipeTask = _firebaseProxyPipeServer.RunAsync(stoppingToken);
+        _studyBridgePipeServer = new StudyBridgePipeServer(
+            _loggerFactory.CreateLogger<StudyBridgePipeServer>(),
+            onExamStateChanged: HandleStudyExamStateChanged,
+            onStudyCompleted: (payload, ct) => HandleStudyCompletedAsync(payload, ct),
+            isAiBlockActive: IsStudyExamAiBlockActiveNow);
+        Task studyBridgePipeTask = _studyBridgePipeServer.RunAsync(stoppingToken);
         _autoUpdateService = new AutoUpdateService(
             _loggerFactory.CreateLogger<AutoUpdateService>(),
             (title, body) => _firebaseProxyPipeServer?.EnqueueTrayNotification(title, body),
@@ -208,7 +223,8 @@ public sealed class Worker : BackgroundService
                 extraBrowserShieldTask,
                 downloadGuardTask,
                 autoUpdateTask,
-                shutdownPipeTask).ConfigureAwait(false);
+                shutdownPipeTask,
+                studyBridgePipeTask).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -475,7 +491,12 @@ public sealed class Worker : BackgroundService
         bool enforceYoutubeRestricted = !bypass && (config?.EnforceYoutubeRestrictedMode ?? true);
         bool autoUpdatePc = config?.AutoUpdatePc ?? true;
         IReadOnlyList<string> examAllowedDomains = config?.ExamAllowedDomains ?? [];
-        IReadOnlyList<string> blockedServices = config?.BlockedServices ?? [];
+        bool studyExamAiBlockActive = !bypass && IsStudyExamAiBlockActiveNow();
+        IReadOnlyList<string> configuredBlockedServices = config?.BlockedServices ?? [];
+        IReadOnlyList<string> blockedServices = studyExamAiBlockActive
+            && !configuredBlockedServices.Contains(ServiceBlockCatalog.ServiceAiChat, StringComparer.OrdinalIgnoreCase)
+            ? [.. configuredBlockedServices, ServiceBlockCatalog.ServiceAiChat]
+            : configuredBlockedServices;
         string? pushRelayHost = _cachedPushRelayHost;
 
         if (_dnsServer is not null)
@@ -1631,6 +1652,113 @@ public sealed class Worker : BackgroundService
         }
 
         return true;
+    }
+
+    private bool IsStudyExamAiBlockActiveNow()
+    {
+        lock (_modeSyncLock)
+        {
+            return _studyExamAiBlockUntilUtc > DateTime.UtcNow;
+        }
+    }
+
+    private void HandleStudyExamStateChanged(bool active, string? label)
+    {
+        bool transitionedToActive = false;
+        bool transitionedToInactive = false;
+
+        lock (_modeSyncLock)
+        {
+            bool wasActive = _wasStudyExamAiBlockActive && _studyExamAiBlockUntilUtc > DateTime.UtcNow;
+            if (active)
+            {
+                _studyExamAiBlockUntilUtc = DateTime.UtcNow + StudyExamAiBlockLeaseDuration;
+                _wasStudyExamAiBlockActive = true;
+                transitionedToActive = !wasActive;
+            }
+            else
+            {
+                _studyExamAiBlockUntilUtc = DateTime.MinValue;
+                _wasStudyExamAiBlockActive = false;
+                transitionedToInactive = wasActive;
+            }
+        }
+
+        if (transitionedToActive)
+        {
+            _logger.LogInformation("KidStudy exam started ({Label}); activating temporary AI block.", label ?? "KidStudy");
+            ApplyEffectiveProtectionPolicies(flushDnsOnTransition: true);
+        }
+        else if (transitionedToInactive)
+        {
+            _logger.LogInformation("KidStudy exam ended; restoring normal AI policy.");
+            ApplyEffectiveProtectionPolicies(flushDnsOnTransition: true);
+        }
+    }
+
+    private async Task<StudyRewardDecision> HandleStudyCompletedAsync(
+        StudyCompletionPayload payload,
+        CancellationToken cancellationToken)
+    {
+        HandleStudyExamStateChanged(active: false, label: null);
+
+        StudyRewardLedger ledger = _studyRewardLedger ??= new StudyRewardLedger(
+            KidGuardConstants.StudyRewardsPath,
+            TotpSecretStore.TryApplyLockedFileAcl);
+
+        DateTime trustedLocalNow = NetworkTimeService.Instance.GetTrustedUtcNow().ToLocalTime();
+        StudyRewardDecision decision = ledger.EvaluateAndRecord(payload, trustedLocalNow);
+
+        if (decision.GrantedMinutes > 0)
+        {
+            string subjectName = payload.Subject == StudyRewardLedger.SubjectVietnamese ? "Tiếng Việt" : "Toán";
+            _firebaseProxyPipeServer?.EnqueueTrayNotification(new TrayNotificationDto
+            {
+                Kind = "STUDY_REWARD_GRANTED",
+                Target = decision.GrantedMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                SourceLabel = payload.Label,
+                Title = $"🎓 Thưởng +{decision.GrantedMinutes} phút từ KidStudy!",
+                Body = $"Chúc mừng con đạt 10/10 môn {subjectName}! Đã cộng +{decision.GrantedMinutes} phút (hôm nay: {decision.MathGrantedToday}/{StudyRewardLedger.DefaultMaxMathPerDay} Toán, {decision.VietnameseGrantedToday}/{StudyRewardLedger.DefaultMaxVietnamesePerDay} TV)."
+            });
+        }
+
+        if (_firebaseBridge is { IsInitialized: true } && _localConfig is not null)
+        {
+            string deviceName = string.IsNullOrWhiteSpace(_localConfig.DeviceName)
+                ? Environment.MachineName
+                : _localConfig.DeviceName;
+            (string pushTitle, string pushBody) = StudyRewardLedger.FormatParentNotification(
+                deviceName,
+                payload,
+                decision);
+
+            var pushData = new Dictionary<string, string>
+            {
+                ["type"] = KidGuardConstants.NotificationTypeStudyReport,
+                ["deviceId"] = _localConfig.DeviceId ?? string.Empty,
+                ["subject"] = payload.Subject.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["rewardMinutes"] = decision.GrantedMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            };
+            if (payload.Score.HasValue)
+            {
+                pushData["score"] = payload.Score.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            try
+            {
+                await _firebaseBridge.SendPushNotificationAsync(
+                    pushTitle,
+                    pushBody,
+                    pushData,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogDebug(ex, "Failed to push KidStudy report notification.");
+            }
+        }
+
+        return decision;
     }
 
     private static string BuildSourceSignature(IEnumerable<BlocklistSource> sources)

@@ -143,6 +143,7 @@ public partial class App : System.Windows.Application
         _firebaseBridge = new FirebaseBridge(_localConfig, useServicePipeProxy: true);
         _firebaseBridge.DeviceDeletedRemotely += OnDeviceDeletedRemotely;
         _firebaseBridge.DetailedServiceNotificationReceived += OnDetailedServiceNotificationReceived;
+        _firebaseBridge.StudyExamAiBlockStateChanged += OnStudyExamAiBlockStateChanged;
         _firebaseBridge.GlobalConfigChanged += OnGlobalConfigUpdated;
 
         _dailyStatsManager = new DailyStatsManager();
@@ -409,6 +410,8 @@ public partial class App : System.Windows.Application
         _activityMonitor.ClockTamperDetected += OnClockTamperDetected;
         _activityMonitor.PerAppLimitWarning += OnPerAppLimitWarning;
         _activityMonitor.PerAppLimitExceeded += OnPerAppLimitExceeded;
+        _activityMonitor.StudyExamAiTabBlocked += OnStudyExamAiTabBlocked;
+        _activityMonitor.SetStudyExamAiBlockActive(_firebaseBridge.IsStudyExamAiBlockActive);
         _activityMonitor.Start();
     }
 
@@ -429,6 +432,7 @@ public partial class App : System.Windows.Application
         _activityMonitor.ClockTamperDetected -= OnClockTamperDetected;
         _activityMonitor.PerAppLimitWarning -= OnPerAppLimitWarning;
         _activityMonitor.PerAppLimitExceeded -= OnPerAppLimitExceeded;
+        _activityMonitor.StudyExamAiTabBlocked -= OnStudyExamAiTabBlocked;
         _activityMonitor.Stop();
         _activityMonitor.Dispose();
         _activityMonitor = null;
@@ -1283,6 +1287,34 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        if (string.Equals(kind, "STUDY_REWARD_GRANTED", StringComparison.Ordinal))
+        {
+            int grantedMinutes = StudyRewardLedger.DefaultRewardMinutesPerPerfectRun;
+            if (!string.IsNullOrWhiteSpace(notification.Target)
+                && int.TryParse(notification.Target.Trim(), out int parsedMinutes))
+            {
+                grantedMinutes = Math.Clamp(parsedMinutes, 1, StudyRewardLedger.DefaultRewardMinutesPerPerfectRun);
+            }
+
+            int grantSeconds = grantedMinutes * 60;
+            _dailyStatsManager?.AddDailyBonusSeconds(grantSeconds);
+            _activityMonitor?.AddBonusSeconds(grantSeconds);
+
+            string summary = string.IsNullOrWhiteSpace(notification.SourceLabel)
+                ? $"KidStudy thưởng +{grantedMinutes} phút (10/10)"
+                : $"KidStudy thưởng +{grantedMinutes}p ({notification.SourceLabel.Trim()})";
+            if (_firebaseBridge is { IsInitialized: true })
+            {
+                _ = _firebaseBridge.UpdateLastActionSummaryAsync(summary);
+            }
+
+            Dispatcher.BeginInvoke(() =>
+            {
+                _notifyIcon?.ShowBalloonTip(7000, safeTitle, safeBody, WinForms.ToolTipIcon.Info);
+            });
+            return;
+        }
+
         if (string.Equals(kind, "PAUSE_INTERNET", StringComparison.Ordinal)
             || string.Equals(kind, "EXAM_MODE", StringComparison.Ordinal)
             || string.Equals(kind, "INFO", StringComparison.Ordinal))
@@ -1298,6 +1330,44 @@ public partial class App : System.Windows.Application
         Dispatcher.BeginInvoke(() =>
         {
             _notifyIcon?.ShowBalloonTip(5000, safeTitle, safeBody, WinForms.ToolTipIcon.Warning);
+        });
+    }
+
+    private void OnStudyExamAiBlockStateChanged(bool active)
+    {
+        if (_isExiting)
+        {
+            return;
+        }
+
+        _activityMonitor?.SetStudyExamAiBlockActive(active);
+        if (active)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                _notifyIcon?.ShowBalloonTip(
+                    5000,
+                    "📝 Đang làm bài trên KidStudy",
+                    "Tạm chặn các công cụ AI trong lúc con làm bài để con tự suy nghĩ nhé!",
+                    WinForms.ToolTipIcon.Info);
+            });
+        }
+    }
+
+    private void OnStudyExamAiTabBlocked(string aiLabel)
+    {
+        if (_isExiting)
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            _notifyIcon?.ShowBalloonTip(
+                5000,
+                "🛡️ Tạm chặn AI khi làm bài",
+                $"Con đang làm bài trên KidStudy nên tạm đóng công cụ AI ({aiLabel}). Hoàn thành bài xong sẽ mở lại nhé!",
+                WinForms.ToolTipIcon.Warning);
         });
     }
 
@@ -3271,6 +3341,7 @@ public partial class App : System.Windows.Application
 
                 _firebaseBridge.DeviceDeletedRemotely -= OnDeviceDeletedRemotely;
                 _firebaseBridge.DetailedServiceNotificationReceived -= OnDetailedServiceNotificationReceived;
+                _firebaseBridge.StudyExamAiBlockStateChanged -= OnStudyExamAiBlockStateChanged;
                 _firebaseBridge.GlobalConfigChanged -= OnGlobalConfigUpdated;
                 await _firebaseBridge.DisposeAsync();
                 _firebaseBridge = null;

@@ -200,6 +200,10 @@ public sealed class FirebaseBridge : IAsyncDisposable
 
     public event Action<TrayNotificationDto>? DetailedServiceNotificationReceived;
 
+    public bool IsStudyExamAiBlockActive { get; private set; }
+
+    public event Action<bool>? StudyExamAiBlockStateChanged;
+
     public event System.Action? Initialized;
 
     /// <summary>
@@ -3261,6 +3265,16 @@ public sealed class FirebaseBridge : IAsyncDisposable
                 if (response is null)
                 {
                     throw new InvalidDataException("Invalid JSON response received from KidGuard Firebase proxy pipe.");
+                }
+
+                if (response.StudyExamAiBlockActive.HasValue)
+                {
+                    bool nextActive = response.StudyExamAiBlockActive.Value;
+                    if (nextActive != IsStudyExamAiBlockActive)
+                    {
+                        IsStudyExamAiBlockActive = nextActive;
+                        StudyExamAiBlockStateChanged?.Invoke(nextActive);
+                    }
                 }
 
                 if (response.Notifications is { Count: > 0 })

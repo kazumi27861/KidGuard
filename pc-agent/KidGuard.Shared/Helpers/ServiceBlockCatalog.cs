@@ -81,10 +81,40 @@ public static class ServiceBlockCatalog
             [
                 "chatgpt.com",
                 "openai.com",
+                "oaistatic.com",
+                "oaiusercontent.com",
                 "claude.ai",
+                "anthropic.com",
+                "gemini.google.com",
+                "aistudio.google.com",
+                "bard.google.com",
+                "notebooklm.google.com",
+                "copilot.microsoft.com",
+                "copilot.cloud.microsoft",
+                "deepseek.com",
+                "perplexity.ai",
+                "grok.com",
+                "x.ai",
                 "poe.com",
                 "character.ai",
-                "c.ai"
+                "c.ai",
+                "meta.ai",
+                "mistral.ai",
+                "qwen.ai",
+                "kimi.moonshot.cn",
+                "kimi.ai",
+                "you.com",
+                "cici.com",
+                "coze.com",
+                "phind.com",
+                "blackbox.ai",
+                "gauthmath.com",
+                "qanda.ai",
+                "brainly.com",
+                "photomath.com",
+                "wolframalpha.com",
+                "symbolab.com",
+                "mathway.com"
             ]
         };
 
@@ -161,5 +191,149 @@ public static class ServiceBlockCatalog
         return normalizedDomain.Length > normalizedRoot.Length
             && normalizedDomain.EndsWith(normalizedRoot, StringComparison.Ordinal)
             && normalizedDomain[normalizedDomain.Length - normalizedRoot.Length - 1] == '.';
+    }
+
+    private static readonly string[] AiDesktopProcessNames =
+    [
+        "chatgpt",
+        "claude",
+        "copilot",
+        "perplexity",
+        "deepseek",
+        "poe"
+    ];
+
+    private static readonly string[] AiBrowserTitleKeywords =
+    [
+        "chatgpt",
+        "openai",
+        "claude",
+        "google gemini",
+        "gemini -",
+        "google ai studio",
+        "notebooklm",
+        "microsoft copilot",
+        "copilot",
+        "deepseek",
+        "perplexity",
+        "grok",
+        "poe -",
+        "character.ai",
+        "meta ai",
+        "mistral",
+        "qwen",
+        "kimi",
+        "cici",
+        "coze",
+        "phind",
+        "blackbox ai",
+        "gauthmath",
+        "qanda",
+        "brainly",
+        "photomath",
+        "wolfram|alpha",
+        "wolframalpha",
+        "symbolab",
+        "mathway"
+    ];
+
+    /// <summary>
+    /// Returns true if the active foreground window belongs to KidStudy (desktop tray process or browser tab on 127.0.0.1:8756 / KidStudy title).
+    /// </summary>
+    public static bool IsKidStudyActivity(string? processName, string? windowTitle, string? activeUrl)
+    {
+        string normalizedProcess = (processName ?? string.Empty).Trim().ToLowerInvariant();
+        if (normalizedProcess.EndsWith(".exe", StringComparison.Ordinal))
+        {
+            normalizedProcess = normalizedProcess[..^4];
+        }
+
+        if (string.Equals(normalizedProcess, "kidstudy", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(activeUrl))
+        {
+            string url = activeUrl.Trim();
+            if (url.Contains("127.0.0.1:8756", StringComparison.OrdinalIgnoreCase)
+                || url.Contains("localhost:8756", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(windowTitle)
+            && windowTitle.Contains("kidstudy", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Returns true if a desktop process or active browser tab matches an AI assistant / homework-solver service
+    /// that must be blocked while the child is taking a KidStudy exam.
+    /// </summary>
+    public static bool IsAiAssistantTabOrApp(
+        string? processName,
+        string? windowTitle,
+        string? activeUrl,
+        out string matchedLabel)
+    {
+        matchedLabel = string.Empty;
+
+        if (IsKidStudyActivity(processName, windowTitle, activeUrl))
+        {
+            return false;
+        }
+
+        string normalizedProcess = (processName ?? string.Empty).Trim().ToLowerInvariant();
+        if (normalizedProcess.EndsWith(".exe", StringComparison.Ordinal))
+        {
+            normalizedProcess = normalizedProcess[..^4];
+        }
+
+        foreach (string aiProc in AiDesktopProcessNames)
+        {
+            if (string.Equals(normalizedProcess, aiProc, StringComparison.Ordinal))
+            {
+                matchedLabel = aiProc;
+                return true;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(activeUrl))
+        {
+            string rawUrl = activeUrl.Trim();
+            if (!rawUrl.Contains("://", StringComparison.Ordinal))
+            {
+                rawUrl = "https://" + rawUrl;
+            }
+
+            if (Uri.TryCreate(rawUrl, UriKind.Absolute, out Uri? uri)
+                && !string.IsNullOrWhiteSpace(uri.Host)
+                && TryMatchBlockedService(uri.Host, [ServiceAiChat], out _))
+            {
+                matchedLabel = uri.Host;
+                return true;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(windowTitle))
+        {
+            string title = windowTitle.Trim();
+            foreach (string keyword in AiBrowserTitleKeywords)
+            {
+                if (title.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                {
+                    matchedLabel = keyword;
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

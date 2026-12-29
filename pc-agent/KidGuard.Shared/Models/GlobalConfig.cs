@@ -74,7 +74,7 @@ public sealed class GlobalConfig
 
     public static readonly IReadOnlyList<string> DefaultWhitelistTitleKeywords =
     [
-        "olm.vn", "vio.edu.vn", "hocmai", "wikipedia", "khan academy",
+        "kidstudy", "olm.vn", "vio.edu.vn", "hocmai", "wikipedia", "khan academy",
         "google docs", "google classroom", "microsoft teams", "zoom"
     ];
 
@@ -87,7 +87,7 @@ public sealed class GlobalConfig
 
     public static readonly IReadOnlyList<string> DefaultAlwaysAllowedApps =
     [
-        "winword", "excel", "powerpnt", "onenote", "zoom", "teams",
+        "kidstudy", "winword", "excel", "powerpnt", "onenote", "zoom", "teams",
         "code", "scratch", "mspaint", "calc", "notepad"
     ];
 

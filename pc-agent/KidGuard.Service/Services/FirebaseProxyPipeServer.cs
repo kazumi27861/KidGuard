@@ -31,6 +31,7 @@ public sealed class FirebaseProxyPipeServer
     private readonly DownloadApprovalManager? _downloadApprovalManager;
     private readonly LocalDnsServer? _localDnsServer;
     private readonly Action<IReadOnlyList<DeviceCommand>>? _onPendingCommandsReceived;
+    private readonly Func<bool>? _isStudyExamAiBlockActive;
 
     private readonly ConcurrentQueue<TrayNotificationDto> _trayNotifications = new();
     private readonly object _listenerSyncLock = new();
@@ -51,7 +52,8 @@ public sealed class FirebaseProxyPipeServer
         TotpSecretStore? totpSecretStore = null,
         DownloadApprovalManager? downloadApprovalManager = null,
         LocalDnsServer? localDnsServer = null,
-        Action<IReadOnlyList<DeviceCommand>>? onPendingCommandsReceived = null)
+        Action<IReadOnlyList<DeviceCommand>>? onPendingCommandsReceived = null,
+        Func<bool>? isStudyExamAiBlockActive = null)
     {
         _localConfig = localConfig ?? throw new ArgumentNullException(nameof(localConfig));
         _firebaseBridge = firebaseBridge ?? throw new ArgumentNullException(nameof(firebaseBridge));
@@ -62,6 +64,7 @@ public sealed class FirebaseProxyPipeServer
         _downloadApprovalManager = downloadApprovalManager;
         _localDnsServer = localDnsServer;
         _onPendingCommandsReceived = onPendingCommandsReceived;
+        _isStudyExamAiBlockActive = isStudyExamAiBlockActive;
     }
 
     /// <summary>
@@ -225,7 +228,8 @@ public sealed class FirebaseProxyPipeServer
                 Success = true,
                 IsInitialized = _firebaseBridge.IsInitialized,
                 IsCloudSharedMode = _firebaseBridge.IsCloudSharedMode,
-                Notifications = DrainNotifications()
+                Notifications = DrainNotifications(),
+                StudyExamAiBlockActive = _isStudyExamAiBlockActive?.Invoke() ?? false
             };
         }
 
@@ -241,7 +245,8 @@ public sealed class FirebaseProxyPipeServer
                     ? DeviceStatusDto.FromModel(_firebaseBridge.LatestDeviceStatus)
                     : null,
                 DeviceDeleted = _firebaseBridge.IsDeviceDeletedRemotely,
-                Notifications = DrainNotifications()
+                Notifications = DrainNotifications(),
+                StudyExamAiBlockActive = _isStudyExamAiBlockActive?.Invoke() ?? false
             };
         }
 

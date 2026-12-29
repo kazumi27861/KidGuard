@@ -20,6 +20,7 @@ public static class KidGuardConstants
     public const string TrayStartupLogPath = @"C:\ProgramData\KidGuard\tray_startup.log";
     public const string TotpSecretPath = @"C:\ProgramData\KidGuard\totp_secret.dat";
     public const string ApprovedFilesPath = @"C:\ProgramData\KidGuard\approved_files.json";
+    public const string StudyRewardsPath = @"C:\ProgramData\KidGuard\kidstudy_rewards.json";
     public const int ProtectionUnlockMinutes = 15;
 
     public const string ConfigCollection = "config";
@@ -52,6 +53,7 @@ public static class KidGuardConstants
 
     public const string ShutdownPipeName = "KidGuardShutdownPipe";
     public const string FirebaseProxyPipeName = "KidGuardFirebaseProxyPipe";
+    public const string StudyBridgePipeName = "KidGuardStudyBridge";
     public const string PipeCommandShutdownNow = "SHUTDOWN_NOW";
     public const string PipeCommandUnlockProtection = "UNLOCK_PROTECTION";
     public const string PipeCommandLockProtection = "LOCK_PROTECTION";
@@ -63,6 +65,7 @@ public static class KidGuardConstants
     public const string NotificationTypeCurfewShutdown = "CURFEW_SHUTDOWN";
     public const string NotificationTypeWeeklyDigest = "WEEKLY_DIGEST";
     public const string NotificationTypeApprovalRequest = "APPROVAL_REQUEST";
+    public const string NotificationTypeStudyReport = "STUDY_REPORT";
 
     public const string AppVersion = "3.2.7";
 #if KIDGUARD_INTERNAL_ONLY

@@ -172,6 +172,8 @@ public sealed class ActivityMonitor : IDisposable
 
     private DateTime _lastSyncedUtc = DateTime.MinValue;
     private DateTime _lastTitleShieldLogUtc = DateTime.MinValue;
+    private DateTime _lastStudyAiBlockNotifyUtc = DateTime.MinValue;
+    private volatile bool _studyExamAiBlockActive;
     private string _lastSyncedApp = string.Empty;
     private bool _lastSyncedEntertainmentOpen;
     private IntPtr _pendingNonEduYoutubeHwnd;
@@ -213,6 +215,13 @@ public sealed class ActivityMonitor : IDisposable
     public event Action<PerAppLimitWarningEvent>? PerAppLimitWarning;
 
     public event Action<PerAppLimitExceededEvent>? PerAppLimitExceeded;
+
+    public event Action<string>? StudyExamAiTabBlocked;
+
+    public void SetStudyExamAiBlockActive(bool active)
+    {
+        _studyExamAiBlockActive = active;
+    }
 
     public void Start()
     {
@@ -456,18 +465,76 @@ public sealed class ActivityMonitor : IDisposable
             CheckForTamper(processName, windowTitle, scanProcesses: tickNumber % ProcessScanIntervalTicks == 1);
         }
 
-        bool isAlwaysAllowed = !string.IsNullOrWhiteSpace(processName)
-            && AppQuotaEvaluator.IsAlwaysAllowed(processName, config.AlwaysAllowedApps);
+        bool isBrowser = Win32WindowHelper.IsBrowserProcess(processName);
+        string? activeBrowserUrl = isBrowser
+            ? _getActiveBrowserUrl(windowInfo.WindowHandle, $"{processName}\0{windowTitle}")
+            : null;
+        bool isKidStudy = ServiceBlockCatalog.IsKidStudyActivity(processName, windowTitle, activeBrowserUrl);
+
+        bool isAlwaysAllowed = isKidStudy
+            || (!string.IsNullOrWhiteSpace(processName)
+                && AppQuotaEvaluator.IsAlwaysAllowed(processName, config.AlwaysAllowedApps));
 
         bool isMonitoredGame = !isAlwaysAllowed
             && !string.IsNullOrWhiteSpace(processName)
             && config.MonitoredGames.Any(game =>
                 NormalizeProcessName(game).Equals(processName, StringComparison.OrdinalIgnoreCase));
 
-        bool isBrowser = Win32WindowHelper.IsBrowserProcess(processName);
-        bool isWhitelistedTitle = isBrowser
-            && !string.IsNullOrWhiteSpace(windowTitle)
-            && FindMatchedTitleKeyword(windowTitle, config.WhitelistTitleKeywords, minLength: 2) is not null;
+        bool isWhitelistedTitle = isKidStudy
+            || (isBrowser
+                && !string.IsNullOrWhiteSpace(windowTitle)
+                && FindMatchedTitleKeyword(windowTitle, config.WhitelistTitleKeywords, minLength: 2) is not null);
+
+        // KidStudy exam shield: immediately block any open AI assistant browser tab or desktop AI app
+        if (_studyExamAiBlockActive
+            && !parentModeActive
+            && !isKidStudy
+            && ServiceBlockCatalog.IsAiAssistantTabOrApp(processName, windowTitle, activeBrowserUrl, out string matchedAiLabel))
+        {
+            ResetPendingNonEduYoutube();
+            bool blocked = false;
+            if (isBrowser)
+            {
+                blocked = Win32WindowHelper.CloseActiveBrowserTab(windowInfo.WindowHandle);
+            }
+            else if (windowInfo.ProcessId > 0)
+            {
+                try
+                {
+                    using Process proc = Process.GetProcessById(windowInfo.ProcessId);
+                    if (!proc.HasExited)
+                    {
+                        proc.Kill(entireProcessTree: true);
+                        blocked = true;
+                    }
+                }
+                catch
+                {
+                    // Best-effort close for AI desktop app
+                }
+            }
+
+            if (blocked)
+            {
+                bool shouldNotify = false;
+                lock (_stateLock)
+                {
+                    DateTime nowUtc = DateTime.UtcNow;
+                    if ((nowUtc - _lastStudyAiBlockNotifyUtc).TotalSeconds >= 15)
+                    {
+                        _lastStudyAiBlockNotifyUtc = nowUtc;
+                        shouldNotify = true;
+                    }
+                }
+
+                if (shouldNotify)
+                {
+                    StudyExamAiTabBlocked?.Invoke(matchedAiLabel);
+                }
+            }
+
+            return;
+        }
 
         // Layer 4: Browser tab title shield (catches randomized/unlisted domains) — bypassed in Parent Mode and Whitelist
         if (!parentModeActive && isBrowser && !string.IsNullOrWhiteSpace(windowTitle) && !isWhitelistedTitle)
@@ -500,10 +567,9 @@ public sealed class ActivityMonitor : IDisposable
             }
         }
 
-        string? activeBrowserUrl = isBrowser && !isAlwaysAllowed
-            ? _getActiveBrowserUrl(windowInfo.WindowHandle, $"{processName}\0{windowTitle}")
+        string? matchedShortVideo = isBrowser && !isAlwaysAllowed
+            ? ShortVideoUrlClassifier.Classify(activeBrowserUrl)
             : null;
-        string? matchedShortVideo = ShortVideoUrlClassifier.Classify(activeBrowserUrl);
         bool isYouTubeShorts = string.Equals(
             matchedShortVideo,
             ShortVideoUrlClassifier.LabelYouTubeShorts,
