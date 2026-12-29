@@ -1725,10 +1725,11 @@ public sealed class Worker : BackgroundService
         if (decision.GrantedMinutes > 0)
         {
             string subjectName = payload.Subject == StudyRewardLedger.SubjectVietnamese ? "Tiếng Việt" : "Toán";
+            string evId = string.IsNullOrWhiteSpace(payload.EventId) ? (payload.EventKey ?? string.Empty) : payload.EventId;
             _firebaseProxyPipeServer?.EnqueueTrayNotification(new TrayNotificationDto
             {
                 Kind = "STUDY_REWARD_GRANTED",
-                Target = decision.GrantedMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                Target = $"{decision.GrantedMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture)}|{evId}",
                 SourceLabel = payload.Label,
                 Title = $"🎓 Thưởng +{decision.GrantedMinutes} phút từ KidStudy!",
                 Body = $"Chúc mừng con đạt 10/10 môn {subjectName}! Đã cộng +{decision.GrantedMinutes} phút (hôm nay: {decision.MathGrantedToday}/{StudyRewardLedger.DefaultMaxMathPerDay} Toán, {decision.VietnameseGrantedToday}/{StudyRewardLedger.DefaultMaxVietnamesePerDay} TV)."

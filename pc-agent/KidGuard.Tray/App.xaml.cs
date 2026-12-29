@@ -94,6 +94,9 @@ public partial class App : System.Windows.Application
     private bool _isMonitoringStarted;
     private CloudAuthState? _lastAuthState;
     private bool _isExiting;
+#if KIDGUARD_INTERNAL_ONLY
+    private readonly HashSet<string> _appliedStudyRewardEventIds = new(StringComparer.Ordinal);
+#endif
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -1297,10 +1300,24 @@ public partial class App : System.Windows.Application
         if (string.Equals(kind, "STUDY_REWARD_GRANTED", StringComparison.Ordinal))
         {
             int grantedMinutes = StudyRewardLedger.DefaultRewardMinutesPerPerfectRun;
-            if (!string.IsNullOrWhiteSpace(notification.Target)
-                && int.TryParse(notification.Target.Trim(), out int parsedMinutes))
+            string rewardEventId = string.Empty;
+            if (!string.IsNullOrWhiteSpace(notification.Target))
             {
-                grantedMinutes = Math.Clamp(parsedMinutes, 1, StudyRewardLedger.DefaultRewardMinutesPerPerfectRun);
+                string[] parts = notification.Target.Trim().Split('|', 2);
+                if (int.TryParse(parts[0].Trim(), out int parsedMinutes))
+                {
+                    grantedMinutes = Math.Clamp(parsedMinutes, 1, StudyRewardLedger.DefaultRewardMinutesPerPerfectRun);
+                }
+                if (parts.Length > 1)
+                {
+                    rewardEventId = parts[1].Trim();
+                }
+            }
+
+            // KS-A10: Deduplicate STUDY_REWARD_GRANTED in Tray so replayed notifications never double-add bonus seconds
+            if (rewardEventId.Length > 0 && !_appliedStudyRewardEventIds.Add(rewardEventId))
+            {
+                return;
             }
 
             int grantSeconds = grantedMinutes * 60;

@@ -241,7 +241,9 @@ public static class ServiceBlockCatalog
     ];
 
     /// <summary>
-    /// Returns true if the active foreground window belongs to KidStudy (desktop tray process or browser tab on 127.0.0.1:8756 / KidStudy title).
+    /// Returns true strictly if the active foreground window belongs to a verified KidStudy process
+    /// or a browser tab whose exact URI origin is http://127.0.0.1:8756 or http://localhost:8756 (KS-A12).
+    /// Window titles alone (e.g. YouTube/game titled "KidStudy") are NEVER trusted.
     /// </summary>
     public static bool IsKidStudyActivity(string? processName, string? windowTitle, string? activeUrl)
     {
@@ -256,18 +258,12 @@ public static class ServiceBlockCatalog
             return true;
         }
 
-        if (!string.IsNullOrWhiteSpace(activeUrl))
-        {
-            string url = activeUrl.Trim();
-            if (url.Contains("127.0.0.1:8756", StringComparison.OrdinalIgnoreCase)
-                || url.Contains("localhost:8756", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(windowTitle)
-            && windowTitle.Contains("kidstudy", StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(activeUrl)
+            && Uri.TryCreate(activeUrl.Trim(), UriKind.Absolute, out Uri? uri)
+            && string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            && uri.Port == 8756
+            && (string.Equals(uri.Host, "127.0.0.1", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)))
         {
             return true;
         }

@@ -14,14 +14,41 @@ public sealed class StudyBridgeRequest
     [JsonPropertyName("op")]
     public string Op { get; set; } = string.Empty;
 
+    [JsonPropertyName("protocolVersion")]
+    public int ProtocolVersion { get; set; } = 1;
+
     [JsonPropertyName("active")]
     public bool Active { get; set; }
+
+    [JsonPropertyName("examLevel")]
+    public string ExamLevel { get; set; } = "normal";
+
+    [JsonPropertyName("expiresAtUtc")]
+    public string ExpiresAtUtc { get; set; } = string.Empty;
 
     [JsonPropertyName("eventKey")]
     public string EventKey { get; set; } = string.Empty;
 
+    [JsonPropertyName("eventId")]
+    public string EventId { get; set; } = string.Empty;
+
+    [JsonPropertyName("attemptId")]
+    public string AttemptId { get; set; } = string.Empty;
+
+    [JsonPropertyName("issueId")]
+    public string IssueId { get; set; } = string.Empty;
+
+    [JsonPropertyName("snapshotId")]
+    public string SnapshotId { get; set; } = string.Empty;
+
+    [JsonPropertyName("examCode")]
+    public string ExamCode { get; set; } = string.Empty;
+
     [JsonPropertyName("kind")]
     public string Kind { get; set; } = "exam";
+
+    [JsonPropertyName("activityType")]
+    public string ActivityType { get; set; } = string.Empty;
 
     [JsonPropertyName("subject")]
     public int Subject { get; set; }
@@ -35,14 +62,53 @@ public sealed class StudyBridgeRequest
     [JsonPropertyName("score")]
     public double? Score { get; set; }
 
+    [JsonPropertyName("rawScoreExact")]
+    public string RawScoreExact { get; set; } = string.Empty;
+
+    [JsonPropertyName("maxScoreExact")]
+    public string MaxScoreExact { get; set; } = string.Empty;
+
+    [JsonPropertyName("isExactPerfect")]
+    public bool? IsExactPerfect { get; set; }
+
     [JsonPropertyName("pending")]
     public int Pending { get; set; }
 
     [JsonPropertyName("totalQuestions")]
     public int TotalQuestions { get; set; }
 
+    [JsonPropertyName("answeredQuestions")]
+    public int AnsweredQuestions { get; set; }
+
+    [JsonPropertyName("correctQuestions")]
+    public int CorrectQuestions { get; set; }
+
+    [JsonPropertyName("incorrectQuestions")]
+    public int IncorrectQuestions { get; set; }
+
+    [JsonPropertyName("blankQuestions")]
+    public int BlankQuestions { get; set; }
+
     [JsonPropertyName("usedHint")]
     public bool UsedHint { get; set; }
+
+    [JsonPropertyName("usedAi")]
+    public bool UsedAi { get; set; }
+
+    [JsonPropertyName("isRetake")]
+    public bool IsRetake { get; set; }
+
+    [JsonPropertyName("matrixValid")]
+    public bool? MatrixValid { get; set; }
+
+    [JsonPropertyName("protectionStatus")]
+    public string ProtectionStatus { get; set; } = string.Empty;
+
+    [JsonPropertyName("completedAt")]
+    public string CompletedAt { get; set; } = string.Empty;
+
+    [JsonPropertyName("gradedAt")]
+    public string GradedAt { get; set; } = string.Empty;
 }
 
 public sealed class StudyBridgeResponse
@@ -52,6 +118,12 @@ public sealed class StudyBridgeResponse
 
     [JsonPropertyName("version")]
     public string? Version { get; set; }
+
+    [JsonPropertyName("protocolVersion")]
+    public int ProtocolVersion { get; set; } = KidGuardConstants.StudyBridgeProtocolVersion;
+
+    [JsonPropertyName("status")]
+    public string? Status { get; set; }
 
     [JsonPropertyName("aiBlockActive")]
     public bool AiBlockActive { get; set; }
@@ -213,16 +285,23 @@ public sealed class StudyBridgePipeServer
             {
                 Ok = true,
                 Version = KidGuardConstants.AppVersion,
+                ProtocolVersion = KidGuardConstants.StudyBridgeProtocolVersion,
+                Status = "internal_ready",
                 AiBlockActive = _isAiBlockActive()
             };
         }
 
         if (op == "exam_state")
         {
-            _onExamStateChanged(req.Active, string.IsNullOrWhiteSpace(req.Label) ? null : req.Label.Trim());
+            string lvl = string.Equals(req.ExamLevel, "strict", StringComparison.OrdinalIgnoreCase) ? "strict" : "normal";
+            string safeLabel = string.IsNullOrWhiteSpace(req.Label) ? string.Empty : req.Label.Trim();
+            if (safeLabel.Length > 120) safeLabel = safeLabel[..120];
+            _onExamStateChanged(req.Active, string.IsNullOrWhiteSpace(safeLabel) ? null : $"{safeLabel} [{lvl}]");
             return new StudyBridgeResponse
             {
                 Ok = true,
+                ProtocolVersion = KidGuardConstants.StudyBridgeProtocolVersion,
+                Status = "internal_ready",
                 AiBlockActive = _isAiBlockActive()
             };
         }
@@ -231,20 +310,43 @@ public sealed class StudyBridgePipeServer
         {
             var payload = new StudyCompletionPayload
             {
+                ProtocolVersion = req.ProtocolVersion > 0 ? req.ProtocolVersion : 1,
                 EventKey = req.EventKey ?? string.Empty,
+                EventId = string.IsNullOrWhiteSpace(req.EventId) ? (req.EventKey ?? string.Empty) : req.EventId,
+                AttemptId = req.AttemptId ?? string.Empty,
+                IssueId = req.IssueId ?? string.Empty,
+                SnapshotId = req.SnapshotId ?? string.Empty,
+                ExamCode = req.ExamCode ?? string.Empty,
                 Kind = string.IsNullOrWhiteSpace(req.Kind) ? "exam" : req.Kind.Trim(),
+                ActivityType = req.ActivityType ?? string.Empty,
                 Subject = req.Subject,
                 Label = req.Label ?? string.Empty,
+                RunId = req.RunId ?? string.Empty,
                 Score = req.Score,
+                RawScoreExact = req.RawScoreExact ?? string.Empty,
+                MaxScoreExact = req.MaxScoreExact ?? string.Empty,
+                IsExactPerfect = req.IsExactPerfect,
                 Pending = Math.Max(0, req.Pending),
                 TotalQuestions = Math.Max(0, req.TotalQuestions),
-                UsedHint = req.UsedHint
+                AnsweredQuestions = Math.Max(0, req.AnsweredQuestions),
+                CorrectQuestions = Math.Max(0, req.CorrectQuestions),
+                IncorrectQuestions = Math.Max(0, req.IncorrectQuestions),
+                BlankQuestions = Math.Max(0, req.BlankQuestions),
+                UsedHint = req.UsedHint,
+                UsedAi = req.UsedAi,
+                IsRetake = req.IsRetake,
+                MatrixValid = req.MatrixValid,
+                ProtectionStatus = req.ProtectionStatus ?? string.Empty,
+                CompletedAt = req.CompletedAt ?? string.Empty,
+                GradedAt = req.GradedAt ?? string.Empty
             };
 
             StudyRewardDecision decision = await _onStudyCompleted(payload, cancellationToken).ConfigureAwait(false);
             return new StudyBridgeResponse
             {
                 Ok = true,
+                ProtocolVersion = KidGuardConstants.StudyBridgeProtocolVersion,
+                Status = "internal_ready",
                 AiBlockActive = _isAiBlockActive(),
                 GrantedMinutes = decision.GrantedMinutes,
                 Outcome = decision.Outcome.ToString(),

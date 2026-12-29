@@ -21,6 +21,8 @@ public static class KidGuardConstants
     public const string TotpSecretPath = @"C:\ProgramData\KidGuard\totp_secret.dat";
     public const string ApprovedFilesPath = @"C:\ProgramData\KidGuard\approved_files.json";
     public const string StudyRewardsPath = @"C:\ProgramData\KidGuard\kidstudy_rewards.json";
+    public const string StudyRewardsBackupPath = @"C:\ProgramData\KidGuard\kidstudy_rewards.json.bak";
+    public const int StudyBridgeProtocolVersion = 2;
     public const int ProtectionUnlockMinutes = 15;
 
     public const string ConfigCollection = "config";
@@ -67,7 +69,7 @@ public static class KidGuardConstants
     public const string NotificationTypeApprovalRequest = "APPROVAL_REQUEST";
     public const string NotificationTypeStudyReport = "STUDY_REPORT";
 
-    public const string AppVersion = "3.2.7";
+    public const string AppVersion = "3.2.8";
 #if KIDGUARD_INTERNAL_ONLY
     public const bool IsInternalOnlyBuild = true;
 #else
