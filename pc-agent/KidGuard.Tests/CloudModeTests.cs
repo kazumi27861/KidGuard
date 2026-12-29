@@ -583,7 +583,7 @@ public sealed class CloudModeTests : IDisposable
             Assert.True(signedIn.IsCloudSharedMode);
             Assert.Equal("fam_uid_42", signedIn.CloudFamilyUid);
             Assert.Equal("families/fam_uid_42/config/global", bridge.PathProvider.GlobalConfigDocumentPath);
-            Assert.Equal(TimeSpan.FromSeconds(15), bridge.RecommendedHeartbeatInterval);
+            Assert.Equal(TimeSpan.FromSeconds(30), bridge.RecommendedHeartbeatInterval);
             Assert.False(File.Exists(localConfig.FirebaseCredentialPath));
             Assert.True(File.Exists(sessionPath));
 

@@ -681,7 +681,7 @@ public sealed class FirebaseProxyPipeServer
 
                     bool newlyAttached = EnsureCommandsListener(targetDeviceId);
                     bool shouldFallbackPoll = !_firebaseBridge.IsRestModeActive
-                        && (DateTime.UtcNow - _lastCommandsSnapshotFallbackUtc) >= TimeSpan.FromSeconds(5);
+                        && (DateTime.UtcNow - _lastCommandsSnapshotFallbackUtc) >= TimeSpan.FromSeconds(30);
 
                     if (newlyAttached || shouldFallbackPoll)
                     {
