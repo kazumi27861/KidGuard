@@ -66,7 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [ build-1, build-2 ]
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Download manifest-build-1
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -101,15 +101,12 @@ jobs:
           PY
           cp m1/reproducibility-manifest.json reproducibility-manifest.json
 
-      - name: Upload reproducibility-manifest.json to release
-        if: ${{ env.TAG_NAME != '' }}
-        shell: bash
-        run: |
-          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" reproducibility-manifest.json --clobber
-          else
-            echo "Release $TAG_NAME not found; skipping upload."
-          fi
+      - name: Upload reproducibility-manifest.json as workflow artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: reproducibility-manifest
+          path: reproducibility-manifest.json
+          retention-days: 30
 
   sign-release:
     name: Keyless Sign Release Assets (Sigstore Cosign)
@@ -119,7 +116,7 @@ jobs:
     # hoặc chạy workflow_dispatch trực tiếp trên ref là tag v*.
     if: ${{ github.event_name == 'release' || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v')) }}
     permissions:
-      contents: write
+      contents: read
       id-token: write
     steps:
       - name: Install Cosign
@@ -146,7 +143,9 @@ jobs:
             cosign sign-blob --yes --bundle "${file}.sigstore.json" "${file}"
           done
 
-      - name: Upload Cosign bundles to release
-        shell: bash
-        run: |
-          gh release upload "$TAG_NAME" release-assets/*.sigstore.json --clobber
+      - name: Upload Cosign bundles as workflow artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-cosign-bundles
+          path: release-assets/*.sigstore.json
+          retention-days: 30
