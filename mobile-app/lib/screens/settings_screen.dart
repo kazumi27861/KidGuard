@@ -1061,7 +1061,7 @@ class _SettingsScreenState extends State<SettingsScreen>
         final activeConfig = config ?? GlobalConfig.defaults();
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
           children: [
             AdaptiveFourTabBar(
               items: const <AdaptiveTabItem>[

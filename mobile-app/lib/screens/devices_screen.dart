@@ -682,7 +682,7 @@ class DevicesScreenState extends State<DevicesScreen>
                         onRefresh: _handleRefresh,
                         child: ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 108),
+                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
                           itemCount: visibleDevices.length + 1,
                           separatorBuilder: (_, _) =>
                               const SizedBox(height: 12),

@@ -300,7 +300,8 @@ class _HomeShellState extends State<HomeShell> {
             }
           },
           child: Scaffold(
-            extendBody: true,
+            extendBody: false,
+            resizeToAvoidBottomInset: false,
             appBar: _buildAppBar(context, safeIndex),
             body: IndexedStack(index: safeIndex, children: lazyPages),
             bottomNavigationBar: SafeArea(

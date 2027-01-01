@@ -590,7 +590,7 @@ class _RulesScreenState extends State<RulesScreen> {
         };
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
           children: [
             if (_activeSheet == 'overview') ...[
               Text(
