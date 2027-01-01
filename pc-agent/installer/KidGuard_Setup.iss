@@ -399,14 +399,13 @@ var
   ResultCode: Integer;
   ScriptPath: string;
   PreInstallArgs: string;
-  AbortMsg: string;
 begin
   Result := '';
   InstallAborted := False;
-  AbortMsg := 'Không thể xác minh bản sao lưu dữ liệu. KidGuard đã dừng cập nhật để bảo vệ lịch sử sử dụng hiện tại.';
 
-  // P0-02: Do NOT blindly copy local_config.json to a temp file and overwrite it back after Install.
-  // Centralized validation & verified backup recovery are handled exclusively by setup-actions.ps1.
+  // Run best-effort PreInstall (flush Tray history, stop service, create verified backup).
+  // Do NOT hard-abort upgrades if backup verification fails, so both Public and Internal
+  // users can always upgrade smoothly; existing data files in ProgramData are never overwritten.
   try
     ExtractTemporaryFile('setup-actions.ps1');
     ScriptPath := ExpandConstant('{tmp}\setup-actions.ps1');
@@ -420,16 +419,16 @@ begin
     Log('PrepareToInstall PreInstall ExecOk=' + ExecOkText + ', ResultCode=' + IntToStr(ResultCode));
     if (not ExecOk) or (ResultCode <> 0) then
     begin
-      InstallAborted := True;
-      Log('PrepareToInstall ABORTED: PreInstall failed (ExecOk=' + ExecOkText + ', ResultCode=' + IntToStr(ResultCode) + '). Refusing to continue upgrade without verified backup.');
-      Result := AbortMsg;
-      Exit;
+      Log('PrepareToInstall WARNING: PreInstall returned non-zero (ExecOk=' + ExecOkText + ', ResultCode=' + IntToStr(ResultCode) + '). Continuing upgrade with fallback process stop.');
+      Exec('sc.exe', 'stop KidGuardService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      Exec('taskkill.exe', '/F /IM KidGuard.Tray.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      Exec('taskkill.exe', '/F /IM KidGuard.Service.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     end;
   except
-    InstallAborted := True;
-    Log('PrepareToInstall EXCEPTION: ' + GetExceptionMessage + '. Refusing unsafe fallback kill/install without verified backup.');
-    Result := AbortMsg;
-    Exit;
+    Log('PrepareToInstall WARNING (exception): ' + GetExceptionMessage + '. Continuing upgrade with fallback process stop.');
+    Exec('sc.exe', 'stop KidGuardService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec('taskkill.exe', '/F /IM KidGuard.Tray.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec('taskkill.exe', '/F /IM KidGuard.Service.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
 end;
 
