@@ -1130,6 +1130,7 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
             _ensureDurableRangeLoaded(device, now);
 
             return Scaffold(
+              resizeToAvoidBottomInset: false,
               appBar: AppBar(
                 title: Text(device.deviceName),
                 actions: [
@@ -1161,21 +1162,21 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
                       index: _activeDetailTab.clamp(0, 1),
                       children: [
                         ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                          padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
                           children: [
                             if (device.latestWeeklyDigest != null) ...[
                               _buildWeeklyDigestBlock(
                                 context: context,
                                 digest: device.latestWeeklyDigest!,
                               ),
-                              const SizedBox(height: 14),
+                              const SizedBox(height: 10),
                             ],
                             _buildDurableHistoryRangeBlock(
                               context: context,
                               device: device,
                               now: now,
                             ),
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 10),
                             _buildDailyScreenTimeBlock(
                               context: context,
                               device: device,
@@ -1184,26 +1185,26 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
                           ],
                         ),
                         ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                          padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
                           children: [
                             _buildScheduleInheritanceCard(
                               context: context,
                               device: device,
                               config: config,
                             ),
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 10),
                             _buildPerAppLimitsBlock(
                               context: context,
                               device: device,
                             ),
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 10),
                             _buildFocusSchedulesBlock(
                               context: context,
                               device: device,
                               config: config,
                               now: now,
                             ),
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 10),
                             _buildDeviceSettingsBlock(
                               context: context,
                               device: device,
