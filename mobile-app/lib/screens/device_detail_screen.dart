@@ -37,6 +37,13 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
   bool _isSavingSettings = false;
   bool _isSavingFocus = false;
   int _activeDetailTab = 0;
+  String _historyRangePreset = '7d'; // 7d | 30d | prev_month | custom
+  DateTime? _customHistoryDate;
+  bool _loadingDurableRange = false;
+  Map<String, DurableDailyStatRecord> _durableRangeMap =
+      const <String, DurableDailyStatRecord>{};
+  String _loadedRangeKey = '';
+  bool _showAllAppsForSelectedDay = false;
 
   bool _settingsInitialized = false;
   bool _settingsDirty = false;
@@ -947,9 +954,8 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
   Widget _buildDetailSegmentedTabs(BuildContext context) {
     final appColors = AppColors.of(context);
     const tabs = <({IconData icon, String label})>[
-      (icon: Icons.tune_rounded, label: 'Điều khiển'),
       (icon: Icons.bar_chart_rounded, label: 'Thống kê'),
-      (icon: Icons.event_note_rounded, label: 'Lịch & Giới hạn'),
+      (icon: Icons.event_note_rounded, label: 'Lịch trình'),
     ];
 
     return Padding(
@@ -1121,53 +1127,39 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
             _syncSettingsFromDevice(device, config);
 
             final now = DateTime.now();
-            final remainingShutdownSeconds =
-                ShutdownRegistry.instance.isPending(device.deviceId)
-                ? ShutdownRegistry.instance.remainingSeconds(device.deviceId)
-                : null;
+            _ensureDurableRangeLoaded(device, now);
 
             return Scaffold(
               appBar: AppBar(
                 title: Text(device.deviceName),
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.more_vert_rounded),
+                    tooltip: 'Thao tác nhanh & Quản lý thiết bị',
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      DeviceCommandSheets.showDeviceActionsAccordionSheet(
+                        context,
+                        device: device,
+                        config: config,
+                        onRename: () => DeviceCommandSheets.showRenameDialog(
+                          context,
+                          device,
+                        ),
+                        onDelete: () => Navigator.of(context).maybePop(),
+                        onSendingChanged: _setSending,
+                      );
+                    },
+                  ),
+                ],
               ),
               body: Column(
                 children: [
                   _buildDetailSegmentedTabs(context),
                   Expanded(
                     child: IndexedStack(
-                      index: _activeDetailTab,
+                      index: _activeDetailTab.clamp(0, 1),
                       children: [
-                        ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-                          children: [
-                            _buildLiveStatusBlock(
-                              context: context,
-                              device: device,
-                              config: config,
-                              now: now,
-                            ),
-                            const SizedBox(height: 14),
-                            _buildQuickControlsBlock(
-                              context: context,
-                              device: device,
-                              config: config,
-                              now: now,
-                              remainingShutdownSeconds:
-                                  remainingShutdownSeconds,
-                            ),
-                            const SizedBox(height: 14),
-                            _buildTodayOnlyBlock(
-                              context: context,
-                              device: device,
-                              now: now,
-                            ),
-                            const SizedBox(height: 14),
-                            _buildRewardBankBlock(
-                              context: context,
-                              device: device,
-                            ),
-                          ],
-                        ),
                         ListView(
                           padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
                           children: [
@@ -1178,6 +1170,12 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
                               ),
                               const SizedBox(height: 14),
                             ],
+                            _buildDurableHistoryRangeBlock(
+                              context: context,
+                              device: device,
+                              now: now,
+                            ),
+                            const SizedBox(height: 14),
                             _buildDailyScreenTimeBlock(
                               context: context,
                               device: device,
@@ -1188,6 +1186,12 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
                         ListView(
                           padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
                           children: [
+                            _buildScheduleInheritanceCard(
+                              context: context,
+                              device: device,
+                              config: config,
+                            ),
+                            const SizedBox(height: 14),
                             _buildPerAppLimitsBlock(
                               context: context,
                               device: device,
@@ -1219,6 +1223,322 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
     );
   }
 
+  ({String fromDate, String toDate, List<String> expectedDates})
+  _resolveHistoryRange(DateTime now) {
+    final fmt = DateFormat('yyyy-MM-dd');
+    final today = DateTime(now.year, now.month, now.day);
+    if (_historyRangePreset == 'custom' && _customHistoryDate != null) {
+      final key = fmt.format(_customHistoryDate!);
+      return (fromDate: key, toDate: key, expectedDates: <String>[key]);
+    }
+    if (_historyRangePreset == 'prev_month') {
+      final firstOfThisMonth = DateTime(today.year, today.month, 1);
+      final lastOfPrev = firstOfThisMonth.subtract(const Duration(days: 1));
+      final firstOfPrev = DateTime(lastOfPrev.year, lastOfPrev.month, 1);
+      final dates = <String>[];
+      for (var d = firstOfPrev;
+          !d.isAfter(lastOfPrev);
+          d = d.add(const Duration(days: 1))) {
+        dates.add(fmt.format(d));
+      }
+      return (
+        fromDate: fmt.format(firstOfPrev),
+        toDate: fmt.format(lastOfPrev),
+        expectedDates: dates,
+      );
+    }
+    final count = _historyRangePreset == '30d' ? 30 : 7;
+    final start = today.subtract(Duration(days: count - 1));
+    final dates = <String>[];
+    for (var i = 0; i < count; i++) {
+      dates.add(fmt.format(start.add(Duration(days: i))));
+    }
+    return (
+      fromDate: dates.first,
+      toDate: dates.last,
+      expectedDates: dates,
+    );
+  }
+
+  void _ensureDurableRangeLoaded(DeviceStatus device, DateTime now) {
+    final range = _resolveHistoryRange(now);
+    final key = '${device.deviceId}|${range.fromDate}|${range.toDate}';
+    if (_loadedRangeKey == key || _loadingDurableRange) {
+      return;
+    }
+    _loadedRangeKey = key;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      setState(() => _loadingDurableRange = true);
+      try {
+        final data = await FirestoreService.instance.getDailyStatsRange(
+          device,
+          fromDate: range.fromDate,
+          toDate: range.toDate,
+        );
+        if (!mounted) return;
+        setState(() {
+          _durableRangeMap = data;
+          _loadingDurableRange = false;
+        });
+      } catch (_) {
+        if (mounted) {
+          setState(() => _loadingDurableRange = false);
+        }
+      }
+    });
+  }
+
+  Widget _buildDurableHistoryRangeBlock({
+    required BuildContext context,
+    required DeviceStatus device,
+    required DateTime now,
+  }) {
+    final appColors = AppColors.of(context);
+    final range = _resolveHistoryRange(now);
+    final totalSec = _durableRangeMap.values.fold<int>(
+      0,
+      (sum, r) => sum + r.activeSeconds,
+    );
+    final totalBlocked = _durableRangeMap.values.fold<int>(
+      0,
+      (sum, r) => sum + r.blockedCount,
+    );
+    final totalMins = (totalSec / 60).round();
+    final hasLegacyOnly =
+        _durableRangeMap.values.any((r) => r.isFromLegacyWeeklyHistory);
+
+    // Aggregate apps across the selected range
+    final appTotals = <String, int>{};
+    for (final rec in _durableRangeMap.values) {
+      rec.appUsage.forEach((app, sec) {
+        if (sec > 0) appTotals[app] = (appTotals[app] ?? 0) + sec;
+      });
+    }
+    final sortedApps = appTotals.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final displayedApps = _showAllAppsForSelectedDay
+        ? sortedApps
+        : sortedApps.take(5).toList();
+
+    final isOnline = device.isEffectivelyOnline(now);
+    final singleCustomDate =
+        _historyRangePreset == 'custom' && _customHistoryDate != null
+        ? DateFormat('yyyy-MM-dd').format(_customHistoryDate!)
+        : null;
+    final customRec =
+        singleCustomDate != null ? _durableRangeMap[singleCustomDate] : null;
+    String emptyOrStateLabel() {
+      if (singleCustomDate != null) {
+        if (customRec != null) {
+          return customRec.activeSeconds == 0
+              ? '0 phút (đã xác nhận)'
+              : '${(customRec.activeSeconds / 60).round()} phút • ${customRec.blockedCount} lượt chặn';
+        }
+        final isRecent =
+            now.difference(_customHistoryDate!).inDays.abs() <= 2;
+        return (!isOnline && isRecent) ? 'Chưa đồng bộ' : 'Không có dữ liệu';
+      }
+      if (_durableRangeMap.isEmpty) {
+        return !isOnline ? 'Chưa đồng bộ' : 'Không có dữ liệu';
+      }
+      return '${_durableRangeMap.length}/${range.expectedDates.length} ngày có dữ liệu • Tổng ${totalMins}p • $totalBlocked lượt chặn';
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: appColors.cardSurface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: appColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.history_rounded, color: appColors.accent, size: 20),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Lịch sử sử dụng bền vững',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+              ),
+              if (_loadingDurableRange)
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final item in const [
+                  ('7d', '7 ngày'),
+                  ('30d', '30 ngày'),
+                  ('prev_month', 'Tháng trước'),
+                  ('custom', 'Chọn ngày'),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(
+                        item.$1 == 'custom' && _customHistoryDate != null
+                            ? DateFormat('dd/MM/yyyy')
+                                  .format(_customHistoryDate!)
+                            : item.$2,
+                      ),
+                      selected: _historyRangePreset == item.$1,
+                      onSelected: (_) async {
+                        if (item.$1 == 'custom') {
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: _customHistoryDate ?? now,
+                            firstDate: DateTime(2024, 1, 1),
+                            lastDate: now,
+                          );
+                          if (picked == null || !mounted) return;
+                          setState(() {
+                            _historyRangePreset = 'custom';
+                            _customHistoryDate = picked;
+                            _loadedRangeKey = '';
+                            _showAllAppsForSelectedDay = false;
+                          });
+                        } else {
+                          setState(() {
+                            _historyRangePreset = item.$1;
+                            _loadedRangeKey = '';
+                            _showAllAppsForSelectedDay = false;
+                          });
+                        }
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            emptyOrStateLabel(),
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: appColors.primaryText,
+            ),
+          ),
+          if (hasLegacyOnly) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Lưu ý: Dữ liệu từ bản PC cũ chỉ lưu tối đa 12 ứng dụng/ngày.',
+              style: TextStyle(fontSize: 11.5, color: appColors.secondaryText),
+            ),
+          ],
+          if (displayedApps.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            for (final app in displayedApps)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        app.key,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                    Text(
+                      '${(app.value / 60).round()}p (${totalSec > 0 ? ((app.value * 100) / totalSec).round() : 0}% / ${totalMins}p)',
+                      style: AppTheme.tabular(
+                        TextStyle(
+                          fontSize: 12.5,
+                          color: appColors.secondaryText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (sortedApps.length > 5)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => setState(
+                    () => _showAllAppsForSelectedDay =
+                        !_showAllAppsForSelectedDay,
+                  ),
+                  child: Text(
+                    _showAllAppsForSelectedDay
+                        ? 'Thu gọn'
+                        : 'Xem thêm (${sortedApps.length - 5} ứng dụng)',
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildScheduleInheritanceCard({
+    required BuildContext context,
+    required DeviceStatus device,
+    required GlobalConfig config,
+  }) {
+    final appColors = AppColors.of(context);
+    final hasCustom = device.hasCustomScheduleOverrides;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: appColors.cardSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: appColors.cardBorder),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            hasCustom ? Icons.tune_rounded : Icons.sync_rounded,
+            color: hasCustom ? AppColors.amber : AppColors.emerald,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hasCustom
+                      ? 'Đang dùng cấu hình riêng cho máy này'
+                      : 'Kế thừa quy định chung của gia đình',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13.5,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  hasCustom
+                      ? 'Chỉnh quy định chung ở tab Bảo vệ sẽ không tự ghi đè cấu hình riêng của máy này.'
+                      : 'Mặc định dùng hạn mức phiên ${config.maxContinuousMinutes}p / nghỉ ${config.resetBreakMinutes}p từ tab Bảo vệ.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: appColors.secondaryText,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ignore: unused_element
   Widget _buildLiveStatusBlock({
     required BuildContext context,
     required DeviceStatus device,
@@ -1657,6 +1977,7 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
     );
   }
 
+  // ignore: unused_element
   Widget _buildQuickControlsBlock({
     required BuildContext context,
     required DeviceStatus device,
@@ -1920,6 +2241,7 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
     );
   }
 
+  // ignore: unused_element
   Widget _buildTodayOnlyBlock({
     required BuildContext context,
     required DeviceStatus device,
@@ -2273,6 +2595,7 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
     );
   }
 
+  // ignore: unused_element
   Widget _buildRewardBankBlock({
     required BuildContext context,
     required DeviceStatus device,

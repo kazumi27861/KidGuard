@@ -1,0 +1,7 @@
+{
+  "version": "3.3.0",
+  "assemblyVersion": "3.3.0.0",
+  "androidBuildNumber": 20,
+  "androidVersionCodeFormula": "buildNumber * 1000 + abiOffset (universal=0, armeabi-v7a=1, arm64-v8a=2, x86_64=4)",
+  "dataSchemaVersion": 2
+}

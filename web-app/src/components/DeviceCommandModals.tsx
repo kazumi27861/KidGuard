@@ -112,7 +112,7 @@ function BottomSheet({
 /* 1. GrantTimeModal                                                          */
 /* -------------------------------------------------------------------------- */
 
-const GRANT_MINUTE_CHIPS = [5, 10, 15, 20, 30, 45, 60] as const;
+const GRANT_MINUTE_CHIPS = [5, 15, 30, 60] as const;
 
 export function GrantTimeModal({
   device,
@@ -126,6 +126,7 @@ export function GrantTimeModal({
   const [minutesInput, setMinutesInput] = useState('15');
   const [message, setMessage] = useState('');
   const [useRewardBank, setUseRewardBank] = useState(false);
+  const [grantTarget, setGrantTarget] = useState<'use_now' | 'today_quota'>('use_now');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -166,11 +167,14 @@ export function GrantTimeModal({
         minutes: validMinutes,
         message: message.trim() || undefined,
         useRewardBank: effectiveUseRewardBank,
+        grantTarget,
       });
       onSuccess(
         effectiveUseRewardBank
-          ? `Đã đổi ${validMinutes} phút từ Ngân hàng thưởng cho ${device.deviceName}.`
-          : `Đã cho thêm ${validMinutes} phút cho ${device.deviceName}.`,
+          ? `Đã đổi ${validMinutes} phút từ Phút thưởng cho ${device.deviceName}.`
+          : grantTarget === 'today_quota'
+            ? `Đã tăng hạn mức hôm nay +${validMinutes} phút cho ${device.deviceName}.`
+            : `Đã cho thêm ${validMinutes} phút dùng ngay cho ${device.deviceName}.`,
       );
       onClose();
     } catch (err) {
@@ -190,6 +194,41 @@ export function GrantTimeModal({
       onClose={onClose}
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        <div>
+          <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            Mục đích thêm giờ
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setGrantTarget('use_now')}
+              className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                grantTarget === 'use_now'
+                  ? 'border-kg-emerald bg-kg-emerald text-white shadow-sm'
+                  : 'border-kg-lightBorder bg-kg-lightBg text-slate-700 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-200'
+              }`}
+            >
+              Dùng ngay
+            </button>
+            <button
+              type="button"
+              onClick={() => setGrantTarget('today_quota')}
+              className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                grantTarget === 'today_quota'
+                  ? 'border-kg-emerald bg-kg-emerald text-white shadow-sm'
+                  : 'border-kg-lightBorder bg-kg-lightBg text-slate-700 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-200'
+              }`}
+            >
+              Tăng hạn mức hôm nay
+            </button>
+          </div>
+          <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            Đã dùng hôm nay: {Math.floor(device.dailyTotalActiveSeconds / 60)}p • Thưởng hiện tại: +
+            {Math.floor(device.bonusSeconds / 60)}p → Sau khi lưu: +
+            {Math.floor(device.bonusSeconds / 60) + (validMinutes ?? 0)}p. Không tự dời giờ ngủ.
+          </p>
+        </div>
+
         <div>
           <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             Chọn nhanh số phút
@@ -1001,7 +1040,7 @@ export function DeleteDevicesModal({
   onClose: () => void;
   onSuccess: (msg: string) => void;
 }) {
-  const [deleteBlockedLogs, setDeleteBlockedLogs] = useState(true);
+  const [deleteBlockedLogs, setDeleteBlockedLogs] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -1056,14 +1095,14 @@ export function DeleteDevicesModal({
             ))}
           </ul>
           <p className="mt-2.5 text-xs text-slate-600 dark:text-slate-300">
-            Nếu máy đang trực tuyến, KidGuard sẽ tự gửi lệnh ngắt liên kết (UNLINK) trước khi xóa dữ
-            liệu trên Firestore.
+            Mặc định KidGuard giữ lại lịch sử sử dụng để bạn có thể nối lại máy tính này về sau.
+            Nếu máy đang trực tuyến, KidGuard sẽ tự gửi lệnh ngắt liên kết (UNLINK).
           </p>
         </div>
 
         <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-kg-lightBorder bg-kg-lightBg p-3.5 dark:border-kg-darkBorder dark:bg-kg-darkSubtle/70">
           <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
-            Xóa luôn lịch sử chặn web của các máy này
+            Xóa thêm nhật ký chặn web của các máy này (không xóa thống kê ngày)
           </span>
           <input
             type="checkbox"

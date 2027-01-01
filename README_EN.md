@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🛡️ KidGuard — Family PC Parental Control & Screen-Time Suite (v3.2.7)
+# 🛡️ KidGuard — Family PC Parental Control & Screen-Time Suite (v3.3.0)
 
 Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screenshots, zero keylogging, 100% public source.
 
@@ -9,7 +9,7 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/kazumi27861/KidGuard/badge)](https://scorecard.dev/viewer/?uri=github.com/kazumi27861/KidGuard)
 [![License: Source-Available / Non-Commercial](https://img.shields.io/badge/License-Source--Available%20%2F%20Non--Commercial-orange.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20iOS%20PWA-4F46E5.svg)](#quick-install-just-2-files--zero-json-ready)
-[![Version](https://img.shields.io/badge/Version-v3.2.7%20(PC%20%7C%20Android%20%7C%20Web)-4F46E5.svg)](https://github.com/kazumi27861/KidGuard/releases)
+[![Version](https://img.shields.io/badge/Version-v3.3.0%20(PC%20%7C%20Android%20%7C%20Web)-4F46E5.svg)](https://github.com/kazumi27861/KidGuard/releases)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-342%20Passed%20(171%20xUnit%20%2B%2092%20Flutter%20%2B%2058%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#key-features-pc-agent-v327--android-app-v32719--web-app-pwa-v327)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](SECURITY.md)
 
@@ -19,16 +19,16 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 3. **4-Layer DNS & `SYSTEM`-Level Anti-Tamper** (`UserSessionTrayLauncher`, Service/Process DACL lock, 2-min Watchdog & 15-min Maintenance Unlock).
 
 <p>
-  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/Windows%20PC-.exe%20(v3.2.7)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows PC" /></a>
-  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/Android%20App-.apk%20(v3.2.7%2B19)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
+  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/Windows%20PC-.exe%20(v3.3.0)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows PC" /></a>
+  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/Android%20App-.apk%20(v3.3.0%2B20)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
   <a href="https://kidguard.pages.dev"><img src="https://img.shields.io/badge/iPhone%20%2F%20iPad-Web%20App%20PWA-2563EB?style=for-the-badge&logo=safari&logoColor=white" alt="Open Web App PWA" /></a>
 </p>
 
 </div>
 
 ### ⚡ Quick Start (5 Steps — Zero-JSON Cloud Default)
-1. Download and run `KidGuard_Setup_Public_v3.2.7.exe` on the child's Windows 10/11 PC (zero JSON files needed).
-2. Install `KidGuard-Parent-Public-v3.2.7-arm64.apk` (~28.5 MB, streamlined ARM64 build for modern Android phones) or `KidGuard-Parent-Public-v3.2.7-universal.apk` (or open https://kidguard.pages.dev in iPhone Safari → *Add to Home Screen*).
+1. Download and run `KidGuard_Setup_Public_v3.3.0.exe` on the child's Windows 10/11 PC (zero JSON files needed).
+2. Install `KidGuard-Parent-Public-v3.3.0-arm64.apk` (~28.6 MB, streamlined ARM64 build for modern Android phones) or `KidGuard-Parent-Public-v3.3.0-universal.apk` (or open https://kidguard.pages.dev in iPhone Safari → *Add to Home Screen*).
 3. Select **Family Cloud (Zero JSON)** → **Create Account** with your parent Email & Password.
 4. On the PC, sign in with that same Email & Password → name the PC → click **Save & Activate**.
 5. Set a **custom parent PIN (4–6 digits, no weak defaults)** in **Tab 4 (Settings)** or enable **Offline 6-Digit TOTP One-Time Code**.
@@ -74,7 +74,7 @@ Family PC control with 1-tap SHA-256 approvals and offline TOTP — zero screens
 
 ---
 
-## ✨ Key Features (PC Agent v3.2.7 | Android App v3.2.7+19 | Web App PWA v3.2.7)
+## ✨ Key Features (PC Agent v3.3.0 | Android App v3.3.0+20 | Web App PWA v3.3.0)
 
 | Area | Capabilities |
 |---|---|

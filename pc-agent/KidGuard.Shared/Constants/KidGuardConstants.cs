@@ -11,6 +11,10 @@ public static class KidGuardConstants
     public const string LocalConfigPath = @"C:\ProgramData\KidGuard\local_config.json";
     public const string ConfigCachePath = @"C:\ProgramData\KidGuard\config_cache.json";
     public const string DailyStatsPath = @"C:\ProgramData\KidGuard\daily_stats.json";
+    public const string DurableHistoryDirectory = @"C:\ProgramData\KidGuard\history";
+    public const string UpgradeBackupsDirectory = @"C:\ProgramData\KidGuard_Backups";
+    public const string TrayGracefulFlushEventName = @"Global\KidGuardTray_GracefulFlush";
+    public const string TrayGracefulFlushAckEventName = @"Global\KidGuardTray_GracefulFlushAck";
     public const string DefaultFirebaseCredentialPath = @"C:\ProgramData\KidGuard\firebase-admin.json";
     public const string CloudSessionPath = @"C:\ProgramData\KidGuard\cloud_session.dat";
     public const string UnlockTokenPath = @"C:\ProgramData\KidGuard\uninstall_unlock.token";
@@ -27,6 +31,7 @@ public static class KidGuardConstants
     public const string GlobalConfigDocumentId = "global";
     public const string DevicesCollection = "devices";
     public const string CommandsSubcollection = "commands";
+    public const string DailyStatsSubcollection = "dailyStats";
     public const string BlockedLogsCollection = "blocked_logs";
     public const string FamiliesCollection = "families";
 
@@ -36,9 +41,12 @@ public static class KidGuardConstants
 
     public const string CommandStatusPending = "PENDING";
     public const string CommandStatusDone = "DONE";
+    public const string CommandStatusExpired = "EXPIRED";
+    public const string CommandStatusFailed = "FAILED";
     public const string CommandTypeGrant15 = "GRANT_15";
     public const string CommandTypeGrant30 = "GRANT_30";
     public const string CommandTypeGrantTime = "GRANT_TIME";
+    public const string CommandTypeAddTodayQuota = "ADD_TODAY_QUOTA";
     public const string CommandTypeDeny = "DENY";
     public const string CommandTypeSendMessage = "SEND_MESSAGE";
     public const string CommandTypeShutdown = "SHUTDOWN";
@@ -67,7 +75,7 @@ public static class KidGuardConstants
     public const string NotificationTypeApprovalRequest = "APPROVAL_REQUEST";
     public const string NotificationTypeStudyReport = "STUDY_REPORT";
 
-    public const string AppVersion = "3.2.7";
+    public const string AppVersion = "3.3.0";
 #if KIDGUARD_INTERNAL_ONLY
     public const bool IsInternalOnlyBuild = true;
 #else

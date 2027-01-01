@@ -30,7 +30,6 @@ public sealed class Worker : BackgroundService
     private static readonly TimeSpan ClockTamperAlertCooldown = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan AutoUpdateInitialDelay = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan AutoUpdateInterval = TimeSpan.FromHours(6);
-    private static readonly TimeSpan StudyExamAiBlockLeaseDuration = TimeSpan.FromSeconds(90);
 
     private readonly ILogger<Worker> _logger;
     private readonly ILoggerFactory _loggerFactory;
@@ -48,9 +47,10 @@ public sealed class Worker : BackgroundService
     private TamperProtectionCoordinator? _tamperProtection;
 #if KIDGUARD_INTERNAL_ONLY
     private StudyRewardLedger? _studyRewardLedger;
+    private KidStudySessionManager? _kidStudySessionManager;
+    private IKidStudyProcessProbe? _kidStudyProcessProbe;
     private StudyBridgePipeServer? _studyBridgePipeServer;
-    private DateTime _studyExamAiBlockUntilUtc = DateTime.MinValue;
-    private bool _wasStudyExamAiBlockActive;
+    private KidStudyProcessSnapshot _lastKidStudyProcessSnapshot = KidStudyProcessSnapshot.Empty;
 #endif
     private volatile bool _watchdogPausedForMaintenance;
     private volatile bool _isServiceStopping;
@@ -113,6 +113,9 @@ public sealed class Worker : BackgroundService
         _studyRewardLedger = new StudyRewardLedger(
             KidGuardConstants.StudyRewardsPath,
             TotpSecretStore.TryApplyLockedFileAcl);
+        _kidStudySessionManager = new KidStudySessionManager();
+        _kidStudyProcessProbe = new WindowsKidStudyProcessProbe(
+            _loggerFactory.CreateLogger<WindowsKidStudyProcessProbe>());
 #endif
 
         _firebaseBridge = new FirebaseBridge(_localConfig);
@@ -143,14 +146,18 @@ public sealed class Worker : BackgroundService
             downloadApprovalManager: _downloadApprovalManager,
             localDnsServer: _dnsServer,
             onPendingCommandsReceived: cmds => _ = HandlePendingApprovalCommandsAsync(cmds, stoppingToken),
-            isStudyExamAiBlockActive: IsStudyExamAiBlockActiveNow);
+            isStudyExamAiBlockActive: IsStudyExamAiBlockActiveNow,
+            getStudyProtectionSnapshot: BuildStudyProtectionSnapshot);
         Task firebaseProxyPipeTask = _firebaseProxyPipeServer.RunAsync(stoppingToken);
 #if KIDGUARD_INTERNAL_ONLY
         _studyBridgePipeServer = new StudyBridgePipeServer(
             _loggerFactory.CreateLogger<StudyBridgePipeServer>(),
-            onExamStateChanged: HandleStudyExamStateChanged,
-            onStudyCompleted: (payload, ct) => HandleStudyCompletedAsync(payload, ct),
-            isAiBlockActive: IsStudyExamAiBlockActiveNow);
+            onSessionEvent: HandleStudySessionEvent,
+            onStudyCompleted: (payload, targetSessionOrRun, protoVer, callerPid, ct) =>
+                HandleStudyCompletedAsync(payload, targetSessionOrRun, protoVer, callerPid, ct),
+            getEffectivePolicy: GetKidStudyEffectivePolicyNow,
+            isParentVerifiedOnService: () => _isParentMode || IsProtectionUnlocked(),
+            processProbe: _kidStudyProcessProbe);
         Task studyBridgePipeTask = _studyBridgePipeServer.RunAsync(stoppingToken);
 #else
         Task studyBridgePipeTask = Task.CompletedTask;
@@ -470,6 +477,22 @@ public sealed class Worker : BackgroundService
             _lastSourceSignature = newSignature;
             _ = _blocklistManager.RefreshSourcesAsync(updatedConfig.BlocklistSources, forceDownload: false, stoppingToken);
         }
+
+        if (_firebaseBridge is not null && _firebaseBridge.IsInitialized && _localConfig?.IsDeviceLinked == true)
+        {
+            long rev = updatedConfig.ConfigRevision;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await _firebaseBridge.AcknowledgeAppliedConfigAsync(rev, error: null, stoppingToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+                {
+                    _logger.LogDebug(ex, "Could not acknowledge appliedConfigRevision={Rev}.", rev);
+                }
+            }, stoppingToken);
+        }
     }
 
     private void ApplyEffectiveProtectionPolicies(bool flushDnsOnTransition = false)
@@ -501,10 +524,35 @@ public sealed class Worker : BackgroundService
         IReadOnlyList<string> examAllowedDomains = config?.ExamAllowedDomains ?? [];
         bool studyExamAiBlockActive = !bypass && IsStudyExamAiBlockActiveNow();
         IReadOnlyList<string> configuredBlockedServices = config?.BlockedServices ?? [];
-        IReadOnlyList<string> blockedServices = studyExamAiBlockActive
-            && !configuredBlockedServices.Contains(ServiceBlockCatalog.ServiceAiChat, StringComparer.OrdinalIgnoreCase)
-            ? [.. configuredBlockedServices, ServiceBlockCatalog.ServiceAiChat]
-            : configuredBlockedServices;
+        var modeRestrictions = new List<string>();
+        if (!bypass && config is not null)
+        {
+            string ytMode = (config.YoutubeMode ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.Equals(ytMode, "block", StringComparison.Ordinal))
+            {
+                modeRestrictions.Add(ServiceBlockCatalog.ServiceYouTube);
+            }
+
+            string gameMode = (config.GameMode ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.Equals(gameMode, "block_list", StringComparison.Ordinal))
+            {
+                modeRestrictions.Add(ServiceBlockCatalog.ServiceRoblox);
+                modeRestrictions.Add(ServiceBlockCatalog.ServiceSteam);
+            }
+
+            string aiMode = (config.AiMode ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.Equals(aiMode, "block_listed", StringComparison.Ordinal)
+                || (string.Equals(aiMode, "block_in_study", StringComparison.Ordinal) && (_isEffectiveFocusMode || isExamActive))
+                || (string.Equals(aiMode, "block_in_exam", StringComparison.Ordinal) && isExamActive))
+            {
+                modeRestrictions.Add(ServiceBlockCatalog.ServiceAiChat);
+            }
+        }
+
+        IReadOnlyList<string> blockedServices = EffectivePolicyComposer.ComposeBlockedServices(
+            configuredBlockedServices,
+            existingScheduleRestrictions: modeRestrictions.Count > 0 ? modeRestrictions : null,
+            kidStudyBlockExternalAi: studyExamAiBlockActive);
         string? pushRelayHost = _cachedPushRelayHost;
 
         if (_dnsServer is not null)
@@ -641,6 +689,9 @@ public sealed class Worker : BackgroundService
         RuntimeState state = RuntimeStateManager.ReadOrDefault();
         DateTime trustedUtc = NetworkTimeService.Instance.GetTrustedUtcNow();
         DateTime trustedLocal = NetworkTimeService.Instance.GetTrustedLocalNow();
+#if KIDGUARD_INTERNAL_ONLY
+        ReconcileKidStudySessions(trustedUtc);
+#endif
 
         bool newParentMode = state.ParentModeUntilUtc.HasValue && state.ParentModeUntilUtc.Value > trustedUtc;
         bool newFocusMode = state.FocusModeUntilUtc.HasValue && state.FocusModeUntilUtc.Value > trustedUtc;
@@ -1665,55 +1716,144 @@ public sealed class Worker : BackgroundService
     private bool IsStudyExamAiBlockActiveNow()
     {
 #if KIDGUARD_INTERNAL_ONLY
-        lock (_modeSyncLock)
-        {
-            return _studyExamAiBlockUntilUtc > DateTime.UtcNow;
-        }
+        return GetKidStudyEffectivePolicyNow().BlockExternalAi;
 #else
         return false;
 #endif
     }
 
-#if KIDGUARD_INTERNAL_ONLY
-    private void HandleStudyExamStateChanged(bool active, string? label)
+    private StudyProtectionSnapshotDto? BuildStudyProtectionSnapshot()
     {
-        bool transitionedToActive = false;
-        bool transitionedToInactive = false;
-
-        lock (_modeSyncLock)
+#if KIDGUARD_INTERNAL_ONLY
+        KidStudyEffectivePolicy policy = GetKidStudyEffectivePolicyNow();
+        KidStudyProcessSnapshot procSnap = Volatile.Read(ref _lastKidStudyProcessSnapshot);
+        return new StudyProtectionSnapshotDto
         {
-            bool wasActive = _wasStudyExamAiBlockActive && _studyExamAiBlockUntilUtc > DateTime.UtcNow;
-            if (active)
-            {
-                _studyExamAiBlockUntilUtc = DateTime.UtcNow + StudyExamAiBlockLeaseDuration;
-                _wasStudyExamAiBlockActive = true;
-                transitionedToActive = !wasActive;
-            }
-            else
-            {
-                _studyExamAiBlockUntilUtc = DateTime.MinValue;
-                _wasStudyExamAiBlockActive = false;
-                transitionedToInactive = wasActive;
-            }
+            AiBlockActive = policy.BlockExternalAi,
+            SessionState = KidStudySessionManager.ToProtocolStateName(policy.EffectiveState),
+            InternalAiDecision = policy.InternalAiDecision,
+            ConnectionUnstable = policy.ConnectionUnstable,
+            VerifiedBackendActive = procSnap.HasVerifiedKidStudyBackend,
+            VerifiedWindowsSessionId = procSnap.ActiveWindowsSessionId,
+            VerifiedBackendPids = procSnap.VerifiedProcessIds.Count > 0
+                ? [.. procSnap.VerifiedProcessIds]
+                : null
+        };
+#else
+        return null;
+#endif
+    }
+
+#if KIDGUARD_INTERNAL_ONLY
+    private KidStudyEffectivePolicy GetKidStudyEffectivePolicyNow()
+    {
+        KidStudySessionManager? mgr = _kidStudySessionManager;
+        return mgr is not null
+            ? mgr.GetEffectivePolicy(DateTime.UtcNow)
+            : new KidStudyEffectivePolicy(
+                KidStudySessionState.Inactive,
+                false,
+                KidStudyInternalAiPolicy.DefaultParentPolicy,
+                "DEFAULT",
+                false,
+                0,
+                null,
+                false,
+                "NOT_INITIALIZED");
+    }
+
+    private void ReconcileKidStudySessions(DateTime utcNow)
+    {
+        if (_kidStudySessionManager is null || _kidStudyProcessProbe is null)
+        {
+            return;
         }
 
-        if (transitionedToActive)
+        KidStudyProcessSnapshot probe = _kidStudyProcessProbe.Probe();
+        Volatile.Write(ref _lastKidStudyProcessSnapshot, probe);
+
+        KidStudySessionUpdateResult result = _kidStudySessionManager.Reconcile(utcNow, probe);
+        HandleKidStudyTransitionNotifications(result);
+    }
+
+    private KidStudySessionUpdateResult HandleStudySessionEvent(KidStudySessionEvent ev)
+    {
+        KidStudySessionManager mgr = _kidStudySessionManager ??= new KidStudySessionManager();
+        if (_kidStudyProcessProbe is not null)
         {
-            _logger.LogInformation("KidStudy exam started ({Label}); activating temporary AI block.", label ?? "KidStudy");
+            Volatile.Write(ref _lastKidStudyProcessSnapshot, _kidStudyProcessProbe.Probe());
+        }
+
+        KidStudySessionUpdateResult result = mgr.ApplyEvent(ev, DateTime.UtcNow);
+        HandleKidStudyTransitionNotifications(result);
+        if (result.TransitionedProtectionOn || result.TransitionedProtectionOff)
+        {
             ApplyEffectiveProtectionPolicies(flushDnsOnTransition: true);
         }
-        else if (transitionedToInactive)
+
+        return result;
+    }
+
+    private void HandleKidStudyTransitionNotifications(KidStudySessionUpdateResult result)
+    {
+        if (result.TransitionedProtectionOn)
         {
-            _logger.LogInformation("KidStudy exam ended; restoring normal AI policy.");
-            ApplyEffectiveProtectionPolicies(flushDnsOnTransition: true);
+            _logger.LogInformation(
+                "KidStudy protection activated (State={State}, Reason={Reason}, Sessions={Count}).",
+                KidStudySessionManager.ToProtocolStateName(result.Policy.EffectiveState),
+                result.ReasonCode,
+                result.Policy.ActiveSessionCount);
+            _firebaseProxyPipeServer?.EnqueueTrayNotification(new TrayNotificationDto
+            {
+                Kind = "INFO",
+                Title = "📝 Phiên học KidStudy",
+                Body = "KidStudy đang hoạt động. Các trợ lý AI bên ngoài đang được hạn chế."
+            });
+        }
+        else if (result.TransitionedProtectionOff)
+        {
+            _logger.LogInformation(
+                "KidStudy protection deactivated (Reason={Reason}); parent base policy restored.",
+                result.ReasonCode);
+            _firebaseProxyPipeServer?.EnqueueTrayNotification(new TrayNotificationDto
+            {
+                Kind = "INFO",
+                Title = "✅ Kết thúc phiên học",
+                Body = "Đã kết thúc phiên học KidStudy."
+            });
         }
     }
 
     private async Task<StudyRewardDecision> HandleStudyCompletedAsync(
         StudyCompletionPayload payload,
+        string? targetSessionOrRun,
+        int protocolVersion,
+        int callerPid,
         CancellationToken cancellationToken)
     {
-        HandleStudyExamStateChanged(active: false, label: null);
+        // Close ONLY the matching completed session/run — NEVER weaken another concurrent active exam session (KG-AI-08)
+        if (_kidStudySessionManager is not null)
+        {
+            var closeEvent = new KidStudySessionEvent(
+                ProtocolVersion: protocolVersion,
+                SessionId: targetSessionOrRun ?? string.Empty,
+                RunId: targetSessionOrRun,
+                RequestedState: KidStudySessionState.Inactive,
+                SequenceNumber: 0,
+                EventId: null,
+                IsHeartbeat: false,
+                IsExplicitEnd: true,
+                IsCompletionEvent: true,
+                CallerProcessId: callerPid,
+                CallerWindowsSessionId: -1,
+                IsParentVerifiedOnService: _isParentMode || IsProtectionUnlocked());
+            KidStudySessionUpdateResult closeRes = _kidStudySessionManager.ApplyEvent(closeEvent, DateTime.UtcNow);
+            HandleKidStudyTransitionNotifications(closeRes);
+            if (closeRes.TransitionedProtectionOff)
+            {
+                ApplyEffectiveProtectionPolicies(flushDnsOnTransition: true);
+            }
+        }
 
         StudyRewardLedger ledger = _studyRewardLedger ??= new StudyRewardLedger(
             KidGuardConstants.StudyRewardsPath,

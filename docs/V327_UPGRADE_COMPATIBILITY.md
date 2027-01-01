@@ -1,4 +1,4 @@
-# Báo cáo Tương thích Nâng cấp & Đóng gói KidGuard v3.2.7 RC
+﻿# Báo cáo Tương thích Nâng cấp & Đóng gói KidGuard v3.2.7 RC
 
 ## 1. Danh sách 4 tệp Public APK & Xác minh SHA-256 thực tế (`releases/v3.2.7-rc-public/`)
 
@@ -12,7 +12,7 @@ Chỉ thực hiện đúng **2 lần build ký chính thức** (`--split-per-abi
 | `KidGuard-Parent-Public.apk` | Alias tương thích `v3.2.4` / `v3.2.5` | 73.64 MB | `3.2.7` / `19` | `425c9a6213a9d8000d788d1c73dd34c53c81cfbaeb5d694df6ef87bb62ddf949` | ✅ Giống hệt bản có version | ❌ `False` |
 | `KidGuard_Setup_Public_v3.2.7.exe` | Bộ cài PC Windows Public | ~69.4 MB | `3.2.7` | `38191ae4297112102db1f77e1e7c14ce95207a3eaf820d40dd0c63bc75f59d82` | — | ❌ Không nhúng khóa riêng |
 
-> **Xác nhận bảo mật:** Không có bất kỳ APK nội bộ (`KidGuard-Parent.apk`, `KidGuard-Parent-v*.apk`) hay cấu hình `kidguard-80490` nào tồn tại trong đầu ra Public.
+> **Xác nhận bảo mật:** Không có bất kỳ APK nội bộ (`KidGuard-Parent.apk`, `KidGuard-Parent-v*.apk`) hay cấu hình `<private-firebase-project>` nào tồn tại trong đầu ra Public.
 
 ---
 

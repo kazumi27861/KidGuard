@@ -109,3 +109,11 @@ desktop.ini
 __pycache__/
 *.pyc
 releases/SHA256SUMS.txt
+
+# Additional private-source exclusions (never commit release binaries or Gradle/Kotlin caches)
+releases/PC/*.exe
+releases/v3.*/
+releases/kg-ai-test/
+mobile-app/android/.kotlin/
+mobile-app/android/build/
+!cloud-relay/.dev.vars.example

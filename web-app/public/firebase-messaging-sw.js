@@ -150,12 +150,24 @@ function initFirebaseMessagingIfNeeded(config) {
 }
 
 self.addEventListener('install', () => {
-  self.skipWaiting();
+  // Never force-evict active parent sessions or clear IndexedDB/Firebase Auth persistence on SW install.
+  // Wait cleanly for natural navigation or an explicit KIDGUARD_SW_SKIP_WAITING message to avoid reload loops
+  // and preserve in-progress form edits.
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
+      // Preserve Firebase Auth IndexedDB, kidguard_sw_db, and offline state;
+      // only prune stale KidGuard static asset caches.
+      if (typeof caches !== 'undefined') {
+        const keys = await caches.keys();
+        await Promise.all(
+          keys
+            .filter((k) => k.startsWith('kidguard-static-') && k !== 'kidguard-static-v3.3.0')
+            .map((k) => caches.delete(k))
+        );
+      }
       const cfg = await loadSwConfig();
       if (cfg) initFirebaseMessagingIfNeeded(cfg);
       await self.clients.claim();
@@ -163,8 +175,33 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+async function clearSwConfigOnSignOut() {
+  try {
+    const db = await openConfigDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(CONFIG_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+    messagingInitialized = false;
+    activeProjectKey = '';
+  } catch {
+    // Ignore storage cleanup errors
+  }
+}
+
 self.addEventListener('message', (event) => {
   const msg = event.data;
+  if (msg && msg.type === 'KIDGUARD_SW_SKIP_WAITING') {
+    self.skipWaiting();
+    return;
+  }
+  if (msg && msg.type === 'KIDGUARD_CLEAR_SW_SENSITIVE_STATE') {
+    event.waitUntil(clearSwConfigOnSignOut());
+    return;
+  }
   if (msg && msg.type === 'KIDGUARD_SET_FIREBASE_CONFIG' && msg.config) {
     event.waitUntil(
       (async () => {

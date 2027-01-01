@@ -40,6 +40,9 @@ public partial class App : System.Windows.Application
     private WinForms.ToolStripMenuItem? _protectionMenuItem;
     private WinForms.ToolStripMenuItem? _uninstallMenuItem;
     private Drawing.Icon? _trayIcon;
+    private TrayIconFactory? _trayIconFactory;
+    private TrayVisualState? _lastTrayVisualState;
+    private DateTime _lastTrayToggleUtc = DateTime.MinValue;
 
     private LocalConfig _localConfig = null!;
     private FirebaseBridge? _firebaseBridge;
@@ -145,11 +148,19 @@ public partial class App : System.Windows.Application
         _firebaseBridge.DetailedServiceNotificationReceived += OnDetailedServiceNotificationReceived;
 #if KIDGUARD_INTERNAL_ONLY
         _firebaseBridge.StudyExamAiBlockStateChanged += OnStudyExamAiBlockStateChanged;
+        _firebaseBridge.StudyProtectionSnapshotUpdated += OnStudyProtectionSnapshotUpdated;
 #endif
         _firebaseBridge.GlobalConfigChanged += OnGlobalConfigUpdated;
 
-        _dailyStatsManager = new DailyStatsManager();
+        _dailyStatsManager = new DailyStatsManager(
+            durableStore: new DurableDailyHistoryStore(
+                _localConfig.DeviceId,
+                _localConfig.CloudFamilyUid),
+            protectedWriter: (record, legacyJson, isReset) =>
+                _firebaseBridge?.PersistProtectedHistoryViaService(record, legacyJson, isReset) ?? false);
         _dailyStatsManager.DateRolledOver += OnDailyStatsDateRolledOver;
+        StartGracefulFlushWatcher();
+        SystemEvents.SessionEnding += OnSystemSessionEnding;
         _offlineQueueService = new OfflineQueueService(KidGuardConstants.OfflineQueueTrayPath);
         _tabBlockedRecorder = new BlockedAccessRecorder(
             _localConfig,
@@ -300,32 +311,22 @@ public partial class App : System.Windows.Application
 
     private void InitializeNotifyIcon()
     {
-        _trayIcon = LoadAppTrayIcon();
+        _trayIconFactory = new TrayIconFactory();
+        _lastTrayVisualState = TrayVisualState.OfflineOrUnlinked;
+        _trayIcon = _trayIconFactory.GetIcon(TrayVisualState.OfflineOrUnlinked);
 
         var contextMenu = new WinForms.ContextMenuStrip();
 
-        _linkMenuItem = new WinForms.ToolStripMenuItem("Đăng nhập / Liên kết tài khoản")
-        {
-            Visible = true
-        };
-        _linkMenuItem.Click += (_, _) => Dispatcher.Invoke(() => _ = ShowLoginWindowFromUserActionAsync());
+        // 1. Mở KidGuard
+        var openItem = new WinForms.ToolStripMenuItem("Mở KidGuard");
+        openItem.Click += (_, _) => Dispatcher.Invoke(() => ShowStatusWindow(toggleIfVisible: false));
 
-        var statusItem = new WinForms.ToolStripMenuItem("Trạng thái");
-        statusItem.Click += (_, _) => Dispatcher.Invoke(ShowStatusWindow);
-
-        _requestWebApprovalMenuItem = new WinForms.ToolStripMenuItem("🙋 Xin bố/mẹ mở trang web vừa bị chặn");
+        // 2. Gửi yêu cầu
+        _requestWebApprovalMenuItem = new WinForms.ToolStripMenuItem("Gửi yêu cầu");
         _requestWebApprovalMenuItem.Click += (_, _) => Dispatcher.Invoke(() => _ = RequestRecentBlockedWebApprovalAsync());
 
-        var qrPairingItem = new WinForms.ToolStripMenuItem("Tạo mã QR ghép đôi");
-        qrPairingItem.Click += (_, _) => Dispatcher.Invoke(ShowQrPairingWindow);
-
-        _startupMenuItem = new WinForms.ToolStripMenuItem("Khởi động cùng Windows")
-        {
-            Checked = WindowsStartupManager.IsEnabled()
-        };
-        _startupMenuItem.Click += (_, _) => Dispatcher.Invoke(ToggleAutoStartup);
-
-        _parentModeMenuItem = new WinForms.ToolStripMenuItem("Chế độ Bố/mẹ dùng máy (Cần PIN)");
+        // 3. Chế độ bố mẹ (inactive: 30/60/120 phút; active: remaining + Kết thúc)
+        _parentModeMenuItem = new WinForms.ToolStripMenuItem("Chế độ bố mẹ");
         var parentMode30Item = new WinForms.ToolStripMenuItem("30 phút");
         parentMode30Item.Click += (_, _) => Dispatcher.Invoke(() => EnableParentModeFromTrayWithPin(30));
         var parentMode60Item = new WinForms.ToolStripMenuItem("60 phút");
@@ -336,25 +337,57 @@ public partial class App : System.Windows.Application
         _parentModeMenuItem.DropDownItems.Add(parentMode60Item);
         _parentModeMenuItem.DropDownItems.Add(parentMode120Item);
 
-        _disableParentModeMenuItem = new WinForms.ToolStripMenuItem("Tắt chế độ Bố/mẹ ngay")
+        _disableParentModeMenuItem = new WinForms.ToolStripMenuItem("Chế độ bố mẹ (Đang bật)")
         {
             Visible = false
         };
-        _disableParentModeMenuItem.Click += (_, _) => Dispatcher.Invoke(DisableParentModeFromTray);
+        var endParentModeItem = new WinForms.ToolStripMenuItem("Kết thúc chế độ bố mẹ");
+        endParentModeItem.Click += (_, _) => Dispatcher.Invoke(DisableParentModeFromTray);
+        _disableParentModeMenuItem.DropDownItems.Add(endParentModeItem);
 
-        _protectionMenuItem = new WinForms.ToolStripMenuItem("Mở khóa bảo vệ để gỡ/bảo trì (Cần PIN)");
+        // 4. Quản lý phụ huynh >
+        var parentManageMenu = new WinForms.ToolStripMenuItem("Quản lý phụ huynh");
+
+        _linkMenuItem = new WinForms.ToolStripMenuItem("Liên kết tài khoản")
+        {
+            Visible = true
+        };
+        _linkMenuItem.Click += (_, _) => Dispatcher.Invoke(() => _ = ShowLoginWindowFromUserActionAsync());
+
+        var qrPairingItem = new WinForms.ToolStripMenuItem("Tạo mã QR ghép đôi");
+        qrPairingItem.Click += (_, _) => Dispatcher.Invoke(ShowQrPairingWindow);
+
+        _startupMenuItem = new WinForms.ToolStripMenuItem("Khởi động cùng Windows")
+        {
+            Checked = WindowsStartupManager.IsEnabled()
+        };
+        _startupMenuItem.Click += (_, _) => Dispatcher.Invoke(ToggleAutoStartup);
+
+        var diagnosticsItem = new WinForms.ToolStripMenuItem("Chẩn đoán hệ thống");
+        diagnosticsItem.Click += (_, _) => Dispatcher.Invoke(() => ShowStatusWindow(toggleIfVisible: false));
+
+        _protectionMenuItem = new WinForms.ToolStripMenuItem("Bảo trì (Cần PIN)");
         _protectionMenuItem.Click += (_, _) => Dispatcher.Invoke(ToggleProtectionLock);
 
-        _uninstallMenuItem = new WinForms.ToolStripMenuItem("Gỡ cài đặt KidGuard")
+        _uninstallMenuItem = new WinForms.ToolStripMenuItem("Gỡ cài đặt")
         {
             Visible = false
         };
         _uninstallMenuItem.Click += (_, _) => Dispatcher.Invoke(LaunchUninstaller);
 
+        parentManageMenu.DropDownItems.Add(_linkMenuItem);
+        parentManageMenu.DropDownItems.Add(qrPairingItem);
+        parentManageMenu.DropDownItems.Add(_startupMenuItem);
+        parentManageMenu.DropDownItems.Add(diagnosticsItem);
+        parentManageMenu.DropDownItems.Add(_protectionMenuItem);
+        parentManageMenu.DropDownItems.Add(_uninstallMenuItem);
+
+        // 5. Kiểm tra cập nhật
         var checkUpdateItem = new WinForms.ToolStripMenuItem("Kiểm tra cập nhật");
         checkUpdateItem.Click += (_, _) => Dispatcher.Invoke(() => _ = CheckForUpdatesManuallyAsync());
 
-        var exitItem = new WinForms.ToolStripMenuItem("Thoát ứng dụng");
+        // 6. Thoát KidGuard
+        var exitItem = new WinForms.ToolStripMenuItem("Thoát KidGuard");
         exitItem.Click += (_, _) => Dispatcher.Invoke(PromptAndExit);
 
         contextMenu.Opening += (_, _) =>
@@ -363,29 +396,42 @@ public partial class App : System.Windows.Application
             RefreshParentModeMenuState();
             RefreshProtectionMenuState();
         };
-        contextMenu.Items.Add(_linkMenuItem);
-        contextMenu.Items.Add(statusItem);
+
+        // Strictly 6 visible top-level items (only one of _parentModeMenuItem / _disableParentModeMenuItem is visible)
+        contextMenu.Items.Add(openItem);
         contextMenu.Items.Add(_requestWebApprovalMenuItem);
-        contextMenu.Items.Add(qrPairingItem);
-        contextMenu.Items.Add(_startupMenuItem);
-        contextMenu.Items.Add(checkUpdateItem);
-        contextMenu.Items.Add(new WinForms.ToolStripSeparator());
         contextMenu.Items.Add(_parentModeMenuItem);
         contextMenu.Items.Add(_disableParentModeMenuItem);
-        contextMenu.Items.Add(_protectionMenuItem);
-        contextMenu.Items.Add(_uninstallMenuItem);
+        contextMenu.Items.Add(parentManageMenu);
+        contextMenu.Items.Add(checkUpdateItem);
         contextMenu.Items.Add(new WinForms.ToolStripSeparator());
         contextMenu.Items.Add(exitItem);
 
         _notifyIcon = new WinForms.NotifyIcon
         {
             Icon = _trayIcon,
-            Text = "KidGuard - Đang khởi động...",
+            Text = TrayIconFactory.BuildSafeTooltip("KidGuard • Đang khởi động..."),
             ContextMenuStrip = contextMenu,
             Visible = true
         };
 
-        _notifyIcon.DoubleClick += (_, _) => Dispatcher.Invoke(ShowStatusWindow);
+        // Single left-click toggles Quick Status Panel with debounce to prevent double-click collision
+        _notifyIcon.MouseClick += (_, e) =>
+        {
+            if (e.Button != WinForms.MouseButtons.Left)
+            {
+                return;
+            }
+
+            DateTime now = DateTime.UtcNow;
+            if ((now - _lastTrayToggleUtc).TotalMilliseconds < 250)
+            {
+                return;
+            }
+
+            _lastTrayToggleUtc = now;
+            Dispatcher.Invoke(() => ShowStatusWindow(toggleIfVisible: true));
+        };
     }
 
     private void InitializeActivityMonitor()
@@ -395,7 +441,12 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        _dailyStatsManager ??= new DailyStatsManager();
+        _dailyStatsManager ??= new DailyStatsManager(
+            durableStore: new DurableDailyHistoryStore(
+                _localConfig.DeviceId,
+                _localConfig.CloudFamilyUid),
+            protectedWriter: (record, legacyJson, isReset) =>
+                _firebaseBridge?.PersistProtectedHistoryViaService(record, legacyJson, isReset) ?? false);
         _activityMonitor = new ActivityMonitor(
             () => _firebaseBridge.CurrentConfig,
             () => _latestDeviceStatus,
@@ -414,6 +465,7 @@ public partial class App : System.Windows.Application
         _activityMonitor.PerAppLimitExceeded += OnPerAppLimitExceeded;
 #if KIDGUARD_INTERNAL_ONLY
         _activityMonitor.StudyExamAiTabBlocked += OnStudyExamAiTabBlocked;
+        _activityMonitor.UpdateStudyProtectionSnapshot(_firebaseBridge.LatestStudyProtection);
         _activityMonitor.SetStudyExamAiBlockActive(_firebaseBridge.IsStudyExamAiBlockActive);
 #endif
         _activityMonitor.Start();
@@ -753,6 +805,7 @@ public partial class App : System.Windows.Application
 
             if (_activityMonitor is not null)
             {
+                await HydrateDailyStatsFromCloudAsync().ConfigureAwait(false);
                 await SyncActivityToFirestoreAsync(_activityMonitor.GetCurrentSnapshot(), waitForGate: true).ConfigureAwait(false);
             }
         }
@@ -1341,6 +1394,7 @@ public partial class App : System.Windows.Application
         });
     }
 
+#if KIDGUARD_INTERNAL_ONLY
     private void OnStudyExamAiBlockStateChanged(bool active)
     {
         if (_isExiting)
@@ -1349,17 +1403,16 @@ public partial class App : System.Windows.Application
         }
 
         _activityMonitor?.SetStudyExamAiBlockActive(active);
-        if (active)
+    }
+
+    private void OnStudyProtectionSnapshotUpdated(StudyProtectionSnapshotDto snapshot)
+    {
+        if (_isExiting)
         {
-            Dispatcher.BeginInvoke(() =>
-            {
-                _notifyIcon?.ShowBalloonTip(
-                    5000,
-                    "📝 Đang làm bài trên KidStudy",
-                    "Tạm chặn các công cụ AI trong lúc con làm bài để con tự suy nghĩ nhé!",
-                    WinForms.ToolTipIcon.Info);
-            });
+            return;
         }
+
+        _activityMonitor?.UpdateStudyProtectionSnapshot(snapshot);
     }
 
     private void OnStudyExamAiTabBlocked(string aiLabel)
@@ -1373,11 +1426,12 @@ public partial class App : System.Windows.Application
         {
             _notifyIcon?.ShowBalloonTip(
                 5000,
-                "🛡️ Tạm chặn AI khi làm bài",
-                $"Con đang làm bài trên KidStudy nên tạm đóng công cụ AI ({aiLabel}). Hoàn thành bài xong sẽ mở lại nhé!",
-                WinForms.ToolTipIcon.Warning);
+                "🛡️ Đang hạn chế trợ lý AI",
+                "Con hãy tự suy nghĩ và hoàn thành bài trước nhé!",
+                WinForms.ToolTipIcon.Info);
         });
     }
+#endif
 
     private void ShowDownloadApprovalDialog(
         string requestType,
@@ -1724,6 +1778,9 @@ public partial class App : System.Windows.Application
         {
             DailyStatsSnapshot? daily = _dailyStatsManager?.GetSnapshot(5);
 
+            // Guard against pushing an empty/degraded local history map over Cloud before hydration completes.
+            bool allowWeeklyPush = _dailyStatsManager is null || !_dailyStatsManager.IsDegradedLoad;
+
             await _firebaseBridge.UpdateDeviceActivityAsync(
                 snapshot.CurrentApp,
                 snapshot.CurrentWindowTitle,
@@ -1735,8 +1792,10 @@ public partial class App : System.Windows.Application
                 dailyDate: daily?.DailyDate,
                 dailyTotalActiveSeconds: daily?.DailyTotalActiveSeconds,
                 dailyAppUsage: daily?.AppUsage,
-                weeklyUsage: daily?.WeeklyUsage,
-                weeklyHistory: daily?.WeeklyHistory);
+                weeklyUsage: allowWeeklyPush ? daily?.WeeklyUsage : null,
+                weeklyHistory: allowWeeklyPush ? daily?.WeeklyHistory : null);
+
+            await SyncPendingDailyStatsToCloudAsync().ConfigureAwait(false);
         }
         catch
         {
@@ -1813,10 +1872,222 @@ public partial class App : System.Windows.Application
             });
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _executedCommandIds = new(StringComparer.Ordinal);
+    private DateTime _lastDurableCloudSyncUtc = DateTime.MinValue;
+    private EventWaitHandle? _gracefulFlushEvent;
+    private RegisteredWaitHandle? _gracefulFlushRegistration;
+
+    private void StartGracefulFlushWatcher()
+    {
+        try
+        {
+            string eventName = KidGuardConstants.TrayGracefulFlushEventName;
+            try
+            {
+                _gracefulFlushEvent = new EventWaitHandle(false, EventResetMode.ManualReset, eventName);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                _gracefulFlushEvent = new EventWaitHandle(false, EventResetMode.ManualReset, @"Local\KidGuardTray_GracefulFlush");
+            }
+
+            _gracefulFlushRegistration = ThreadPool.RegisterWaitForSingleObject(
+                _gracefulFlushEvent,
+                (_, timedOut) =>
+                {
+                    if (timedOut || _isExiting)
+                    {
+                        return;
+                    }
+
+                    try
+                    {
+                        bool flushed = _dailyStatsManager is null
+                            || (_dailyStatsManager.FlushPendingFinalizedDays()
+                                && _dailyStatsManager.PendingFinalizedDaysCount == 0
+                                && _dailyStatsManager.LastDiskError is null);
+                        if (_dailyStatsManager is not null)
+                        {
+                            _dailyStatsManager.FlushOnShutdown();
+                            flushed = _dailyStatsManager.PendingFinalizedDaysCount == 0
+                                && _dailyStatsManager.LastDiskError is null;
+                        }
+
+                        // P0-01: ONLY signal GracefulFlushAck when data is durably persisted!
+                        if (!flushed)
+                        {
+                            return;
+                        }
+
+                        try
+                        {
+                            using var ack = EventWaitHandle.OpenExisting(KidGuardConstants.TrayGracefulFlushAckEventName);
+                            ack.Set();
+                        }
+                        catch
+                        {
+                            try
+                            {
+                                using var localAck = EventWaitHandle.OpenExisting(@"Local\KidGuardTray_GracefulFlushAck");
+                                localAck.Set();
+                            }
+                            catch
+                            {
+                                // Best-effort ack
+                            }
+                        }
+
+                        _ = Dispatcher.BeginInvoke(() =>
+                        {
+                            _isExiting = true;
+                            Shutdown(0);
+                        });
+                    }
+                    catch
+                    {
+                        // Ignore during shutdown
+                    }
+                },
+                state: null,
+                millisecondsTimeOutInterval: Timeout.Infinite,
+                executeOnlyOnce: true);
+        }
+        catch
+        {
+            // Non-fatal if OS rejects global event creation
+        }
+    }
+
+    private void OnSystemSessionEnding(object? sender, SessionEndingEventArgs e)
+    {
+        try
+        {
+            _dailyStatsManager?.FlushOnShutdown();
+        }
+        catch
+        {
+            // Best-effort flush before Windows logoff/shutdown
+        }
+    }
+
+    private async Task HydrateDailyStatsFromCloudAsync()
+    {
+        if (_firebaseBridge is null || _dailyStatsManager is null || !_localConfig.IsDeviceLinked)
+        {
+            return;
+        }
+
+        try
+        {
+            List<DurableDailyStatRecord> cloudDaily = [];
+            try
+            {
+                cloudDaily = await _firebaseBridge.GetDailyStatsRangeAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+                // Best-effort if older rules or offline
+            }
+
+            DeviceStatus? remoteStatus = _firebaseBridge.LatestDeviceStatus;
+            if (remoteStatus is null)
+            {
+                try
+                {
+                    (DeviceStatus? snap, bool exists) = await _firebaseBridge.GetDeviceStatusSnapshotAsync().ConfigureAwait(false);
+                    if (exists)
+                    {
+                        remoteStatus = snap;
+                    }
+                }
+                catch
+                {
+                    // Ignore transient failure
+                }
+            }
+
+            _dailyStatsManager.HydrateFromCloud(cloudDaily, remoteStatus?.WeeklyHistory);
+            await SyncPendingDailyStatsToCloudAsync(force: true).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Keep local history resilient on transient network errors
+        }
+    }
+
+    private async Task SyncPendingDailyStatsToCloudAsync(bool force = false)
+    {
+        if (_isExiting
+            || _firebaseBridge is null
+            || !_firebaseBridge.IsInitialized
+            || !_localConfig.IsDeviceLinked
+            || _dailyStatsManager is null)
+        {
+            return;
+        }
+
+        DateTime nowUtc = DateTime.UtcNow;
+        if (!force && (nowUtc - _lastDurableCloudSyncUtc) < TimeSpan.FromSeconds(45))
+        {
+            return;
+        }
+
+        _lastDurableCloudSyncUtc = nowUtc;
+        try
+        {
+            List<DurableDailyStatRecord> pending = _dailyStatsManager.GetPendingCloudSyncRecords(maxCount: 10);
+            foreach (DurableDailyStatRecord rec in pending)
+            {
+                if (_isExiting)
+                {
+                    break;
+                }
+
+                try
+                {
+                    bool ok = await _firebaseBridge.UpsertDailyStatAsync(rec).ConfigureAwait(false);
+                    if (ok)
+                    {
+                        _dailyStatsManager.MarkCloudDaySynced(rec.Date, rec.Revision);
+                    }
+                }
+                catch
+                {
+                    // Stop batch on first network failure and retry with backoff next cycle
+                    break;
+                }
+            }
+        }
+        catch
+        {
+            // Keep heartbeat resilient
+        }
+    }
+
     private async Task HandlePendingCommandAsync(DeviceCommand command)
     {
         if (_firebaseBridge is null || _isExiting || !_localConfig.IsDeviceLinked)
         {
+            return;
+        }
+
+        string effectiveCmdId = command.EffectiveCommandId;
+        if (!string.IsNullOrWhiteSpace(effectiveCmdId) && !_executedCommandIds.TryAdd(effectiveCmdId, 0))
+        {
+            return;
+        }
+
+        DateTime trustedUtcNow = NetworkTimeService.Instance.GetTrustedUtcNow();
+        if (command.IsExpiredAt(trustedUtcNow))
+        {
+            try
+            {
+                await _firebaseBridge.MarkCommandExpiredAsync(command.Id, "expired_before_execution").ConfigureAwait(false);
+            }
+            catch
+            {
+                // Best-effort mark expired
+            }
             return;
         }
 
@@ -1828,6 +2099,7 @@ public partial class App : System.Windows.Application
             case KidGuardConstants.CommandTypeGrant15:
             case KidGuardConstants.CommandTypeGrant30:
             case KidGuardConstants.CommandTypeGrantTime:
+            case KidGuardConstants.CommandTypeAddTodayQuota:
             {
                 int minutes = commandType switch
                 {
@@ -1837,6 +2109,8 @@ public partial class App : System.Windows.Application
                 };
 
                 bool useRewardBank = command.UseRewardBank == true;
+                bool isTodayQuotaOnly = string.Equals(commandType, KidGuardConstants.CommandTypeAddTodayQuota, StringComparison.Ordinal)
+                    || string.Equals(command.GrantTarget?.Trim(), "today_quota", StringComparison.OrdinalIgnoreCase);
                 string actor = string.IsNullOrWhiteSpace(command.ActedBy) ? "Bố/mẹ" : command.ActedBy.Trim();
                 int grantSeconds = minutes * 60;
 
@@ -1845,14 +2119,23 @@ public partial class App : System.Windows.Application
                 _requireCloseSawEntertainmentOpen = false;
 
                 // Persist daily bonus seconds first so ActivityMonitor immediately sees the updated daily quota.
-                // CRITICAL: NEVER deduct rewardBankMinutes on PC (Android deducts it atomically via Transaction).
+                // CRITICAL: NEVER deduct rewardBankMinutes on PC (Android/Web deducts it atomically via Transaction).
                 _dailyStatsManager?.AddDailyBonusSeconds(grantSeconds);
-                _activityMonitor?.AddBonusSeconds(grantSeconds);
+                if (!isTodayQuotaOnly)
+                {
+                    _activityMonitor?.AddBonusSeconds(grantSeconds);
+                }
+                else
+                {
+                    _activityMonitor?.ReevaluatePolicyLimits();
+                }
                 await _firebaseBridge.SetExtraTimeRequestedAtAsync(null);
 
                 string balloonTitle = useRewardBank
                     ? $"{actor} đã đổi {minutes} phút thưởng"
-                    : $"{actor} đã cho thêm {minutes} phút";
+                    : (isTodayQuotaOnly
+                        ? $"{actor} đã tăng hạn mức hôm nay thêm {minutes} phút"
+                        : $"{actor} đã cho thêm {minutes} phút");
                 string customMsg = command.Message?.Trim() ?? string.Empty;
                 string balloonBody = string.IsNullOrWhiteSpace(customMsg)
                     ? (useRewardBank
@@ -2840,10 +3123,18 @@ public partial class App : System.Windows.Application
         window.CloseFromCode();
     }
 
-    private void ShowStatusWindow()
+    private void ShowStatusWindow() => ShowStatusWindow(toggleIfVisible: false);
+
+    private void ShowStatusWindow(bool toggleIfVisible)
     {
         if (_firebaseBridge is null)
         {
+            return;
+        }
+
+        if (_statusWindow is not null && _statusWindow.IsVisible && toggleIfVisible)
+        {
+            _statusWindow.Hide();
             return;
         }
 
@@ -2865,6 +3156,8 @@ public partial class App : System.Windows.Application
             _dailyStatsManager?.GetSnapshot(5),
             _lastAuthState);
 
+        _statusWindow.PositionNearTray();
+
         if (!_statusWindow.IsVisible)
         {
             _statusWindow.Show();
@@ -2875,6 +3168,7 @@ public partial class App : System.Windows.Application
             _statusWindow.WindowState = WindowState.Normal;
         }
 
+        _statusWindow.PositionNearTray();
         _statusWindow.Activate();
     }
 
@@ -3351,6 +3645,7 @@ public partial class App : System.Windows.Application
                 _firebaseBridge.DetailedServiceNotificationReceived -= OnDetailedServiceNotificationReceived;
 #if KIDGUARD_INTERNAL_ONLY
                 _firebaseBridge.StudyExamAiBlockStateChanged -= OnStudyExamAiBlockStateChanged;
+                _firebaseBridge.StudyProtectionSnapshotUpdated -= OnStudyProtectionSnapshotUpdated;
 #endif
                 _firebaseBridge.GlobalConfigChanged -= OnGlobalConfigUpdated;
                 await _firebaseBridge.DisposeAsync();
@@ -3420,13 +3715,39 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        string safeText = text.Length > 63 ? text[..63] : text;
+        string safeText = TrayIconFactory.BuildSafeTooltip(text);
         Dispatcher.BeginInvoke(() =>
         {
             if (_notifyIcon is not null)
             {
                 _notifyIcon.Text = safeText;
             }
+        });
+    }
+
+    private void UpdateTrayVisualState(TrayVisualState state, string line1, string? line2 = null, string? line3 = null)
+    {
+        if (_notifyIcon is null)
+        {
+            return;
+        }
+
+        string tooltip = TrayIconFactory.BuildSafeTooltip(line1, line2, line3);
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_notifyIcon is null)
+            {
+                return;
+            }
+
+            if (_lastTrayVisualState != state && _trayIconFactory is not null)
+            {
+                _lastTrayVisualState = state;
+                _trayIcon = _trayIconFactory.GetIcon(state);
+                _notifyIcon.Icon = _trayIcon;
+            }
+
+            _notifyIcon.Text = tooltip;
         });
     }
 
@@ -3678,6 +3999,11 @@ public partial class App : System.Windows.Application
             if (_disableParentModeMenuItem is not null)
             {
                 _disableParentModeMenuItem.Visible = active;
+                if (active && _parentModeUntilUtc.HasValue)
+                {
+                    int remMin = Math.Max(0, (int)Math.Ceiling((_parentModeUntilUtc.Value - NetworkTimeService.Instance.GetTrustedUtcNow()).TotalMinutes));
+                    _disableParentModeMenuItem.Text = $"Chế độ bố mẹ (còn {remMin}p)";
+                }
             }
         };
 
@@ -3790,20 +4116,59 @@ public partial class App : System.Windows.Application
 
     private void UpdateDefaultTrayTooltip()
     {
-        if (IsParentModeActive() && _parentModeUntilUtc.HasValue)
+        DateTime trustedUtcNow = NetworkTimeService.Instance.GetTrustedUtcNow();
+        DateTime trustedLocalNow = NetworkTimeService.Instance.GetTrustedLocalNow();
+        bool isParentMode = IsParentModeActive();
+        bool isLinked = _localConfig.IsDeviceLinked && !string.IsNullOrWhiteSpace(_localConfig.DeviceId);
+        bool isOffline = _connectionStatus.Contains("Ngoại tuyến", StringComparison.OrdinalIgnoreCase)
+            || _connectionStatus.Contains("Chờ kết nối", StringComparison.OrdinalIgnoreCase);
+        bool isLocked = _latestDeviceStatus?.IsLockedByParent == true;
+        bool isStudy = _latestDeviceStatus?.FocusModeUntil.HasValue == true && trustedUtcNow < _latestDeviceStatus.FocusModeUntil.Value.ToDateTime()
+            || _latestDeviceStatus?.IsAutoFocusScheduleActive(trustedLocalNow) == true
+            || _latestDeviceStatus?.IsExamAllowlistModeActive(trustedUtcNow) == true;
+
+        ActivitySnapshot? snap = _activityMonitor?.GetCurrentSnapshot();
+        int effectiveLimit = snap is not null && snap.LimitSeconds > 0 ? snap.LimitSeconds + Math.Max(0, snap.BonusSeconds) : 0;
+        int? remainingSec = effectiveLimit > 0 && snap is not null ? Math.Max(0, effectiveLimit - snap.ActiveSeconds) : null;
+        bool isExhausted = remainingSec.HasValue && remainingSec.Value <= 0 && effectiveLimit > 0;
+        bool isLowTime = remainingSec.HasValue && remainingSec.Value > 0 && remainingSec.Value <= 300;
+        bool isBreak = snap is not null && snap.BreakSeconds > 0 && snap.ActiveSeconds > 0;
+
+        TrayVisualState state = TrayIconFactory.ResolveVisualState(
+            isLinked,
+            !isOffline,
+            isParentMode,
+            isLocked,
+            isStudy,
+            isExhausted,
+            isLowTime,
+            snap is not null && snap.ActiveSeconds > 0 && !isBreak,
+            isBreak);
+
+        if (isParentMode && _parentModeUntilUtc.HasValue)
         {
-            UpdateTrayTooltip($"KidGuard - Chế độ Phụ huynh đến {_parentModeUntilUtc.Value.ToLocalTime():HH:mm}");
+            UpdateTrayVisualState(
+                state,
+                "KidGuard • Chế độ bố mẹ",
+                $"Kết thúc lúc {_parentModeUntilUtc.Value.ToLocalTime():HH:mm}");
             return;
         }
 
-        if (_localConfig.IsDeviceLinked && !string.IsNullOrWhiteSpace(_localConfig.DeviceId))
+        if (!isLinked)
         {
-            UpdateTrayTooltip($"KidGuard - {_localConfig.DeviceName}");
+            UpdateTrayVisualState(state, "KidGuard • Chưa liên kết");
+            return;
         }
-        else
-        {
-            UpdateTrayTooltip("KidGuard - Chưa liên kết");
-        }
+
+        string line2 = isOffline
+            ? "Bảo vệ cục bộ vẫn hoạt động"
+            : (remainingSec.HasValue
+                ? $"Còn {Math.Max(0, remainingSec.Value / 60)} phút giải trí"
+                : _localConfig.DeviceName);
+        string? line3 = _latestDeviceStatus?.CurfewEnabled == true && !string.IsNullOrWhiteSpace(_latestDeviceStatus.CurfewStart)
+            ? $"Giờ ngủ {_latestDeviceStatus.CurfewStart}"
+            : null;
+        UpdateTrayVisualState(state, $"KidGuard • {TrayIconFactory.GetStateShortLabel(state)}", line2, line3);
     }
 
     private async Task SyncNetworkTimeAsync()
@@ -3912,12 +4277,26 @@ public partial class App : System.Windows.Application
     private void CleanupResources()
     {
         SystemEvents.SessionSwitch -= OnSystemSessionSwitch;
+        SystemEvents.SessionEnding -= OnSystemSessionEnding;
+        try
+        {
+            _gracefulFlushRegistration?.Unregister(null);
+            _gracefulFlushRegistration = null;
+            _gracefulFlushEvent?.Dispose();
+            _gracefulFlushEvent = null;
+        }
+        catch
+        {
+            // Ignore cleanup errors
+        }
+
         _startupCts?.Cancel();
         _startupCts?.Dispose();
         _startupCts = null;
 
         if (_dailyStatsManager is not null)
         {
+            _dailyStatsManager.FlushOnShutdown();
             _dailyStatsManager.DateRolledOver -= OnDailyStatsDateRolledOver;
         }
 
@@ -3962,7 +4341,11 @@ public partial class App : System.Windows.Application
             _uninstallMenuItem = null;
         }
 
-        _trayIcon?.Dispose();
+        _statusWindow?.CloseFromCode();
+        _statusWindow = null;
+
+        _trayIconFactory?.Dispose();
+        _trayIconFactory = null;
         _trayIcon = null;
 
         if (_singleInstanceMutex is not null)

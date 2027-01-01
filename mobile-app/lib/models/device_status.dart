@@ -186,6 +186,125 @@ class DailyHistoryEntry {
   }
 }
 
+/// Durable per-day usage record stored at `devices/{deviceId}/dailyStats/{yyyy-MM-dd}`.
+class DurableDailyStatRecord {
+  const DurableDailyStatRecord({
+    required this.date,
+    required this.deviceId,
+    this.familyUid,
+    this.schemaVersion = 2,
+    this.timeZoneId = '',
+    this.revision = 1,
+    this.authoritativeSource = 'pc',
+    this.activeSeconds = 0,
+    this.entertainmentSeconds = 0,
+    this.bonusSeconds = 0,
+    this.blockedCount = 0,
+    this.securityAlertCount = 0,
+    this.rewardMinutes = 0,
+    this.appUsage = const <String, int>{},
+    this.updatedAtUtc,
+    this.deletedAtUtc,
+    this.deletedBy,
+    this.isFromLegacyWeeklyHistory = false,
+  });
+
+  final String date;
+  final String deviceId;
+  final String? familyUid;
+  final int schemaVersion;
+  final String timeZoneId;
+  final int revision;
+  final String authoritativeSource;
+  final int activeSeconds;
+  final int entertainmentSeconds;
+  final int bonusSeconds;
+  final int blockedCount;
+  final int securityAlertCount;
+  final int rewardMinutes;
+  final Map<String, int> appUsage;
+  final DateTime? updatedAtUtc;
+  final DateTime? deletedAtUtc;
+  final String? deletedBy;
+  final bool isFromLegacyWeeklyHistory;
+
+  bool get isDeleted => deletedAtUtc != null;
+
+  factory DurableDailyStatRecord.fromFirestore(
+    String docId,
+    Map<String, dynamic> map, {
+    required String fallbackDeviceId,
+  }) {
+    final rawDate = map['date'];
+    final dateKey = (rawDate is String && rawDate.trim().length == 10)
+        ? rawDate.trim()
+        : docId.trim();
+    final appUsageRaw = map['appUsage'];
+    final parsedApps = <String, int>{};
+    if (appUsageRaw is Map) {
+      appUsageRaw.forEach((k, v) {
+        final name = k?.toString().trim() ?? '';
+        final sec = v is num ? v.toInt() : 0;
+        if (name.isNotEmpty && sec > 0) {
+          parsedApps[name] = sec;
+        }
+      });
+    }
+    return DurableDailyStatRecord(
+      date: dateKey,
+      deviceId: DeviceStatus._readString(map['deviceId'], fallback: fallbackDeviceId),
+      familyUid: DeviceStatus._readNullableString(map['familyUid']),
+      schemaVersion: DeviceStatus._readInt(map['schemaVersion']) > 0
+          ? DeviceStatus._readInt(map['schemaVersion'])
+          : 2,
+      timeZoneId: DeviceStatus._readString(map['timeZoneId']),
+      revision: DeviceStatus._readInt(map['revision']) > 0
+          ? DeviceStatus._readInt(map['revision'])
+          : 1,
+      authoritativeSource: DeviceStatus._readString(
+        map['authoritativeSource'],
+        fallback: 'pc',
+      ),
+      activeSeconds: DeviceStatus._readInt(map['activeSeconds']).clamp(0, 86400),
+      entertainmentSeconds:
+          DeviceStatus._readInt(map['entertainmentSeconds']).clamp(0, 86400),
+      bonusSeconds: DeviceStatus._readInt(map['bonusSeconds']).clamp(0, 86400),
+      blockedCount: DeviceStatus._readInt(map['blockedCount']).clamp(0, 100000),
+      securityAlertCount:
+          DeviceStatus._readInt(map['securityAlertCount']).clamp(0, 100000),
+      rewardMinutes: DeviceStatus._readInt(map['rewardMinutes']).clamp(0, 1440),
+      appUsage: Map<String, int>.unmodifiable(parsedApps),
+      updatedAtUtc: DeviceStatus._readTimestamp(map['updatedAtUtc']),
+      deletedAtUtc: DeviceStatus._readTimestamp(map['deletedAtUtc']),
+      deletedBy: DeviceStatus._readNullableString(map['deletedBy']),
+    );
+  }
+
+  Map<String, dynamic> toBackupMap() {
+    return <String, dynamic>{
+      'schemaVersion': schemaVersion,
+      'deviceId': deviceId,
+      if (familyUid != null && familyUid!.isNotEmpty) 'familyUid': familyUid,
+      'date': date,
+      'timeZoneId': timeZoneId,
+      'revision': revision,
+      'authoritativeSource': authoritativeSource,
+      'activeSeconds': activeSeconds,
+      'entertainmentSeconds': entertainmentSeconds,
+      'bonusSeconds': bonusSeconds,
+      'blockedCount': blockedCount,
+      'securityAlertCount': securityAlertCount,
+      'rewardMinutes': rewardMinutes,
+      'appUsage': appUsage,
+      if (updatedAtUtc != null)
+        'updatedAtUtc': updatedAtUtc!.toUtc().toIso8601String(),
+    };
+  }
+}
+
+/// Real config-application acknowledgement status for one PC.
+enum ConfigApplyState { applied, pending, unconfirmed, error }
+
 /// Recurring weekly Focus Mode ("Giờ học bài") schedule stored under "devices/{deviceId}.focusSchedules".
 class FocusScheduleItem {
   const FocusScheduleItem({
@@ -436,6 +555,13 @@ class DeviceStatus {
     this.examAllowlistMode = false,
     this.examModeUntilUtc,
     this.pendingApprovalRequests = const <ApprovalRequest>[],
+    this.pcVersion,
+    this.appliedConfigRevision,
+    this.appliedConfigAt,
+    this.appliedConfigError,
+    this.deviceTimezone,
+    this.dailyStatsSchemaVersion,
+    this.inheritGlobalSchedule,
   });
 
   final String deviceId;
@@ -482,6 +608,40 @@ class DeviceStatus {
   final bool examAllowlistMode;
   final DateTime? examModeUntilUtc;
   final List<ApprovalRequest> pendingApprovalRequests;
+  final String? pcVersion;
+  final int? appliedConfigRevision;
+  final DateTime? appliedConfigAt;
+  final String? appliedConfigError;
+  final String? deviceTimezone;
+  final int? dailyStatsSchemaVersion;
+  final bool? inheritGlobalSchedule;
+
+  /// Evaluates real config-application confirmation vs [globalConfigRevision].
+  /// Older PCs without `appliedConfigRevision` report [ConfigApplyState.unconfirmed].
+  ConfigApplyState configApplyState(int globalConfigRevision) {
+    if (appliedConfigError != null && appliedConfigError!.trim().isNotEmpty) {
+      return ConfigApplyState.error;
+    }
+    if (appliedConfigRevision == null) {
+      return ConfigApplyState.unconfirmed;
+    }
+    if (globalConfigRevision <= 0 ||
+        appliedConfigRevision! >= globalConfigRevision) {
+      return ConfigApplyState.applied;
+    }
+    return ConfigApplyState.pending;
+  }
+
+  /// Whether this device has its own custom limits or schedule overrides instead of inheriting global.
+  bool get hasCustomScheduleOverrides =>
+      customMaxContinuousMinutes != null ||
+      customResetBreakMinutes != null ||
+      dailyQuotaEnabled != null ||
+      customWeekdayQuotaMinutes != null ||
+      customWeekendQuotaMinutes != null ||
+      curfewEnabled ||
+      focusSchedules.isNotEmpty ||
+      perAppLimits.isNotEmpty;
 
   factory DeviceStatus.fromFirestore(
     DocumentSnapshot<Map<String, dynamic>> doc,
@@ -564,6 +724,15 @@ class DeviceStatus {
       pendingApprovalRequests: _readApprovalRequests(
         data['pendingApprovalRequests'],
       ),
+      pcVersion: _readNullableString(data['pcVersion']),
+      appliedConfigRevision: _readNullableInt(data['appliedConfigRevision']),
+      appliedConfigAt: _readTimestamp(data['appliedConfigAt']),
+      appliedConfigError: _readNullableString(data['appliedConfigError']),
+      deviceTimezone: _readNullableString(data['deviceTimezone']),
+      dailyStatsSchemaVersion: _readNullableInt(data['dailyStatsSchemaVersion']),
+      inheritGlobalSchedule: data['inheritGlobalSchedule'] is bool
+          ? data['inheritGlobalSchedule'] as bool
+          : null,
     );
   }
 

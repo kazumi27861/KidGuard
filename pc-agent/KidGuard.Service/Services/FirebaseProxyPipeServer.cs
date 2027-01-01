@@ -32,6 +32,7 @@ public sealed class FirebaseProxyPipeServer
     private readonly LocalDnsServer? _localDnsServer;
     private readonly Action<IReadOnlyList<DeviceCommand>>? _onPendingCommandsReceived;
     private readonly Func<bool>? _isStudyExamAiBlockActive;
+    private readonly Func<StudyProtectionSnapshotDto?>? _getStudyProtectionSnapshot;
 
     private readonly ConcurrentQueue<TrayNotificationDto> _trayNotifications = new();
     private readonly object _listenerSyncLock = new();
@@ -53,7 +54,8 @@ public sealed class FirebaseProxyPipeServer
         DownloadApprovalManager? downloadApprovalManager = null,
         LocalDnsServer? localDnsServer = null,
         Action<IReadOnlyList<DeviceCommand>>? onPendingCommandsReceived = null,
-        Func<bool>? isStudyExamAiBlockActive = null)
+        Func<bool>? isStudyExamAiBlockActive = null,
+        Func<StudyProtectionSnapshotDto?>? getStudyProtectionSnapshot = null)
     {
         _localConfig = localConfig ?? throw new ArgumentNullException(nameof(localConfig));
         _firebaseBridge = firebaseBridge ?? throw new ArgumentNullException(nameof(firebaseBridge));
@@ -65,6 +67,7 @@ public sealed class FirebaseProxyPipeServer
         _localDnsServer = localDnsServer;
         _onPendingCommandsReceived = onPendingCommandsReceived;
         _isStudyExamAiBlockActive = isStudyExamAiBlockActive;
+        _getStudyProtectionSnapshot = getStudyProtectionSnapshot;
     }
 
     /// <summary>
@@ -229,7 +232,8 @@ public sealed class FirebaseProxyPipeServer
                 IsInitialized = _firebaseBridge.IsInitialized,
                 IsCloudSharedMode = _firebaseBridge.IsCloudSharedMode,
                 Notifications = DrainNotifications(),
-                StudyExamAiBlockActive = _isStudyExamAiBlockActive?.Invoke() ?? false
+                StudyExamAiBlockActive = _isStudyExamAiBlockActive?.Invoke() ?? false,
+                StudyProtection = _getStudyProtectionSnapshot?.Invoke()
             };
         }
 
@@ -246,7 +250,8 @@ public sealed class FirebaseProxyPipeServer
                     : null,
                 DeviceDeleted = _firebaseBridge.IsDeviceDeletedRemotely,
                 Notifications = DrainNotifications(),
-                StudyExamAiBlockActive = _isStudyExamAiBlockActive?.Invoke() ?? false
+                StudyExamAiBlockActive = _isStudyExamAiBlockActive?.Invoke() ?? false,
+                StudyProtection = _getStudyProtectionSnapshot?.Invoke()
             };
         }
 
@@ -258,6 +263,11 @@ public sealed class FirebaseProxyPipeServer
         if (string.Equals(request.Op, FirebasePipeOp.GetRecentBlockedDomain, StringComparison.Ordinal))
         {
             return HandleGetRecentBlockedDomain(request);
+        }
+
+        if (string.Equals(request.Op, FirebasePipeOp.PersistProtectedHistory, StringComparison.Ordinal))
+        {
+            return HandlePersistProtectedHistory(request);
         }
 
         if (string.Equals(request.Op, FirebasePipeOp.Ping, StringComparison.Ordinal))
@@ -800,6 +810,62 @@ public sealed class FirebaseProxyPipeServer
                 case FirebasePipeOp.ApproveDomainAlways:
                     return await HandleApproveDomainAlwaysAsync(request, cancellationToken).ConfigureAwait(false);
 
+                case FirebasePipeOp.UpsertDailyStat:
+                {
+                    SyncLocalConfigForDevice(request.DeviceId, request.DeviceName, forceLinked: true);
+                    bool ok = request.DailyStatRecord is not null
+                        && await _firebaseBridge.UpsertDailyStatAsync(request.DailyStatRecord, cancellationToken).ConfigureAwait(false);
+                    return new FirebasePipeResponse
+                    {
+                        Success = ok,
+                        IsInitialized = true,
+                        BoolResult = ok
+                    };
+                }
+
+                case FirebasePipeOp.GetDailyStatsRange:
+                {
+                    SyncLocalConfigForDevice(request.DeviceId, request.DeviceName, forceLinked: true);
+                    List<DurableDailyStatRecord> records = await _firebaseBridge
+                        .GetDailyStatsRangeAsync(request.FromDate, request.ToDate, cancellationToken)
+                        .ConfigureAwait(false);
+                    return new FirebasePipeResponse
+                    {
+                        Success = true,
+                        IsInitialized = true,
+                        DailyStatRecords = records
+                    };
+                }
+
+                case FirebasePipeOp.AcknowledgeAppliedConfig:
+                {
+                    SyncLocalConfigForDevice(request.DeviceId, request.DeviceName, forceLinked: true);
+                    await _firebaseBridge
+                        .AcknowledgeAppliedConfigAsync(request.ConfigRevision ?? 0, request.ConfigError, cancellationToken)
+                        .ConfigureAwait(false);
+                    return new FirebasePipeResponse
+                    {
+                        Success = true,
+                        IsInitialized = true
+                    };
+                }
+
+                case FirebasePipeOp.MarkCommandExpired:
+                {
+                    SyncLocalConfigForDevice(request.DeviceId, request.DeviceName, forceLinked: true);
+                    if (!string.IsNullOrWhiteSpace(request.CommandId))
+                    {
+                        await _firebaseBridge
+                            .MarkCommandExpiredAsync(request.CommandId, request.CommandResult, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    return new FirebasePipeResponse
+                    {
+                        Success = true,
+                        IsInitialized = true
+                    };
+                }
+
                 default:
                     return new FirebasePipeResponse
                     {
@@ -1315,6 +1381,158 @@ public sealed class FirebaseProxyPipeServer
             _ => DateTime.SpecifyKind(dt, DateTimeKind.Utc)
         };
         return Timestamp.FromDateTime(utc);
+    }
+
+    private FirebasePipeResponse HandlePersistProtectedHistory(FirebasePipeRequest request)
+    {
+        try
+        {
+            string expectedDeviceId = _localConfig.DeviceId ?? string.Empty;
+            var store = new DurableDailyHistoryStore(
+                string.IsNullOrWhiteSpace(expectedDeviceId)
+                    ? (request.DailyStatRecord?.DeviceId ?? "unlinked")
+                    : expectedDeviceId,
+                _localConfig.CloudFamilyUid);
+
+            (bool ok, string? error) = ValidateAndPersistProtectedHistory(
+                expectedDeviceId,
+                _localConfig.CloudFamilyUid,
+                request.DailyStatRecord,
+                request.LegacyDailyStatsJson,
+                request.IsAuthorizedParentReset,
+                store,
+                KidGuardConstants.DailyStatsPath);
+
+            return new FirebasePipeResponse
+            {
+                Success = ok,
+                BoolResult = ok,
+                IsInitialized = _firebaseBridge.IsInitialized,
+                IsCloudSharedMode = _firebaseBridge.IsCloudSharedMode,
+                ErrorMessage = error
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "HandlePersistProtectedHistory failed.");
+            return BuildErrorPipeResponse(ex);
+        }
+    }
+
+    /// <summary>
+    /// Validates and atomically persists durable daily history and legacy daily_stats.json under the
+    /// privileged KidGuard.Service (SYSTEM) context so Standard Users cannot tamper with or delete history.
+    /// </summary>
+    public static (bool Success, string? ErrorMessage) ValidateAndPersistProtectedHistory(
+        string expectedDeviceId,
+        string? familyUid,
+        DurableDailyStatRecord? record,
+        string? legacyDailyStatsJson,
+        bool isAuthorizedParentReset,
+        DurableDailyHistoryStore durableStore,
+        string legacyStatsPath)
+    {
+        if (record is null)
+        {
+            return (false, "Missing dailyStatRecord payload.");
+        }
+
+        if (!DurableDailyHistoryStore.IsValidDateKey(record.Date))
+        {
+            return (false, $"Invalid date key '{record.Date}'.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(expectedDeviceId)
+            && !string.IsNullOrWhiteSpace(record.DeviceId)
+            && !string.Equals(expectedDeviceId.Trim(), record.DeviceId.Trim(), StringComparison.Ordinal))
+        {
+            return (false, "DeviceId mismatch rejected by protected history service.");
+        }
+
+        if (record.ActiveSeconds is < 0 or > 86400
+            || record.EntertainmentSeconds is < 0 or > 86400
+            || record.BonusSeconds is < 0 or > 86400
+            || record.BlockedCount is < 0 or > 100000
+            || record.SecurityAlertCount is < 0 or > 100000
+            || record.RewardMinutes is < 0 or > 100000)
+        {
+            return (false, "Daily stat counters out of valid bounds.");
+        }
+
+        // Anti-tamper check: refuse non-parent-authorized downgrades of recorded active time.
+        DurableDailyStatRecord? existing = durableStore.GetDay(record.Date);
+        if (!isAuthorizedParentReset && existing is not null && !existing.IsDeleted)
+        {
+            if (record.ActiveSeconds < existing.ActiveSeconds)
+            {
+                return (false, $"Rejected unauthorized downgrade of ActiveSeconds for {record.Date} ({record.ActiveSeconds} < {existing.ActiveSeconds}).");
+            }
+
+            if (record.BlockedCount < existing.BlockedCount)
+            {
+                return (false, $"Rejected unauthorized downgrade of BlockedCount for {record.Date} ({record.BlockedCount} < {existing.BlockedCount}).");
+            }
+        }
+
+        var cleanApps = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        if (record.AppUsage is not null)
+        {
+            foreach ((string app, int secs) in record.AppUsage)
+            {
+                if (!string.IsNullOrWhiteSpace(app) && secs is > 0 and <= 86400 && cleanApps.Count < 200)
+                {
+                    cleanApps[app.Trim()] = secs;
+                }
+            }
+        }
+
+        durableStore.UpsertAuthoritativePcDay(
+            record.Date,
+            record.ActiveSeconds,
+            record.EntertainmentSeconds,
+            record.BonusSeconds,
+            record.BlockedCount,
+            record.SecurityAlertCount,
+            record.RewardMinutes,
+            cleanApps);
+
+        if (!string.IsNullOrWhiteSpace(legacyDailyStatsJson))
+        {
+            // Verify JSON parses cleanly before atomically writing daily_stats.json
+            using JsonDocument _ = JsonDocument.Parse(legacyDailyStatsJson);
+
+            string? dir = Path.GetDirectoryName(legacyStatsPath);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            string tmpPath = legacyStatsPath + ".tmp";
+            string bakPath = legacyStatsPath + ".bak";
+            using (var fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            using (var sw = new StreamWriter(fs, Utf8NoBom))
+            {
+                sw.Write(legacyDailyStatsJson);
+                sw.Flush();
+                fs.Flush(flushToDisk: true);
+            }
+
+            // Read-back verification before replacing live daily_stats.json
+            using (JsonDocument __ = JsonDocument.Parse(File.ReadAllText(tmpPath, Utf8NoBom)))
+            {
+            }
+
+            if (File.Exists(legacyStatsPath))
+            {
+                File.Replace(tmpPath, legacyStatsPath, bakPath, ignoreMetadataErrors: true);
+            }
+            else
+            {
+                File.Move(tmpPath, legacyStatsPath, overwrite: true);
+            }
+        }
+
+        return (true, null);
     }
 
     private static PipeSecurity BuildPipeSecurity()

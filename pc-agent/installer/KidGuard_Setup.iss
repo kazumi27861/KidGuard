@@ -11,7 +11,7 @@
 [Setup]
 AppId={{8C9E5A3B-4E12-4F7D-9B21-6A5E0F3C1D84}
 AppName=KidGuard
-AppVersion=3.2.7
+AppVersion=3.3.0
 AppPublisher=KidGuard
 DefaultDirName={autopf}\KidGuard
 DisableWelcomePage=yes
@@ -26,9 +26,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\..\releases\PC
 #ifdef PUBLIC_BUILD
-OutputBaseFilename=KidGuard_Setup_Public_v3.2.7
+OutputBaseFilename=KidGuard_Setup_Public_v3.3.0
 #else
-OutputBaseFilename=KidGuard_Setup_v3.2.7
+OutputBaseFilename=KidGuard_Setup_v3.3.0
 #endif
 Compression=lzma2/ultra64
 SolidCompression=yes
@@ -69,8 +69,8 @@ Source: "embedded\firebase-admin.json"; DestDir: "{commonappdata}\KidGuard"; Des
 #endif
 
 [Run]
-Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\setup-actions.ps1"" -Action Install -DeviceName ""{code:GetDeviceName}"" -FirebaseKeyPath ""{code:GetFirebaseKeyPath}"" -InstallDir ""{app}"""; StatusMsg: "Đang cấu hình dịch vụ, bảo mật thư mục và DNS KidGuard..."; Flags: runhidden waituntilterminated; AfterInstall: RestoreLocalConfigAfterSilentUpgrade
-Filename: "{app}\KidGuard.Tray.exe"; StatusMsg: "Đang khởi động KidGuard..."; Flags: nowait runasoriginaluser
+Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\setup-actions.ps1"" -Action Install -DeviceName ""{code:GetDeviceName}"" -FirebaseKeyPath ""{code:GetFirebaseKeyPath}"" -InstallDir ""{app}"""; StatusMsg: "Đang cấu hình dịch vụ, bảo mật thư mục và DNS KidGuard..."; Flags: runhidden waituntilterminated; Check: CheckInstallNotAborted
+Filename: "{app}\KidGuard.Tray.exe"; StatusMsg: "Đang khởi động KidGuard..."; Flags: nowait runasoriginaluser; Check: CheckInstallNotAborted
 
 [UninstallRun]
 Filename: "schtasks.exe"; Parameters: "/Delete /TN ""KidGuardSystemWatchdog"" /F"; RunOnceId: "KidGuardDeleteSystemWatchdog"; Flags: runhidden waituntilterminated
@@ -86,8 +86,7 @@ var
   FirebaseKeyEdit: TNewEdit;
   BrowseKeyButton: TNewButton;
   AutoSkipConfigPage: Boolean;
-  HasLocalConfigBackup: Boolean;
-  LocalConfigBackupPath: string;
+  InstallAborted: Boolean;
 
 procedure BrowseKeyButtonClick(Sender: TObject);
 var
@@ -388,66 +387,77 @@ begin
   end;
 end;
 
+function CheckInstallNotAborted(): Boolean;
+begin
+  Result := not InstallAborted;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): string;
 var
+  ExecOk: Boolean;
+  ExecOkText: string;
   ResultCode: Integer;
   ScriptPath: string;
-  ExistingLocalConfig: string;
+  PreInstallArgs: string;
+  AbortMsg: string;
 begin
   Result := '';
-  HasLocalConfigBackup := False;
-  LocalConfigBackupPath := '';
+  InstallAborted := False;
+  AbortMsg := 'Không thể xác minh bản sao lưu dữ liệu. KidGuard đã dừng cập nhật để bảo vệ lịch sử sử dụng hiện tại.';
 
-  { Trong che do OTA im lang, sao luu local_config.json hien co de giu nguyen DeviceName, ConnectionMode, CloudFamilyUid }
-  if WizardSilent then
-  begin
-    ExistingLocalConfig := ExpandConstant('{commonappdata}\KidGuard\local_config.json');
-    if FileExists(ExistingLocalConfig) then
-    begin
-      LocalConfigBackupPath := ExpandConstant('{tmp}\local_config.ota.bak');
-      if FileCopy(ExistingLocalConfig, LocalConfigBackupPath, False) then
-      begin
-        HasLocalConfigBackup := True;
-        Log('WizardSilent: Da sao luu local_config.json hien co de giu nguyen sau khi nang cap.');
-      end;
-    end;
-  end;
-
+  // P0-02: Do NOT blindly copy local_config.json to a temp file and overwrite it back after Install.
+  // Centralized validation & verified backup recovery are handled exclusively by setup-actions.ps1.
   try
     ExtractTemporaryFile('setup-actions.ps1');
     ScriptPath := ExpandConstant('{tmp}\setup-actions.ps1');
-    Exec('powershell.exe', '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + ScriptPath + '" -Action PreInstall', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Log('PrepareToInstall PreInstall exit code: ' + IntToStr(ResultCode));
+    PreInstallArgs :=
+      '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' +
+      ScriptPath + '" -Action PreInstall -InstallDir "' +
+      ExpandConstant('{app}') + '" -TargetVersion "3.3.0"';
+    ResultCode := -1;
+    ExecOk := Exec('powershell.exe', PreInstallArgs, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    if ExecOk then ExecOkText := 'True' else ExecOkText := 'False';
+    Log('PrepareToInstall PreInstall ExecOk=' + ExecOkText + ', ResultCode=' + IntToStr(ResultCode));
+    if (not ExecOk) or (ResultCode <> 0) then
+    begin
+      InstallAborted := True;
+      Log('PrepareToInstall ABORTED: PreInstall failed (ExecOk=' + ExecOkText + ', ResultCode=' + IntToStr(ResultCode) + '). Refusing to continue upgrade without verified backup.');
+      Result := AbortMsg;
+      Exit;
+    end;
   except
-    Log('PrepareToInstall fallback sc/taskkill.');
-    Exec('sc.exe', 'stop KidGuardService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Sleep(1500);
-    Exec('taskkill.exe', '/IM KidGuard.Tray.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Sleep(500);
-    Exec('taskkill.exe', '/F /IM KidGuard.Tray.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Exec('taskkill.exe', '/F /IM KidGuard.Service.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Sleep(1000);
+    InstallAborted := True;
+    Log('PrepareToInstall EXCEPTION: ' + GetExceptionMessage + '. Refusing unsafe fallback kill/install without verified backup.');
+    Result := AbortMsg;
+    Exit;
   end;
 end;
 
-procedure RestoreLocalConfigAfterSilentUpgrade();
+procedure CurStepChanged(CurStep: TSetupStep);
 var
-  TargetLocalConfig: string;
+  ExecOk: Boolean;
+  ExecOkText: string;
   ResultCode: Integer;
+  VerifyArgs: string;
 begin
-  if (not WizardSilent) or (not HasLocalConfigBackup) then
-    Exit;
-
-  if (LocalConfigBackupPath = '') or (not FileExists(LocalConfigBackupPath)) then
-    Exit;
-
-  TargetLocalConfig := ExpandConstant('{commonappdata}\KidGuard\local_config.json');
-  if FileCopy(LocalConfigBackupPath, TargetLocalConfig, False) then
+  if (CurStep = ssDone) and (not InstallAborted) then
   begin
-    Log('WizardSilent: Da khoi phuc nguyen ven local_config.json sau khi nang cap OTA.');
-    Exec('sc.exe', 'stop KidGuardService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Sleep(800);
-    Exec('sc.exe', 'start KidGuardService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    VerifyArgs :=
+      '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' +
+      ExpandConstant('{app}\setup-actions.ps1') + '" -Action PostUpgradeVerify -InstallDir "' +
+      ExpandConstant('{app}') + '" -TargetVersion "3.3.0"';
+    ResultCode := -1;
+    ExecOk := Exec('powershell.exe', VerifyArgs, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    if ExecOk then ExecOkText := 'True' else ExecOkText := 'False';
+    Log('CurStepChanged(ssDone) PostUpgradeVerify ExecOk=' + ExecOkText + ', ResultCode=' + IntToStr(ResultCode));
+    if (not ExecOk) or (ResultCode <> 0) then
+    begin
+      InstallAborted := True;
+      if not WizardSilent then
+      begin
+        MsgBox('Cài đặt đã chép tệp nhưng bước xác minh dữ liệu sau nâng cấp (PostUpgradeVerify) chưa đạt. Vui lòng kiểm tra C:\ProgramData\KidGuard\logs\install.log. Bản sao lưu đã được giữ nguyên tại C:\ProgramData\KidGuard_Backups.', mbError, MB_OK);
+      end;
+    end;
   end;
 end;
 

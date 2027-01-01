@@ -57,6 +57,405 @@ class DeviceCommandSheets {
     }
   }
 
+  /// Single Plan B accordion menu (`⋮`) for one PC:
+  /// 1. Chế độ sử dụng (Học tập / Mùa thi / Bố mẹ dùng máy / Tạm ngắt Internet)
+  /// 2. Ngoại lệ hôm nay (Giờ ngủ / Miễn tối nay / Hủy ngoại lệ / Tăng hạn mức)
+  /// 3. Phút thưởng (1 dòng số dư + cộng/trừ/đổi)
+  /// 4. Đặt lại bộ đếm (không xóa lịch sử ngày)
+  /// 5. Quản lý thiết bị (Đổi tên / Gỡ liên kết — mặc định giữ lịch sử)
+  static Future<void> showDeviceActionsAccordionSheet(
+    BuildContext context, {
+    required DeviceStatus device,
+    required GlobalConfig config,
+    required VoidCallback onRename,
+    required VoidCallback onDelete,
+    ValueChanged<bool>? onSendingChanged,
+  }) async {
+    final now = DateTime.now();
+    String? expandedGroup;
+
+    String modeStatus() {
+      if (device.isInParentMode(now)) {
+        return 'Bố mẹ dùng máy (${device.remainingParentModeMinutes(now)}p)';
+      }
+      if (device.isInExamMode(now)) {
+        return 'Mùa thi (${device.remainingExamModeMinutes(now)}p)';
+      }
+      if (device.isInFocusMode(now)) {
+        return 'Học tập (${device.remainingFocusMinutes(now)}p)';
+      }
+      if (device.isInternetPaused(now)) {
+        return 'Ngắt Internet';
+      }
+      return 'Bình thường';
+    }
+
+    final activeOverride = device.activeTodayOverride(now);
+    final overrideStatus = activeOverride == null
+        ? 'Không có'
+        : (activeOverride.disableBedtimeToday
+              ? 'Miễn giờ ngủ tối nay'
+              : (activeOverride.bedtimeExtensionMinutes > 0
+                    ? 'Lùi giờ ngủ +${activeOverride.bedtimeExtensionMinutes}p'
+                    : 'Tăng hạn mức +${activeOverride.extraQuotaMinutes}p'));
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            Widget buildAccordionItem({
+              required String id,
+              required IconData icon,
+              required String title,
+              required String statusText,
+              required Widget body,
+            }) {
+              final isOpen = expandedGroup == id;
+              return Column(
+                children: [
+                  ListTile(
+                    leading: Icon(icon),
+                    title: Text(
+                      title,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      statusText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: Icon(
+                      isOpen
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                    ),
+                    onTap: () {
+                      setSheetState(() {
+                        expandedGroup = isOpen ? null : id;
+                      });
+                    },
+                  ),
+                  if (isOpen)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: body,
+                    ),
+                  const Divider(height: 1),
+                ],
+              );
+            }
+
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+                      child: Text(
+                        'Thao tác nhanh — ${device.deviceName}',
+                        style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    buildAccordionItem(
+                      id: 'modes',
+                      icon: Icons.school_rounded,
+                      title: 'Chế độ sử dụng',
+                      statusText: modeStatus(),
+                      body: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ActionChip(
+                            avatar: const Icon(Icons.menu_book_rounded, size: 18),
+                            label: Text(
+                              device.isInFocusMode(now)
+                                  ? 'Tắt Học tập'
+                                  : 'Học tập 60p',
+                            ),
+                            onPressed: () async {
+                              Navigator.of(sheetContext).pop();
+                              await FirestoreService.instance.setFocusMode(
+                                deviceId: device.deviceId,
+                                until: device.isInFocusMode(now)
+                                    ? null
+                                    : now.add(const Duration(minutes: 60)),
+                                actedBy: _currentRole(),
+                              );
+                            },
+                          ),
+                          ActionChip(
+                            avatar: const Icon(Icons.quiz_rounded, size: 18),
+                            label: Text(
+                              device.isInExamMode(now)
+                                  ? 'Tắt Mùa thi'
+                                  : 'Mùa thi 60p',
+                            ),
+                            onPressed: () async {
+                              Navigator.of(sheetContext).pop();
+                              await FirestoreService.instance.setExamAllowlistMode(
+                                deviceId: device.deviceId,
+                                enabled: !device.isInExamMode(now),
+                                untilUtc: device.isInExamMode(now)
+                                    ? null
+                                    : now.toUtc().add(const Duration(minutes: 60)),
+                                actedBy: _currentRole(),
+                              );
+                            },
+                          ),
+                          ActionChip(
+                            avatar: const Icon(
+                              Icons.supervisor_account_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              device.isInParentMode(now)
+                                  ? 'Tắt Bố mẹ dùng'
+                                  : 'Bố mẹ dùng 60p',
+                            ),
+                            onPressed: () async {
+                              Navigator.of(sheetContext).pop();
+                              await FirestoreService.instance.setParentMode(
+                                deviceId: device.deviceId,
+                                minutes: device.isInParentMode(now) ? 0 : 60,
+                                actedBy: _currentRole(),
+                              );
+                            },
+                          ),
+                          ActionChip(
+                            avatar: const Icon(Icons.wifi_off_rounded, size: 18),
+                            label: Text(
+                              device.isInternetPaused(now)
+                                  ? 'Mở lại Internet'
+                                  : 'Ngắt Internet 30p',
+                            ),
+                            onPressed: () async {
+                              Navigator.of(sheetContext).pop();
+                              await FirestoreService.instance.setPauseInternet(
+                                deviceId: device.deviceId,
+                                paused: !device.isInternetPaused(now),
+                                untilUtc: device.isInternetPaused(now)
+                                    ? null
+                                    : now.toUtc().add(const Duration(minutes: 30)),
+                                actedBy: _currentRole(),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    buildAccordionItem(
+                      id: 'override',
+                      icon: Icons.nightlight_round,
+                      title: 'Ngoại lệ hôm nay',
+                      statusText: overrideStatus,
+                      body: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ActionChip(
+                            label: const Text('Lùi giờ ngủ +30p'),
+                            onPressed: () async {
+                              Navigator.of(sheetContext).pop();
+                              await FirestoreService.instance.setTodayOverride(
+                                deviceId: device.deviceId,
+                                override: TodayOverride(
+                                  date: DateFormat('yyyy-MM-dd').format(now),
+                                  extraQuotaMinutes:
+                                      activeOverride?.extraQuotaMinutes ?? 0,
+                                  bedtimeExtensionMinutes: 30,
+                                  disableBedtimeToday: false,
+                                  updatedBy: _currentRole(),
+                                ),
+                                actedBy: _currentRole(),
+                              );
+                            },
+                          ),
+                          ActionChip(
+                            label: const Text('Miễn giờ ngủ tối nay'),
+                            onPressed: () async {
+                              Navigator.of(sheetContext).pop();
+                              await FirestoreService.instance.setTodayOverride(
+                                deviceId: device.deviceId,
+                                override: TodayOverride(
+                                  date: DateFormat('yyyy-MM-dd').format(now),
+                                  extraQuotaMinutes:
+                                      activeOverride?.extraQuotaMinutes ?? 0,
+                                  bedtimeExtensionMinutes: 0,
+                                  disableBedtimeToday: true,
+                                  updatedBy: _currentRole(),
+                                ),
+                                actedBy: _currentRole(),
+                              );
+                            },
+                          ),
+                          ActionChip(
+                            label: const Text('Tăng hạn mức hôm nay'),
+                            onPressed: () {
+                              Navigator.of(sheetContext).pop();
+                              showGrantTimeSheet(
+                                context,
+                                device,
+                                initialTarget: 'today_quota',
+                                onSendingChanged: onSendingChanged,
+                              );
+                            },
+                          ),
+                          if (activeOverride != null)
+                            ActionChip(
+                              label: const Text('Hủy ngoại lệ'),
+                              onPressed: () async {
+                                Navigator.of(sheetContext).pop();
+                                await FirestoreService.instance.setTodayOverride(
+                                  deviceId: device.deviceId,
+                                  override: null,
+                                  actedBy: _currentRole(),
+                                );
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                    buildAccordionItem(
+                      id: 'rewards',
+                      icon: Icons.stars_rounded,
+                      title: 'Phút thưởng',
+                      statusText: 'Số dư hiện có: ${device.rewardBankMinutes} phút',
+                      body: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ActionChip(
+                            label: const Text('+5 phút'),
+                            onPressed: () async {
+                              Navigator.of(sheetContext).pop();
+                              await FirestoreService.instance.adjustRewardBank(
+                                deviceId: device.deviceId,
+                                deltaMinutes: 5,
+                                reason: 'Thưởng thêm',
+                                actedBy: _currentRole(),
+                              );
+                            },
+                          ),
+                          ActionChip(
+                            label: const Text('+15 phút'),
+                            onPressed: () async {
+                              Navigator.of(sheetContext).pop();
+                              await FirestoreService.instance.adjustRewardBank(
+                                deviceId: device.deviceId,
+                                deltaMinutes: 15,
+                                reason: 'Thưởng thêm',
+                                actedBy: _currentRole(),
+                              );
+                            },
+                          ),
+                          if (device.rewardBankMinutes >= 5)
+                            ActionChip(
+                              label: const Text('-5 phút'),
+                              onPressed: () async {
+                                Navigator.of(sheetContext).pop();
+                                await FirestoreService.instance.adjustRewardBank(
+                                  deviceId: device.deviceId,
+                                  deltaMinutes: -5,
+                                  reason: 'Điều chỉnh',
+                                  actedBy: _currentRole(),
+                                );
+                              },
+                            ),
+                          if (device.rewardBankMinutes > 0)
+                            ActionChip(
+                              label: const Text('Đổi sang giờ chơi'),
+                              onPressed: () {
+                                Navigator.of(sheetContext).pop();
+                                showGrantTimeSheet(
+                                  context,
+                                  device,
+                                  onSendingChanged: onSendingChanged,
+                                );
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                    buildAccordionItem(
+                      id: 'reset',
+                      icon: Icons.restart_alt_rounded,
+                      title: 'Đặt lại bộ đếm phiên',
+                      statusText: 'Đưa bộ đếm phiên về 0 (giữ nguyên lịch sử ngày)',
+                      body: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FilledButton.tonalIcon(
+                          icon: const Icon(Icons.restart_alt_rounded),
+                          label: const Text('Xác nhận đặt lại bộ đếm'),
+                          onPressed: () async {
+                            Navigator.of(sheetContext).pop();
+                            await sendCommand(
+                              context,
+                              device: device,
+                              type: 'RESET_TIMER',
+                              lastActionSummary:
+                                  '${_currentRole()} vừa đặt lại bộ đếm lúc ${_clockNow()}',
+                              successMessage:
+                                  'Đã gửi lệnh đặt lại bộ đếm tới ${device.deviceName}',
+                              onSendingChanged: onSendingChanged,
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    buildAccordionItem(
+                      id: 'manage',
+                      icon: Icons.settings_applications_rounded,
+                      title: 'Quản lý thiết bị',
+                      statusText:
+                          'ID: ${device.deviceId}${device.pcVersion != null ? ' • PC v${device.pcVersion}' : ''}',
+                      body: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.edit_rounded, size: 18),
+                            label: const Text('Đổi tên máy'),
+                            onPressed: () {
+                              Navigator.of(sheetContext).pop();
+                              onRename();
+                            },
+                          ),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.coral,
+                            ),
+                            icon: const Icon(Icons.link_off_rounded, size: 18),
+                            label: const Text('Gỡ liên kết (giữ lịch sử)'),
+                            onPressed: () {
+                              Navigator.of(sheetContext).pop();
+                              onDelete();
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   static Future<bool> showRenameDialog(
     BuildContext context,
     DeviceStatus device,
@@ -135,18 +534,28 @@ class DeviceCommandSheets {
     BuildContext context,
     DeviceStatus device, {
     ValueChanged<bool>? onSendingChanged,
+    String initialTarget = 'use_now',
   }) async {
-    const presets = <int>[5, 10, 15, 20, 30, 45, 60];
+    const presets = <int>[5, 15, 30, 60];
     final minutesController = TextEditingController(text: '15');
     final messageController = TextEditingController();
     int? parsedMinutes = 15;
     String? minutesError;
     bool useRewardBank = false;
+    String grantTarget =
+        initialTarget == 'today_quota' ? 'today_quota' : 'use_now';
     final hasRewardBank = device.rewardBankMinutes > 0;
+    final currentUsedMin = (device.dailyTotalActiveSeconds / 60).floor();
+    final currentBonusMin = (device.bonusSeconds / 60).floor();
 
     final result =
         await showModalBottomSheet<
-          ({int minutes, String message, bool useRewardBank})
+          ({
+            int minutes,
+            String message,
+            bool useRewardBank,
+            String grantTarget,
+          })
         >(
           context: context,
           isScrollControlled: true,
@@ -168,6 +577,7 @@ class DeviceCommandSheets {
                     parsedMinutes! >= 1 &&
                     parsedMinutes! <= 180 &&
                     hasEnoughBank;
+                final previewAdd = parsedMinutes ?? 0;
 
                 return Padding(
                   padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + viewInsets),
@@ -177,9 +587,54 @@ class DeviceCommandSheets {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          'Cho thêm giờ — ${device.deviceName}',
+                          'Thêm giờ — ${device.deviceName}',
                           style: Theme.of(context).textTheme.titleLarge
                               ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Mục đích thêm giờ:',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 8),
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment<String>(
+                              value: 'use_now',
+                              icon: Icon(Icons.play_arrow_rounded, size: 18),
+                              label: Text('Dùng ngay'),
+                            ),
+                            ButtonSegment<String>(
+                              value: 'today_quota',
+                              icon: Icon(Icons.today_rounded, size: 18),
+                              label: Text('Tăng hạn mức hôm nay'),
+                            ),
+                          ],
+                          selected: <String>{grantTarget},
+                          onSelectionChanged: (selection) {
+                            if (selection.isNotEmpty) {
+                              setSheetState(() {
+                                grantTarget = selection.first;
+                              });
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest
+                                .withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            grantTarget == 'today_quota'
+                                ? 'Đã dùng hôm nay: $currentUsedMin phút • Thưởng hiện tại: +$currentBonusMin phút → Sau khi lưu: +${currentBonusMin + previewAdd} phút.\nLưu ý: Không tự động dời giờ đi ngủ.'
+                                : 'Thêm ngay $previewAdd phút vào phiên đang dùng (và tổng hôm nay +$previewAdd phút).\nLưu ý: Không tự động dời giờ đi ngủ.',
+                            style: const TextStyle(fontSize: 12.5, height: 1.35),
+                          ),
                         ),
                         const SizedBox(height: 12),
                         const Text(
@@ -261,7 +716,7 @@ class DeviceCommandSheets {
                                 color: AppColors.amber,
                               ),
                               title: Text(
-                                'Trừ vào Ngân hàng phút thưởng (đang có ${device.rewardBankMinutes} phút)',
+                                'Trừ vào Phút thưởng (đang có ${device.rewardBankMinutes} phút, chỉ trừ 1 lần)',
                                 style: const TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w600,
@@ -283,7 +738,7 @@ class DeviceCommandSheets {
                           decoration: const InputDecoration(
                             labelText: 'Lời nhắn kèm theo (không bắt buộc)',
                             hintText:
-                                'Ví dụ: Xem thêm 20 phút rồi đi tắm nhé con!',
+                                'Ví dụ: Xem thêm 15 phút rồi đi ngủ nhé con!',
                             border: OutlineInputBorder(),
                           ),
                         ),
@@ -295,6 +750,7 @@ class DeviceCommandSheets {
                                     minutes: parsedMinutes!,
                                     message: messageController.text.trim(),
                                     useRewardBank: useRewardBank,
+                                    grantTarget: grantTarget,
                                   ));
                                 }
                               : null,
@@ -305,9 +761,11 @@ class DeviceCommandSheets {
                           label: Text(
                             isValid
                                 ? (useRewardBank
-                                      ? 'Đổi $parsedMinutes phút từ Ngân hàng thưởng'
-                                      : 'Xác nhận cho thêm $parsedMinutes phút')
-                                : 'Xác nhận cho thêm giờ',
+                                      ? 'Đổi $parsedMinutes phút thưởng'
+                                      : (grantTarget == 'today_quota'
+                                            ? 'Tăng hạn mức hôm nay +$parsedMinutes phút'
+                                            : 'Xác nhận cho thêm $parsedMinutes phút'))
+                                : 'Xác nhận thêm giờ',
                           ),
                         ),
                       ],
@@ -335,6 +793,7 @@ class DeviceCommandSheets {
         message: result.message,
         actedBy: _currentRole(),
         useRewardBank: result.useRewardBank,
+        grantTarget: result.grantTarget,
       );
       if (!context.mounted) {
         return true;
@@ -343,8 +802,10 @@ class DeviceCommandSheets {
         SnackBar(
           content: Text(
             result.useRewardBank
-                ? 'Đã đổi ${result.minutes} phút từ Ngân hàng thưởng cho ${device.deviceName}'
-                : 'Đã cho ${device.deviceName} thêm ${result.minutes} phút',
+                ? 'Đã đổi ${result.minutes} phút từ Phút thưởng cho ${device.deviceName}'
+                : (result.grantTarget == 'today_quota'
+                      ? 'Đã tăng hạn mức hôm nay +${result.minutes} phút cho ${device.deviceName}'
+                      : 'Đã cho ${device.deviceName} thêm ${result.minutes} phút dùng ngay'),
           ),
         ),
       );

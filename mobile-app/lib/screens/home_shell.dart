@@ -11,7 +11,7 @@ import 'rules_screen.dart';
 import 'settings_screen.dart';
 
 /// Main 3-tab Material 3 navigation shell with floating pill navigation bar:
-/// 1. Trang chủ, 2. Quy định, 3. Cài đặt.
+/// 1. Trang chủ, 2. Bảo vệ, 3. Cài đặt.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -22,7 +22,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   static const List<String> _titles = <String>[
     'Trang chủ',
-    'Quy định',
+    'Bảo vệ',
     'Cài đặt',
   ];
 
@@ -33,9 +33,9 @@ class _HomeShellState extends State<HomeShell> {
       selectedIcon: Icons.home_rounded,
     ),
     _NavDestinationData(
-      label: 'Quy định',
-      icon: Icons.tune_outlined,
-      selectedIcon: Icons.tune_rounded,
+      label: 'Bảo vệ',
+      icon: Icons.shield_outlined,
+      selectedIcon: Icons.shield_rounded,
     ),
     _NavDestinationData(
       label: 'Cài đặt',

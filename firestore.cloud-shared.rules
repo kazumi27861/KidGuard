@@ -1,0 +1,866 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — KidGuard Cloud Shared Mode (v3.3.0)
+// ===============================================================
+//
+// Deployment Target:
+//   - Dedicated rules file for multi-tenant `cloud_shared` Firebase projects.
+//   - ONLY permits tenant-scoped paths under `/families/{familyUid}/...` where
+//     `isFamilyOwner(familyUid)` (verified non-anonymous Firebase Auth user with
+//     `request.auth.uid == familyUid`).
+//   - Explicitly DENIES all root paths (`/config/{doc=**}`, `/devices/{doc=**}`,
+//     `/blocked_logs/{doc=**}`) and defaults to deny-all everywhere else so
+//     root-level collections can NEVER weaken multi-tenant isolation.
+//   - NEVER trusts any client-supplied `connectionMode` field for authorization.
+//   - No public or unauthenticated access is permitted anywhere.
+//
+// Collection: families/{familyUid}/config
+// Document ID: global (singleton: /families/{familyUid}/config/global)
+// Fields (all optional on create/update to support merge writes, strictly typed):
+//   - maxContinuousMinutes: int (1..1440)
+//   - resetBreakMinutes: int (1..1440)
+//   - parentPinHash: string (empty or 64-char SHA-256 hex)
+//   - monitoredGames: list<string> (max 500 items)
+//   - monitoredWebKeywords: list<string> (max 500 items)
+//   - customBlockedDomains: list<string> (max 2000 items)
+//   - parentFcmTokens: list<string> (max 50 items)
+//   - blocklistSources: list<map> (max 50 items)
+//   - blockedDomainKeywords: list<string> (max 1000 items)
+//   - blockedTitleKeywords: list<string> (max 1000 items)
+//   - whitelistDomainKeywords: list<string> (max 1000 items)
+//   - whitelistTitleKeywords: list<string> (max 1000 items)
+//   - educationalYoutubeKeywords: list<string> (max 1000 items)
+//   - enforceSafeSearch: bool
+//   - enforceYoutubeRestrictedMode: bool
+//   - blockIncognito: bool
+//   - blockVpn: bool
+//   - blockVpnAndProxy: bool
+//   - blockExtraBrowsers: bool
+//   - blockUntrustedDownloadsExe: bool
+//   - eyeCareEnabled: bool
+//   - dailyQuotaEnabled: bool
+//   - weekdayDailyLimitMinutes: int (0..1440)
+//   - weekendDailyLimitMinutes: int (0..1440)
+//   - weekdayDailyQuotaMinutes: int (0..1440)
+//   - weekendDailyQuotaMinutes: int (0..1440)
+//   - autoUpdatePc: bool
+//   - parentTotpSecret: string or null (empty or Base32 ^[A-Z2-7=]{8,128}$)
+//   - requireOneTimeCodeOnPc: bool
+//   - alwaysAllowedApps: list<string> (max 200 items)
+//   - blockedServices: list<string> (max 50 items)
+//   - examAllowedDomains: list<string> (max 500 items)
+//   - experimentalAuditOnlyMode: bool
+//   - experimentalAgreementMode: bool
+//   - configRevision: int (>= 0)
+//   - youtubeMode: string or null ('' | 'allow' | 'educational_only' | 'block')
+//   - gameMode: string or null ('' | 'allow' | 'quota' | 'block_list')
+//   - aiMode: string or null ('' | 'allow' | 'block_in_study' | 'block_in_exam' | 'block_listed')
+//   - protectionPreset: string or null ('' | 'basic' | 'strict' | 'custom')
+//   - globalCurfewEnabled: bool
+//   - globalCurfewStart: string ('' or HH:MM 24h) or null
+//   - globalCurfewEnd: string ('' or HH:MM 24h) or null
+//   - globalWeekendCurfewStart: string ('' or HH:MM 24h) or null
+//   - globalWeekendCurfewEnd: string ('' or HH:MM 24h) or null
+//   - globalCurfewAction: string or null ('' | 'LOCK_SCREEN' | 'SHUTDOWN')
+//   - globalFocusSchedules: list<map> (max 30 items, nullable)
+//   - ownerUid: string or null (max 128 chars; schema parity only, never overrides familyUid auth)
+//   - authorizedParentUids: list<string> or null (max 10 UIDs; schema parity only, never overrides familyUid auth)
+//
+// Collection: families/{familyUid}/devices
+// Document ID: {deviceId} (PC Agent + Parent share verified familyUid auth)
+// Fields:
+//   - deviceId: string (1..128 chars, MUST equal path {deviceId} if present)
+//   - Telemetry & stats fields (strictly typed and size-bounded)
+//   - Parent-controlled settings fields (strictly typed and size-bounded)
+//
+// Subcollection: families/{familyUid}/devices/{deviceId}/commands
+// Document ID: {commandId}
+// Requires parent device doc to exist (via existsAfter) on create.
+//
+// Subcollection: families/{familyUid}/devices/{deviceId}/dailyStats
+// Document ID: {dateKey} (strict YYYY-MM-DD with valid month 01-12 and day 01-31)
+// Requires parent device doc to exist (via existsAfter) on create/update,
+// `deviceId` (if non-empty) == {deviceId}, `familyUid` (if non-null) == {familyUid}.
+//
+// Collection: families/{familyUid}/blocked_logs
+// Document ID: {logId} (immutable once created; 5 required fields)
+//
+// Collection: families/{familyUid}/agreementRequests
+// Document ID: {requestId} (Agreement Mode proposals; strictly typed + state transition validated)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the caller is the verified non-anonymous owner (parent or linked PC)
+    // of the specified multi-tenant family scope
+    function isFamilyOwner(familyUid) {
+      return isAuthenticated() &&
+             request.auth.token.firebase.sign_in_provider != 'anonymous' &&
+             request.auth.uid == familyUid;
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that protected/immutable fields were not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate an optional list field (if present, must be a list within maxSize)
+    function isValidOptionalList(data, field, maxSize) {
+      return !(field in data) ||
+             (data[field] is list && data[field].size() <= maxSize);
+    }
+
+    // Validate an optional boolean field
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    // Validate an optional nullable boolean field
+    function isValidOptionalNullableBool(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] is bool;
+    }
+
+    // Validate an optional integer field within [minVal, maxVal]
+    function isValidOptionalInt(data, field, minVal, maxVal) {
+      return !(field in data) ||
+             (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    // Validate an optional nullable integer field within [minVal, maxVal]
+    function isValidOptionalNullableInt(data, field, minVal, maxVal) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    // Validate an optional string field within [minLen, maxLen]
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+             (data[field] is string &&
+              data[field].size() >= minLen &&
+              data[field].size() <= maxLen);
+    }
+
+    // Validate an optional nullable timestamp field
+    function isValidOptionalNullableTimestamp(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] is timestamp;
+    }
+
+    // Validate an optional nullable string field within [0, maxLen]
+    function isValidOptionalNullableString(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // Validate an optional nullable string enum field
+    function isValidOptionalNullableEnum(data, field, allowed) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field] in allowed);
+    }
+
+    // Validate an optional nullable 24-hour HH:MM time string (or empty string)
+    function isValidOptionalNullableTime(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string &&
+              data[field].size() <= 5 &&
+              (data[field].size() == 0 ||
+               data[field].matches('^([01]?[0-9]|2[0-3]):[0-5][0-9]$')));
+    }
+
+    // Validate strict YYYY-MM-DD calendar date document ID (valid month 01-12 & month-specific day 01-31)
+    function isValidDateKey(dateKey) {
+      return dateKey is string &&
+             dateKey.matches('^[0-9]{4}-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|[12][0-9]))$');
+    }
+
+    // Validate optional nullable Base32 TOTP secret
+    function isValidOptionalNullableTotpSecret(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string &&
+              data[field].size() <= 128 &&
+              (data[field].size() == 0 ||
+               data[field].matches('^[A-Z2-7=]{8,128}$')));
+    }
+
+    // Validate optional SHA-256 hex PIN hash (or empty string if unset)
+    function isValidOptionalPinHash(data, field) {
+      return !(field in data) ||
+             (data[field] is string &&
+              (data[field].size() == 0 ||
+               (data[field].size() == 64 &&
+                data[field].matches('^[a-fA-F0-9]{64}$'))));
+    }
+
+    // Validate a single UID string element (1..128 chars)
+    function isValidUidEntry(val) {
+      return val is string && val.size() >= 1 && val.size() <= 128;
+    }
+
+    // Validate optional nullable authorizedParentUids list (max 10 non-empty UID strings)
+    function isValidAuthorizedParentUids(val) {
+      return val == null ||
+             (val is list &&
+              val.size() <= 10 &&
+              (val.size() <= 0 || isValidUidEntry(val[0])) &&
+              (val.size() <= 1 || isValidUidEntry(val[1])) &&
+              (val.size() <= 2 || isValidUidEntry(val[2])) &&
+              (val.size() <= 3 || isValidUidEntry(val[3])) &&
+              (val.size() <= 4 || isValidUidEntry(val[4])) &&
+              (val.size() <= 5 || isValidUidEntry(val[5])) &&
+              (val.size() <= 6 || isValidUidEntry(val[6])) &&
+              (val.size() <= 7 || isValidUidEntry(val[7])) &&
+              (val.size() <= 8 || isValidUidEntry(val[8])) &&
+              (val.size() <= 9 || isValidUidEntry(val[9])));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    // Validate families/{familyUid}/config/global document on both create and update
+    function isValidGlobalConfig(data) {
+      return hasOnlyAllowedFields([
+               'maxContinuousMinutes',
+               'resetBreakMinutes',
+               'parentPinHash',
+               'monitoredGames',
+               'monitoredWebKeywords',
+               'customBlockedDomains',
+               'parentFcmTokens',
+               'blocklistSources',
+               'blockedDomainKeywords',
+               'blockedTitleKeywords',
+               'whitelistDomainKeywords',
+               'whitelistTitleKeywords',
+               'educationalYoutubeKeywords',
+               'enforceSafeSearch',
+               'enforceYoutubeRestrictedMode',
+               'blockIncognito',
+               'blockVpn',
+               'blockVpnAndProxy',
+               'blockExtraBrowsers',
+               'blockUntrustedDownloadsExe',
+               'eyeCareEnabled',
+               'dailyQuotaEnabled',
+               'weekdayDailyLimitMinutes',
+               'weekendDailyLimitMinutes',
+               'weekdayDailyQuotaMinutes',
+               'weekendDailyQuotaMinutes',
+               'autoUpdatePc',
+               'parentTotpSecret',
+               'requireOneTimeCodeOnPc',
+               'alwaysAllowedApps',
+               'blockedServices',
+               'examAllowedDomains',
+               'experimentalAuditOnlyMode',
+               'experimentalAgreementMode',
+               'configRevision',
+               'youtubeMode',
+               'gameMode',
+               'aiMode',
+               'protectionPreset',
+               'globalCurfewEnabled',
+               'globalCurfewStart',
+               'globalCurfewEnd',
+               'globalWeekendCurfewStart',
+               'globalWeekendCurfewEnd',
+               'globalCurfewAction',
+               'globalFocusSchedules',
+               'ownerUid',
+               'authorizedParentUids'
+             ]) &&
+             isValidOptionalInt(data, 'maxContinuousMinutes', 1, 1440) &&
+             isValidOptionalInt(data, 'resetBreakMinutes', 1, 1440) &&
+             isValidOptionalPinHash(data, 'parentPinHash') &&
+             isValidOptionalList(data, 'monitoredGames', 500) &&
+             isValidOptionalList(data, 'monitoredWebKeywords', 500) &&
+             isValidOptionalList(data, 'customBlockedDomains', 2000) &&
+             isValidOptionalList(data, 'parentFcmTokens', 50) &&
+             isValidOptionalList(data, 'blocklistSources', 50) &&
+             isValidOptionalList(data, 'blockedDomainKeywords', 1000) &&
+             isValidOptionalList(data, 'blockedTitleKeywords', 1000) &&
+             isValidOptionalList(data, 'whitelistDomainKeywords', 1000) &&
+             isValidOptionalList(data, 'whitelistTitleKeywords', 1000) &&
+             isValidOptionalList(data, 'educationalYoutubeKeywords', 1000) &&
+             isValidOptionalBool(data, 'enforceSafeSearch') &&
+             isValidOptionalBool(data, 'enforceYoutubeRestrictedMode') &&
+             isValidOptionalBool(data, 'blockIncognito') &&
+             isValidOptionalBool(data, 'blockVpn') &&
+             isValidOptionalBool(data, 'blockVpnAndProxy') &&
+             isValidOptionalBool(data, 'blockExtraBrowsers') &&
+             isValidOptionalBool(data, 'blockUntrustedDownloadsExe') &&
+             isValidOptionalBool(data, 'eyeCareEnabled') &&
+             isValidOptionalBool(data, 'dailyQuotaEnabled') &&
+             isValidOptionalInt(data, 'weekdayDailyLimitMinutes', 0, 1440) &&
+             isValidOptionalInt(data, 'weekendDailyLimitMinutes', 0, 1440) &&
+             isValidOptionalInt(data, 'weekdayDailyQuotaMinutes', 0, 1440) &&
+             isValidOptionalInt(data, 'weekendDailyQuotaMinutes', 0, 1440) &&
+             isValidOptionalBool(data, 'autoUpdatePc') &&
+             isValidOptionalNullableTotpSecret(data, 'parentTotpSecret') &&
+             isValidOptionalBool(data, 'requireOneTimeCodeOnPc') &&
+             isValidOptionalList(data, 'alwaysAllowedApps', 200) &&
+             isValidOptionalList(data, 'blockedServices', 50) &&
+             isValidOptionalList(data, 'examAllowedDomains', 500) &&
+             isValidOptionalBool(data, 'experimentalAuditOnlyMode') &&
+             isValidOptionalBool(data, 'experimentalAgreementMode') &&
+             (!('configRevision' in data) ||
+              (data.configRevision is int && data.configRevision >= 0)) &&
+             isValidOptionalNullableEnum(data, 'youtubeMode', ['', 'allow', 'educational_only', 'block']) &&
+             isValidOptionalNullableEnum(data, 'gameMode', ['', 'allow', 'quota', 'block_list']) &&
+             isValidOptionalNullableEnum(data, 'aiMode', ['', 'allow', 'block_in_study', 'block_in_exam', 'block_listed']) &&
+             isValidOptionalNullableEnum(data, 'protectionPreset', ['', 'basic', 'strict', 'custom']) &&
+             isValidOptionalBool(data, 'globalCurfewEnabled') &&
+             isValidOptionalNullableTime(data, 'globalCurfewStart') &&
+             isValidOptionalNullableTime(data, 'globalCurfewEnd') &&
+             isValidOptionalNullableTime(data, 'globalWeekendCurfewStart') &&
+             isValidOptionalNullableTime(data, 'globalWeekendCurfewEnd') &&
+             isValidOptionalNullableEnum(data, 'globalCurfewAction', ['', 'LOCK_SCREEN', 'SHUTDOWN']) &&
+             (!('globalFocusSchedules' in data) ||
+              data.globalFocusSchedules == null ||
+              (data.globalFocusSchedules is list && data.globalFocusSchedules.size() <= 30)) &&
+             isValidOptionalNullableString(data, 'ownerUid', 128) &&
+             (!('authorizedParentUids' in data) ||
+              isValidAuthorizedParentUids(data.authorizedParentUids));
+    }
+
+    // Validate optional v3.3.0 device metadata & config-sync fields
+    function isValidDeviceV33Fields(data) {
+      return isValidOptionalNullableString(data, 'pcVersion', 40) &&
+             (!('appliedConfigRevision' in data) ||
+              data.appliedConfigRevision == null ||
+              (data.appliedConfigRevision is int && data.appliedConfigRevision >= 0)) &&
+             isValidOptionalNullableTimestamp(data, 'appliedConfigAt') &&
+             isValidOptionalNullableString(data, 'appliedConfigError', 500) &&
+             isValidOptionalNullableString(data, 'deviceTimezone', 100) &&
+             isValidOptionalNullableInt(data, 'dailyStatsSchemaVersion', 0, 100) &&
+             isValidOptionalNullableBool(data, 'inheritGlobalSchedule');
+    }
+
+    // Validate parent-editable device settings fields
+    function isValidDeviceSettingsFields(data) {
+      return (!('deviceName' in data) ||
+              (data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 100)) &&
+             isValidOptionalNullableInt(data, 'customMaxContinuousMinutes', 1, 1440) &&
+             isValidOptionalNullableInt(data, 'customResetBreakMinutes', 1, 1440) &&
+             isValidOptionalNullableBool(data, 'curfewEnabled') &&
+             isValidOptionalNullableTime(data, 'curfewStart') &&
+             isValidOptionalNullableTime(data, 'curfewEnd') &&
+             isValidOptionalNullableTime(data, 'weekendCurfewStart') &&
+             isValidOptionalNullableTime(data, 'weekendCurfewEnd') &&
+             (!('curfewAction' in data) ||
+              data.curfewAction in ['LOCK_SCREEN', 'SHUTDOWN']) &&
+             isValidOptionalNullableTimestamp(data, 'focusModeUntil') &&
+             (!('focusSchedules' in data) ||
+              data.focusSchedules == null ||
+              (data.focusSchedules is list && data.focusSchedules.size() <= 30)) &&
+             isValidOptionalNullableBool(data, 'allowEducationalYoutubeInFocus') &&
+             isValidOptionalNullableTimestamp(data, 'parentModeUntil') &&
+             isValidOptionalInt(data, 'rewardBankMinutes', 0, 100000) &&
+             isValidOptionalNullableBool(data, 'dailyQuotaEnabled') &&
+             isValidOptionalNullableInt(data, 'weekdayDailyLimitMinutes', 0, 1440) &&
+             isValidOptionalNullableInt(data, 'weekendDailyLimitMinutes', 0, 1440) &&
+             isValidOptionalNullableInt(data, 'customWeekdayQuotaMinutes', 0, 1440) &&
+             isValidOptionalNullableInt(data, 'customWeekendQuotaMinutes', 0, 1440) &&
+             isValidOptionalNullableString(data, 'lastActionSummary', 300) &&
+             (!('perAppLimits' in data) ||
+              data.perAppLimits == null ||
+              (data.perAppLimits is map && data.perAppLimits.size() <= 200)) &&
+             (!('todayOverride' in data) ||
+              data.todayOverride == null ||
+              (data.todayOverride is map && data.todayOverride.size() <= 10)) &&
+             isValidOptionalNullableBool(data, 'pauseInternet') &&
+             isValidOptionalNullableTimestamp(data, 'pauseInternetUntilUtc') &&
+             isValidOptionalNullableBool(data, 'examAllowlistMode') &&
+             isValidOptionalNullableTimestamp(data, 'examModeUntilUtc') &&
+             (!('pendingApprovalRequests' in data) ||
+              data.pendingApprovalRequests == null ||
+              (data.pendingApprovalRequests is list && data.pendingApprovalRequests.size() <= 10));
+    }
+
+    // Validate families/{familyUid}/devices/{deviceId} on create/update in cloud_shared mode
+    function isValidCloudDeviceWrite(data, deviceId) {
+      return hasOnlyAllowedFields([
+               // PC Agent telemetry & stats fields
+               'deviceId',
+               'isOnline',
+               'lastHeartbeat',
+               'currentApp',
+               'currentWindowTitle',
+               'activeSeconds',
+               'breakSeconds',
+               'bonusSeconds',
+               'isAlertShowing',
+               'extraTimeRequestedAt',
+               'dailyDate',
+               'dailyTotalActiveSeconds',
+               'dailyAppUsage',
+               'dailyHistory',
+               'weeklyUsage',
+               'weeklyHistory',
+               'latestWeeklyDigest',
+               'isLockedByParent',
+               'pcVersion',
+               'appliedConfigRevision',
+               'appliedConfigAt',
+               'appliedConfigError',
+               'deviceTimezone',
+               'dailyStatsSchemaVersion',
+               // Parent-controlled settings fields
+               'deviceName',
+               'customMaxContinuousMinutes',
+               'customResetBreakMinutes',
+               'curfewEnabled',
+               'curfewStart',
+               'curfewEnd',
+               'weekendCurfewStart',
+               'weekendCurfewEnd',
+               'curfewAction',
+               'focusModeUntil',
+               'focusSchedules',
+               'allowEducationalYoutubeInFocus',
+               'parentModeUntil',
+               'rewardBankMinutes',
+               'dailyQuotaEnabled',
+               'weekdayDailyLimitMinutes',
+               'weekendDailyLimitMinutes',
+               'customWeekdayQuotaMinutes',
+               'customWeekendQuotaMinutes',
+               'lastActionSummary',
+               'perAppLimits',
+               'todayOverride',
+               'pauseInternet',
+               'pauseInternetUntilUtc',
+               'examAllowlistMode',
+               'examModeUntilUtc',
+               'pendingApprovalRequests',
+               'inheritGlobalSchedule'
+             ]) &&
+             data.size() > 0 &&
+             (!('deviceId' in data) ||
+              (data.deviceId is string &&
+               data.deviceId.size() >= 1 &&
+               data.deviceId.size() <= 128 &&
+               data.deviceId == deviceId)) &&
+             isValidOptionalBool(data, 'isOnline') &&
+             isValidOptionalNullableTimestamp(data, 'lastHeartbeat') &&
+             isValidOptionalNullableString(data, 'currentApp', 300) &&
+             isValidOptionalNullableString(data, 'currentWindowTitle', 1000) &&
+             isValidOptionalInt(data, 'activeSeconds', 0, 10000000) &&
+             isValidOptionalInt(data, 'breakSeconds', 0, 10000000) &&
+             isValidOptionalInt(data, 'bonusSeconds', 0, 10000000) &&
+             isValidOptionalNullableBool(data, 'isAlertShowing') &&
+             isValidOptionalNullableTimestamp(data, 'extraTimeRequestedAt') &&
+             isValidOptionalNullableString(data, 'dailyDate', 20) &&
+             isValidOptionalNullableInt(data, 'dailyTotalActiveSeconds', 0, 10000000) &&
+             (!('dailyAppUsage' in data) ||
+              data.dailyAppUsage == null ||
+              (data.dailyAppUsage is map && data.dailyAppUsage.size() <= 500)) &&
+             (!('dailyHistory' in data) ||
+              data.dailyHistory == null ||
+              (data.dailyHistory is map && data.dailyHistory.size() <= 100)) &&
+             (!('weeklyUsage' in data) ||
+              data.weeklyUsage == null ||
+              (data.weeklyUsage is map && data.weeklyUsage.size() <= 30)) &&
+             (!('weeklyHistory' in data) ||
+              data.weeklyHistory == null ||
+              (data.weeklyHistory is map && data.weeklyHistory.size() <= 30)) &&
+             (!('latestWeeklyDigest' in data) ||
+              data.latestWeeklyDigest == null ||
+              (data.latestWeeklyDigest is map && data.latestWeeklyDigest.size() <= 10)) &&
+             isValidOptionalNullableBool(data, 'isLockedByParent') &&
+             isValidDeviceSettingsFields(data) &&
+             isValidDeviceV33Fields(data);
+    }
+
+    // Validate families/{familyUid}/devices/{deviceId}/dailyStats/{dateKey} on create and update
+    function isValidDailyStat(data, dateKey, deviceId) {
+      return isValidDateKey(dateKey) &&
+             hasOnlyAllowedFields([
+               'activeSeconds',
+               'blockedCount',
+               'entertainmentSeconds',
+               'bonusSeconds',
+               'securityAlertCount',
+               'rewardMinutes',
+               'revision',
+               'schemaVersion',
+               'deviceId',
+               'familyUid',
+               'date',
+               'timeZoneId',
+               'authoritativeSource',
+               'appUsage',
+               'updatedAtUtc',
+               'deletedAtUtc',
+               'deletedBy'
+             ]) &&
+             hasRequiredFields(['activeSeconds', 'blockedCount']) &&
+             data.activeSeconds is int &&
+             data.activeSeconds >= 0 &&
+             data.activeSeconds <= 86400 &&
+             data.blockedCount is int &&
+             data.blockedCount >= 0 &&
+             data.blockedCount <= 100000 &&
+             isValidOptionalInt(data, 'entertainmentSeconds', 0, 86400) &&
+             isValidOptionalInt(data, 'bonusSeconds', 0, 86400) &&
+             isValidOptionalInt(data, 'securityAlertCount', 0, 100000) &&
+             isValidOptionalInt(data, 'rewardMinutes', 0, 100000) &&
+             (!('revision' in data) || (data.revision is int && data.revision >= 0)) &&
+             isValidOptionalInt(data, 'schemaVersion', 0, 100) &&
+             (!('deviceId' in data) ||
+              (data.deviceId is string &&
+               data.deviceId.size() <= 128 &&
+               (data.deviceId.size() == 0 || data.deviceId == deviceId))) &&
+             isValidOptionalNullableString(data, 'familyUid', 128) &&
+             (!('date' in data) || (data.date is string && data.date == dateKey)) &&
+             isValidOptionalString(data, 'timeZoneId', 0, 100) &&
+             isValidOptionalString(data, 'authoritativeSource', 0, 40) &&
+             (!('appUsage' in data) ||
+              data.appUsage == null ||
+              (data.appUsage is map && data.appUsage.size() <= 200)) &&
+             (!('updatedAtUtc' in data) || data.updatedAtUtc is timestamp) &&
+             isValidOptionalNullableTimestamp(data, 'deletedAtUtc') &&
+             isValidOptionalNullableString(data, 'deletedBy', 100);
+    }
+
+    // Validate families/{familyUid}/devices/{deviceId}/commands/{commandId} on parent create
+    function isValidDeviceCommand(data) {
+      let validCommandTypes = [
+        'GRANT_15',
+        'GRANT_30',
+        'GRANT_TIME',
+        'ADD_TODAY_QUOTA',
+        'DENY',
+        'SEND_MESSAGE',
+        'SHUTDOWN',
+        'CANCEL_SHUTDOWN',
+        'UNLINK',
+        'RESET_TIMER',
+        'LOCK_NOW',
+        'UNLOCK_NOW',
+        'REFRESH_CONFIG',
+        'SET_PARENT_MODE',
+        'RESOLVE_APPROVAL'
+      ];
+
+      return hasOnlyAllowedFields([
+               'type',
+               'status',
+               'createdAt',
+               'minutes',
+               'message',
+               'requireClose',
+               'delaySeconds',
+               'actedBy',
+               'useRewardBank',
+               'requestId',
+               'decision',
+               'fileSha256',
+               'target',
+               'commandId',
+               'expiresAt',
+               'grantTarget',
+               'result',
+               'executedAt'
+             ]) &&
+             hasRequiredFields(['type', 'status', 'createdAt']) &&
+             data.type is string &&
+             data.type in validCommandTypes &&
+             data.status is string &&
+             data.status == 'PENDING' &&
+             data.createdAt is timestamp &&
+             data.createdAt == request.time &&
+             isValidOptionalInt(data, 'minutes', 0, 1440) &&
+             (!(data.type in ['GRANT_TIME', 'ADD_TODAY_QUOTA']) || !('minutes' in data) || data.minutes >= 1) &&
+             isValidOptionalString(data, 'message', 0, 500) &&
+             isValidOptionalBool(data, 'requireClose') &&
+             isValidOptionalInt(data, 'delaySeconds', 0, 3600) &&
+             isValidOptionalString(data, 'actedBy', 0, 100) &&
+             isValidOptionalBool(data, 'useRewardBank') &&
+             isValidOptionalString(data, 'requestId', 0, 128) &&
+             isValidOptionalString(data, 'decision', 0, 40) &&
+             isValidOptionalString(data, 'fileSha256', 0, 64) &&
+             isValidOptionalString(data, 'target', 0, 300) &&
+             isValidOptionalNullableString(data, 'commandId', 128) &&
+             isValidOptionalNullableTimestamp(data, 'expiresAt') &&
+             isValidOptionalNullableEnum(data, 'grantTarget', ['use_now', 'today_quota']) &&
+             isValidOptionalNullableString(data, 'result', 300) &&
+             isValidOptionalNullableTimestamp(data, 'executedAt');
+    }
+
+    // Validate families/{familyUid}/devices/{deviceId}/commands/{commandId} on cloud_shared update
+    function isValidCloudCommandUpdate(data) {
+      return hasOnlyAllowedFields([
+               'type',
+               'status',
+               'createdAt',
+               'minutes',
+               'message',
+               'requireClose',
+               'delaySeconds',
+               'actedBy',
+               'useRewardBank',
+               'requestId',
+               'decision',
+               'fileSha256',
+               'target',
+               'commandId',
+               'expiresAt',
+               'grantTarget',
+               'processedAt',
+               'executedAt',
+               'result'
+             ]) &&
+             hasRequiredFields(['type', 'status', 'createdAt']) &&
+             areImmutableFieldsUnchanged([
+               'type',
+               'createdAt',
+               'minutes',
+               'message',
+               'requireClose',
+               'delaySeconds',
+               'actedBy',
+               'useRewardBank',
+               'requestId',
+               'decision',
+               'fileSha256',
+               'target',
+               'commandId',
+               'expiresAt',
+               'grantTarget'
+             ]) &&
+             data.diff(resource.data).affectedKeys().hasOnly(['status', 'processedAt', 'executedAt', 'result']) &&
+             data.type is string &&
+             data.createdAt is timestamp &&
+             data.status is string &&
+             data.status in ['PENDING', 'DONE', 'EXPIRED', 'FAILED'] &&
+             ((data.status in ['DONE', 'EXPIRED', 'FAILED'] && resource.data.status == 'PENDING') ||
+              data.status == resource.data.status) &&
+             isValidOptionalNullableTimestamp(data, 'processedAt') &&
+             isValidOptionalNullableTimestamp(data, 'executedAt') &&
+             isValidOptionalNullableString(data, 'result', 300);
+    }
+
+    // Validate families/{familyUid}/blocked_logs/{logId} on cloud_shared create
+    function isValidBlockedLog(data) {
+      return hasOnlyAllowedFields([
+               'deviceId',
+               'deviceName',
+               'domain',
+               'category',
+               'timestamp'
+             ]) &&
+             hasRequiredFields([
+               'deviceId',
+               'deviceName',
+               'domain',
+               'category',
+               'timestamp'
+             ]) &&
+             data.deviceId is string &&
+             data.deviceId.size() >= 1 &&
+             data.deviceId.size() <= 300 &&
+             data.deviceName is string &&
+             data.deviceName.size() <= 300 &&
+             data.domain is string &&
+             data.domain.size() >= 1 &&
+             data.domain.size() <= 300 &&
+             data.category is string &&
+             data.category.size() >= 1 &&
+             data.category.size() <= 300 &&
+             data.timestamp is timestamp;
+    }
+
+    // Validate families/{familyUid}/agreementRequests/{requestId} on create
+    function isValidAgreementRequestCreate(data) {
+      let validTypes = ['extend_screen_time', 'extend_sleep_time', 'open_one_app'];
+      return hasOnlyAllowedFields([
+               'deviceId',
+               'deviceName',
+               'requestType',
+               'target',
+               'note',
+               'status',
+               'createdAt',
+               'lastAgreementRequestAt'
+             ]) &&
+             hasRequiredFields(['deviceId', 'requestType', 'status', 'createdAt']) &&
+             data.deviceId is string &&
+             data.deviceId.size() >= 1 &&
+             data.deviceId.size() <= 128 &&
+             isValidOptionalNullableString(data, 'deviceName', 100) &&
+             data.requestType is string &&
+             data.requestType in validTypes &&
+             isValidOptionalNullableString(data, 'target', 300) &&
+             isValidOptionalNullableString(data, 'note', 500) &&
+             data.status is string &&
+             data.status == 'pending' &&
+             data.createdAt is timestamp &&
+             isValidOptionalNullableTimestamp(data, 'lastAgreementRequestAt');
+    }
+
+    // Validate families/{familyUid}/agreementRequests/{requestId} on parent resolve update
+    function isValidAgreementRequestUpdate(data) {
+      let validTypes = ['', 'extend_screen_time', 'extend_sleep_time', 'open_one_app'];
+      return hasOnlyAllowedFields([
+               'deviceId',
+               'deviceName',
+               'requestType',
+               'target',
+               'note',
+               'status',
+               'createdAt',
+               'lastAgreementRequestAt',
+               'acceptedBy',
+               'rejectedBy',
+               'rejectMessage',
+               'overrideUntil',
+               'overrideType',
+               'overrideTarget',
+               'resolvedAt'
+             ]) &&
+             hasRequiredFields(['deviceId', 'requestType', 'status', 'createdAt']) &&
+             areImmutableFieldsUnchanged([
+               'deviceId',
+               'deviceName',
+               'requestType',
+               'target',
+               'note',
+               'createdAt',
+               'lastAgreementRequestAt'
+             ]) &&
+             data.diff(resource.data).affectedKeys().hasOnly([
+               'status',
+               'acceptedBy',
+               'rejectedBy',
+               'rejectMessage',
+               'overrideUntil',
+               'overrideType',
+               'overrideTarget',
+               'resolvedAt'
+             ]) &&
+             data.status is string &&
+             data.status in ['pending', 'accepted', 'rejected'] &&
+             ((resource.data.status == 'pending' && data.status in ['accepted', 'rejected']) ||
+              data.status == resource.data.status) &&
+             isValidOptionalNullableString(data, 'acceptedBy', 100) &&
+             isValidOptionalNullableString(data, 'rejectedBy', 100) &&
+             isValidOptionalNullableString(data, 'rejectMessage', 200) &&
+             (!('overrideUntil' in data) ||
+              data.overrideUntil == null ||
+              data.overrideUntil is timestamp ||
+              (data.overrideUntil is string && data.overrideUntil.size() <= 64)) &&
+             isValidOptionalNullableEnum(data, 'overrideType', validTypes) &&
+             isValidOptionalNullableString(data, 'overrideTarget', 300) &&
+             isValidOptionalNullableTimestamp(data, 'resolvedAt');
+    }
+
+    // ===============================================================
+    // Collection Rules — Strictly Tenant-Scoped Multi-Tenant Mode
+    // ===============================================================
+
+    // Explicitly deny legacy/self-hosted root paths to guarantee tenant isolation
+    match /config/{doc=**} {
+      allow read, write: if false;
+    }
+
+    match /devices/{doc=**} {
+      allow read, write: if false;
+    }
+
+    match /blocked_logs/{doc=**} {
+      allow read, write: if false;
+    }
+
+    // Multi-tenant Cloud Shared Mode (/families/{familyUid}/...)
+    match /families/{familyUid} {
+      // Tenant global configuration
+      match /config/global {
+        allow read: if isFamilyOwner(familyUid);
+        allow create, update: if isFamilyOwner(familyUid) && isValidGlobalConfig(request.resource.data);
+        allow delete: if false;
+      }
+
+      // Tenant managed child PC devices (PC Agent + Parent share verified familyUid auth)
+      match /devices/{deviceId} {
+        allow read, delete: if isFamilyOwner(familyUid);
+        allow create, update: if isFamilyOwner(familyUid) &&
+                                 isValidCloudDeviceWrite(request.resource.data, deviceId);
+
+        // Tenant remote parent commands subcollection
+        match /commands/{commandId} {
+          allow read, delete: if isFamilyOwner(familyUid);
+          allow create: if isFamilyOwner(familyUid) &&
+                           existsAfter(/databases/$(database)/documents/families/$(familyUid)/devices/$(deviceId)) &&
+                           isValidDeviceCommand(request.resource.data);
+          allow update: if isFamilyOwner(familyUid) &&
+                           isValidCloudCommandUpdate(request.resource.data);
+        }
+
+        // Tenant durable per-day usage history subcollection
+        match /dailyStats/{dateKey} {
+          allow get: if isFamilyOwner(familyUid) && isValidDateKey(dateKey);
+          allow list: if isFamilyOwner(familyUid);
+          allow create, update: if isFamilyOwner(familyUid) &&
+                                   existsAfter(/databases/$(database)/documents/families/$(familyUid)/devices/$(deviceId)) &&
+                                   isValidDailyStat(request.resource.data, dateKey, deviceId) &&
+                                   (!('familyUid' in request.resource.data) ||
+                                    request.resource.data.familyUid == null ||
+                                    request.resource.data.familyUid == familyUid);
+          allow delete: if isFamilyOwner(familyUid) && isValidDateKey(dateKey);
+        }
+      }
+
+      // Tenant blocked web/security event logs
+      match /blocked_logs/{logId} {
+        allow read, delete: if isFamilyOwner(familyUid);
+        allow create: if isFamilyOwner(familyUid) && isValidBlockedLog(request.resource.data);
+        allow update: if false;
+      }
+
+      // Tenant Agreement Mode proposals (Phase P1a/P1c)
+      match /agreementRequests/{requestId} {
+        allow read, delete: if isFamilyOwner(familyUid);
+        allow create: if isFamilyOwner(familyUid) &&
+                         isValidAgreementRequestCreate(request.resource.data);
+        allow update: if isFamilyOwner(familyUid) &&
+                         isValidAgreementRequestUpdate(request.resource.data);
+      }
+    }
+
+    // Default deny-all rule for any other path
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

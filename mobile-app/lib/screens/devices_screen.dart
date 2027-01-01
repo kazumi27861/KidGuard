@@ -303,7 +303,7 @@ class DevicesScreenState extends State<DevicesScreen>
     final colorScheme = Theme.of(context).colorScheme;
     final namesSummary = targets.map((d) => '• ${d.deviceName}').join('\n');
 
-    var alsoDeleteLogs = true;
+    var alsoDeleteLogs = false;
     final result = await showDialog<({bool confirmed, bool deleteLogs})>(
       context: context,
       builder: (dialogContext) {
@@ -317,8 +317,8 @@ class DevicesScreenState extends State<DevicesScreen>
               ),
               title: Text(
                 targets.length == 1
-                    ? 'Xóa thiết bị "${targets.first.deviceName}"?'
-                    : 'Xóa ${targets.length} thiết bị đã chọn?',
+                    ? 'Gỡ liên kết "${targets.first.deviceName}"?'
+                    : 'Gỡ liên kết ${targets.length} thiết bị đã chọn?',
               ),
               content: SingleChildScrollView(
                 child: Column(
@@ -326,14 +326,14 @@ class DevicesScreenState extends State<DevicesScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Bạn sắp xóa ${targets.length} thiết bị:',
+                      'Bạn sắp gỡ liên kết ${targets.length} thiết bị:',
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 8),
                     Text(namesSummary),
                     const SizedBox(height: 12),
                     const Text(
-                      'Dùng khi máy hỏng, đã bán hoặc không còn sử dụng. '
+                      'Mặc định KidGuard giữ lại lịch sử sử dụng để có thể nối lại thiết bị về sau. '
                       'Máy đang trực tuyến sẽ tự ngắt kết nối khỏi tài khoản này.',
                     ),
                     const SizedBox(height: 10),
@@ -341,13 +341,13 @@ class DevicesScreenState extends State<DevicesScreen>
                       value: alsoDeleteLogs,
                       onChanged: (value) {
                         setDialogState(() {
-                          alsoDeleteLogs = value ?? true;
+                          alsoDeleteLogs = value ?? false;
                         });
                       },
                       contentPadding: EdgeInsets.zero,
                       controlAffinity: ListTileControlAffinity.leading,
                       title: const Text(
-                        'Xóa luôn lịch sử chặn web của các máy này',
+                        'Xóa thêm nhật ký chặn web của các máy này (không xóa thống kê ngày)',
                         style: TextStyle(fontSize: 13.5),
                       ),
                     ),
@@ -690,6 +690,7 @@ class DevicesScreenState extends State<DevicesScreen>
                             if (index == 0) {
                               return _HeroShieldBanner(
                                 devices: sortedDevices,
+                                config: config,
                                 onlineCount: onlineCount,
                                 now: now,
                               );
@@ -925,45 +926,21 @@ class _DeviceCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      PopupMenuButton<String>(
-                        tooltip: 'Quản lý thiết bị',
-                        enabled: !isSendingCommand && !isSelectionMode,
-                        onSelected: (value) {
-                          if (value == 'rename') {
-                            onRename();
-                          } else if (value == 'delete') {
-                            onDelete();
-                          }
-                        },
-                        itemBuilder: (context) => [
-                          const PopupMenuItem<String>(
-                            value: 'rename',
-                            child: Row(
-                              children: [
-                                Icon(Icons.edit_rounded, size: 20),
-                                SizedBox(width: 10),
-                                Text('Đổi tên máy'),
-                              ],
-                            ),
-                          ),
-                          PopupMenuItem<String>(
-                            value: 'delete',
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.delete_rounded,
-                                  size: 20,
-                                  color: AppColors.coral,
-                                ),
-                                const SizedBox(width: 10),
-                                const Text(
-                                  'Xóa thiết bị này',
-                                  style: TextStyle(color: AppColors.coral),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                      IconButton(
+                        icon: const Icon(Icons.more_vert_rounded),
+                        tooltip: 'Thao tác khác & Quản lý thiết bị',
+                        onPressed: (!isSendingCommand && !isSelectionMode)
+                            ? () {
+                                HapticFeedback.lightImpact();
+                                DeviceCommandSheets.showDeviceActionsAccordionSheet(
+                                  context,
+                                  device: device,
+                                  config: config,
+                                  onRename: onRename,
+                                  onDelete: onDelete,
+                                );
+                              }
+                            : null,
                       ),
                     ],
                   ),
@@ -1490,208 +1467,110 @@ class _QuickDockActionTile extends StatelessWidget {
 class _HeroShieldBanner extends StatelessWidget {
   const _HeroShieldBanner({
     required this.devices,
+    required this.config,
     required this.onlineCount,
     required this.now,
   });
 
   final List<DeviceStatus> devices;
+  final GlobalConfig config;
   final int onlineCount;
   final DateTime now;
 
   @override
   Widget build(BuildContext context) {
-    final todayPrefix = DateFormat('yyyy-MM-dd').format(now);
-    var totalDailySec = 0;
+    final appColors = AppColors.of(context);
+    final total = devices.length;
+    var appliedCount = 0;
+    var pendingCount = 0;
+    var unconfirmedCount = 0;
+    var errorCount = 0;
     for (final d in devices) {
-      if (d.dailyDate.isEmpty || d.dailyDate == todayPrefix) {
-        totalDailySec += d.dailyTotalActiveSeconds < 0
-            ? 0
-            : d.dailyTotalActiveSeconds;
+      switch (d.configApplyState(config.configRevision)) {
+        case ConfigApplyState.applied:
+          appliedCount++;
+        case ConfigApplyState.pending:
+          pendingCount++;
+        case ConfigApplyState.unconfirmed:
+          unconfirmedCount++;
+        case ConfigApplyState.error:
+          errorCount++;
       }
     }
-    final hours = totalDailySec ~/ 3600;
-    final mins = (totalDailySec % 3600) ~/ 60;
-    final totalScreenTimeLabel = hours > 0 ? '${hours}g ${mins}p' : '${mins}p';
 
-    return Container(
-      decoration: BoxDecoration(
-        gradient: AppColors.heroGradient,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: const Color(0xFF4338CA).withValues(alpha: 0.28),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          children: [
-            Positioned(
-              right: -28,
-              top: -28,
-              child: Container(
-                width: 120,
-                height: 120,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withValues(alpha: 0.08),
-                ),
-              ),
-            ),
-            Positioned(
-              left: -20,
-              bottom: -34,
-              child: Container(
-                width: 96,
-                height: 96,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withValues(alpha: 0.06),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.verified_user_rounded,
-                  color: Colors.white,
-                  size: 26,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Gia đình đang được bảo vệ',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      onlineCount > 0
-                          ? '$onlineCount thiết bị đang kết nối trực tiếp'
-                          : 'Các máy tính hiện đang ngoại tuyến',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.86),
-                        fontSize: 12.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Builder(
-            builder: (context) {
-              final pendingCount = devices.fold<int>(
-                0,
-                (sum, d) => sum + d.pendingApprovalRequests.length,
-              );
-              return Row(
-                children: [
-                  Expanded(
-                    child: _BannerBentoStat(
-                      icon: Icons.devices_rounded,
-                      label: 'Trực tuyến',
-                      value: '$onlineCount/${devices.length} máy',
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _BannerBentoStat(
-                      icon: Icons.verified_user_rounded,
-                      label: 'Chờ duyệt',
-                      value: '$pendingCount yêu cầu',
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _BannerBentoStat(
-                      icon: Icons.schedule_rounded,
-                      label: 'Tổng giải trí',
-                      value: totalScreenTimeLabel,
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+    final statusParts = <String>[
+      if (appliedCount > 0) '$appliedCount/$total máy đã áp dụng',
+      if (pendingCount > 0) '$pendingCount máy chờ đồng bộ',
+      if (unconfirmedCount > 0) '$unconfirmedCount máy chưa xác nhận',
+      if (errorCount > 0) '$errorCount máy lỗi cấu hình',
+    ];
+    final appliedSummary = statusParts.isEmpty
+        ? 'Chưa có máy tính liên kết'
+        : statusParts.join(' • ');
+
+    final pendingApprovals = devices.fold<int>(
+      0,
+      (sum, d) => sum + d.activePendingApprovalRequests.length,
     );
-  }
-}
 
-class _BannerBentoStat extends StatelessWidget {
-  const _BannerBentoStat({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.14),
+        color: appColors.cardSurface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+        border: Border.all(color: appColors.cardBorder),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Icon(icon, color: Colors.white, size: 17),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTheme.tabular(
-              const TextStyle(
-                color: Colors.white,
-                fontSize: 13.5,
-                fontWeight: FontWeight.bold,
-              ),
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: (errorCount > 0
+                      ? AppColors.coral
+                      : (pendingCount > 0 || unconfirmedCount > 0
+                            ? AppColors.amber
+                            : AppColors.emerald))
+                  .withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(
+              errorCount > 0
+                  ? Icons.error_outline_rounded
+                  : (pendingCount > 0 || unconfirmedCount > 0
+                        ? Icons.sync_rounded
+                        : Icons.verified_user_rounded),
+              size: 20,
+              color: errorCount > 0
+                  ? AppColors.coral
+                  : (pendingCount > 0 || unconfirmedCount > 0
+                        ? AppColors.amber
+                        : AppColors.emerald),
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.8),
-              fontSize: 11,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  appliedSummary,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: appColors.primaryText,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$onlineCount/$total máy đang trực tuyến'
+                  '${pendingApprovals > 0 ? ' • $pendingApprovals yêu cầu chờ duyệt' : ''}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: appColors.secondaryText,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

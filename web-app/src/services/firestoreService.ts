@@ -4,8 +4,10 @@ import {
   arrayUnion,
   collection,
   doc,
+  documentId,
   getDoc,
   getDocs,
+  increment,
   limit,
   onSnapshot,
   orderBy,
@@ -33,6 +35,7 @@ import type {
   DailyHistoryEntry,
   DeviceStatus,
   DisconnectedDeviceLogGroup,
+  DurableDailyStatRecord,
   FocusScheduleItem,
   GlobalConfig,
   RuleFieldKey,
@@ -172,6 +175,40 @@ function mapGlobalConfig(data: DocumentData | undefined): GlobalConfig {
     weekendDailyLimitMinutes: Math.max(0, weekendQuota),
     weekdayDailyQuotaMinutes: Math.max(0, weekdayQuota),
     weekendDailyQuotaMinutes: Math.max(0, weekendQuota),
+    configRevision: Math.max(0, Math.round(readNum(data.configRevision, 0))),
+    youtubeMode:
+      data.youtubeMode === 'allow' ||
+      data.youtubeMode === 'educational_only' ||
+      data.youtubeMode === 'block'
+        ? data.youtubeMode
+        : '',
+    gameMode:
+      data.gameMode === 'allow' ||
+      data.gameMode === 'quota' ||
+      data.gameMode === 'block_list'
+        ? data.gameMode
+        : '',
+    aiMode:
+      data.aiMode === 'allow' ||
+      data.aiMode === 'block_in_study' ||
+      data.aiMode === 'block_in_exam' ||
+      data.aiMode === 'block_listed'
+        ? data.aiMode
+        : '',
+    protectionPreset:
+      data.protectionPreset === 'basic' ||
+      data.protectionPreset === 'strict' ||
+      data.protectionPreset === 'custom'
+        ? data.protectionPreset
+        : '',
+    globalCurfewEnabled: data.globalCurfewEnabled === true,
+    globalCurfewStart: typeof data.globalCurfewStart === 'string' ? data.globalCurfewStart.trim() : '',
+    globalCurfewEnd: typeof data.globalCurfewEnd === 'string' ? data.globalCurfewEnd.trim() : '',
+    globalWeekendCurfewStart:
+      typeof data.globalWeekendCurfewStart === 'string' ? data.globalWeekendCurfewStart.trim() : '',
+    globalWeekendCurfewEnd:
+      typeof data.globalWeekendCurfewEnd === 'string' ? data.globalWeekendCurfewEnd.trim() : '',
+    globalCurfewAction: data.globalCurfewAction === 'SHUTDOWN' ? 'SHUTDOWN' : 'LOCK_SCREEN',
   };
 }
 
@@ -381,6 +418,13 @@ function mapDeviceStatus(id: string, data: DocumentData | undefined): DeviceStat
     examAllowlistMode: d.examAllowlistMode === true,
     examModeUntilUtc: readTimestamp(d.examModeUntilUtc),
     pendingApprovalRequests,
+    pcVersion: typeof d.pcVersion === 'string' ? d.pcVersion.trim() : '',
+    appliedConfigRevision: readNullableInt(d.appliedConfigRevision),
+    appliedConfigAt: readTimestamp(d.appliedConfigAt),
+    appliedConfigError: typeof d.appliedConfigError === 'string' ? d.appliedConfigError.trim() : '',
+    deviceTimezone: typeof d.deviceTimezone === 'string' ? d.deviceTimezone.trim() : '',
+    dailyStatsSchemaVersion: readNullableInt(d.dailyStatsSchemaVersion),
+    inheritGlobalSchedule: typeof d.inheritGlobalSchedule === 'boolean' ? d.inheritGlobalSchedule : null,
   };
 }
 
@@ -574,12 +618,31 @@ class FirestoreService {
     lastActionSummary?: string;
   }): Promise<void> {
     const actedBy = preferencesService.getParentRole();
+    const clientCommandId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const instantExpiring = new Set<CommandType>([
+      'SHUTDOWN',
+      'LOCK_NOW',
+      'UNLOCK_NOW',
+      'SEND_MESSAGE',
+      'GRANT_TIME',
+      'GRANT_15',
+      'GRANT_30',
+      'ADD_TODAY_QUOTA',
+      'RESET_TIMER',
+    ]);
     const payload: Record<string, unknown> = {
+      commandId: clientCommandId,
       type: params.type,
       status: 'PENDING',
       createdAt: serverTimestamp(),
       actedBy,
     };
+    if (instantExpiring.has(params.type)) {
+      payload.expiresAt = Timestamp.fromDate(new Date(Date.now() + 5 * 60 * 1000));
+    }
 
     if (params.minutes !== undefined) payload.minutes = params.minutes;
     if (params.message !== undefined && params.message.trim()) {
@@ -611,20 +674,36 @@ class FirestoreService {
     minutes: number;
     message?: string;
     useRewardBank?: boolean;
+    grantTarget?: 'use_now' | 'today_quota';
   }): Promise<void> {
     const actedBy = preferencesService.getParentRole();
     const clock = formatClockHHmm();
     const cleanMinutes = Math.max(1, Math.min(180, Math.round(params.minutes)));
+    const normalizedTarget = params.grantTarget === 'today_quota' ? 'today_quota' : 'use_now';
+    const cmdType: CommandType =
+      normalizedTarget === 'today_quota' ? 'ADD_TODAY_QUOTA' : 'GRANT_TIME';
+    const clientCommandId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
     const commandPayload: Record<string, unknown> = {
-      type: 'GRANT_TIME',
+      commandId: clientCommandId,
+      type: cmdType,
+      grantTarget: normalizedTarget,
       status: 'PENDING',
       createdAt: serverTimestamp(),
+      expiresAt: Timestamp.fromDate(new Date(Date.now() + 5 * 60 * 1000)),
       minutes: cleanMinutes,
       actedBy,
       useRewardBank: Boolean(params.useRewardBank),
       ...(params.message?.trim() ? { message: params.message.trim() } : {}),
     };
+
+    const targetLabel =
+      normalizedTarget === 'today_quota'
+        ? `tăng hạn mức hôm nay +${cleanMinutes} phút`
+        : `cho thêm ${cleanMinutes} phút dùng ngay`;
 
     if (params.useRewardBank) {
       const cmdRef = doc(this.commandsCol(params.deviceId));
@@ -656,7 +735,7 @@ class FirestoreService {
 
     try {
       await updateDoc(this.deviceRef(params.deviceId), {
-        lastActionSummary: `${actedBy} vừa cho thêm ${cleanMinutes} phút lúc ${clock}`,
+        lastActionSummary: `${actedBy} vừa ${targetLabel} lúc ${clock}`,
       });
     } catch {
       // Ignore
@@ -955,16 +1034,179 @@ class FirestoreService {
     if (blocked) {
       await setDoc(
         this.globalConfigRef,
-        { blockedServices: arrayUnion(clean) },
+        {
+          blockedServices: arrayUnion(clean),
+          protectionPreset: 'custom',
+          configRevision: increment(1),
+        },
         { merge: true },
       );
     } else {
       await setDoc(
         this.globalConfigRef,
-        { blockedServices: arrayRemove(clean) },
+        {
+          blockedServices: arrayRemove(clean),
+          protectionPreset: 'custom',
+          configRevision: increment(1),
+        },
         { merge: true },
       );
     }
+  }
+
+  async updateGlobalProtectionFields(
+    fields: Record<string, unknown>,
+    markCustomPreset = true,
+  ): Promise<void> {
+    if (Object.keys(fields).length === 0) return;
+    await setDoc(
+      this.globalConfigRef,
+      {
+        ...fields,
+        ...(markCustomPreset && !('protectionPreset' in fields)
+          ? { protectionPreset: 'custom' }
+          : {}),
+        configRevision: increment(1),
+      },
+      { merge: true },
+    );
+  }
+
+  async getDailyStatsRange(
+    device: DeviceStatus,
+    fromDate: string,
+    toDate: string,
+  ): Promise<Record<string, DurableDailyStatRecord>> {
+    const merged: Record<string, DurableDailyStatRecord> = {};
+
+    for (const [dateKey, entry] of Object.entries(device.weeklyHistory ?? {})) {
+      if (dateKey.length === 10 && dateKey >= fromDate && dateKey <= toDate) {
+        merged[dateKey] = {
+          date: dateKey,
+          deviceId: device.deviceId,
+          schemaVersion: 1,
+          timeZoneId: device.deviceTimezone ?? '',
+          revision: 1,
+          authoritativeSource: 'legacy_weekly',
+          activeSeconds: Math.max(0, Math.round(entry.activeSeconds ?? 0)),
+          entertainmentSeconds: Math.max(0, Math.round(entry.activeSeconds ?? 0)),
+          bonusSeconds: 0,
+          blockedCount: Math.max(0, Math.round(entry.blockedCount ?? 0)),
+          securityAlertCount: 0,
+          rewardMinutes: 0,
+          appUsage: { ...(entry.appUsage ?? {}) },
+          updatedAtUtc: null,
+          deletedAtUtc: null,
+          isFromLegacyWeeklyHistory: true,
+        };
+      }
+    }
+
+    try {
+      const colRef = collection(
+        this.db,
+        firestorePathProvider.deviceDailyStatsCollectionPath(device.deviceId),
+      );
+      const q = query(
+        colRef,
+        where(documentId(), '>=', fromDate),
+        where(documentId(), '<=', toDate),
+      );
+      const snap = await getDocs(q);
+      for (const d of snap.docs) {
+        const raw = d.data();
+        const dateKey =
+          typeof raw.date === 'string' && raw.date.trim().length === 10 ? raw.date.trim() : d.id;
+        const deletedAt = readTimestamp(raw.deletedAtUtc);
+        if (deletedAt) {
+          delete merged[dateKey];
+          continue;
+        }
+        const appUsage: Record<string, number> = {};
+        if (raw.appUsage && typeof raw.appUsage === 'object') {
+          for (const [k, v] of Object.entries(raw.appUsage as Record<string, unknown>)) {
+            const clean = k.trim();
+            const sec = Math.max(0, Math.round(readNum(v, 0)));
+            if (clean && sec > 0) appUsage[clean] = sec;
+          }
+        }
+        merged[dateKey] = {
+          date: dateKey,
+          deviceId: typeof raw.deviceId === 'string' ? raw.deviceId : device.deviceId,
+          familyUid: typeof raw.familyUid === 'string' ? raw.familyUid : undefined,
+          schemaVersion: Math.max(1, Math.round(readNum(raw.schemaVersion, 2))),
+          timeZoneId: typeof raw.timeZoneId === 'string' ? raw.timeZoneId : '',
+          revision: Math.max(1, Math.round(readNum(raw.revision, 1))),
+          authoritativeSource:
+            typeof raw.authoritativeSource === 'string' ? raw.authoritativeSource : 'pc',
+          activeSeconds: Math.max(0, Math.round(readNum(raw.activeSeconds, 0))),
+          entertainmentSeconds: Math.max(
+            0,
+            Math.round(readNum(raw.entertainmentSeconds, readNum(raw.activeSeconds, 0))),
+          ),
+          bonusSeconds: Math.max(0, Math.round(readNum(raw.bonusSeconds, 0))),
+          blockedCount: Math.max(0, Math.round(readNum(raw.blockedCount, 0))),
+          securityAlertCount: Math.max(0, Math.round(readNum(raw.securityAlertCount, 0))),
+          rewardMinutes: Math.max(0, Math.round(readNum(raw.rewardMinutes, 0))),
+          appUsage,
+          updatedAtUtc: readTimestamp(raw.updatedAtUtc),
+          deletedAtUtc: null,
+          isFromLegacyWeeklyHistory: false,
+        };
+      }
+    } catch {
+      // Gracefully fall back to legacy weeklyHistory if rules/network unavailable
+    }
+
+    return merged;
+  }
+
+  async exportHistoryBackupJson(
+    device: DeviceStatus,
+    fromDate = '2020-01-01',
+    toDate = '2099-12-31',
+  ): Promise<Record<string, unknown>> {
+    const map = await this.getDailyStatsRange(device, fromDate, toDate);
+    const records = Object.keys(map)
+      .sort()
+      .map((k) => {
+        const r = map[k];
+        return {
+          schemaVersion: r.schemaVersion,
+          deviceId: r.deviceId,
+          familyUid: r.familyUid ?? firestorePathProvider.familyUid ?? '',
+          date: r.date,
+          timeZoneId: r.timeZoneId,
+          revision: r.revision,
+          authoritativeSource: r.authoritativeSource,
+          activeSeconds: r.activeSeconds,
+          entertainmentSeconds: r.entertainmentSeconds,
+          bonusSeconds: r.bonusSeconds,
+          blockedCount: r.blockedCount,
+          securityAlertCount: r.securityAlertCount,
+          rewardMinutes: r.rewardMinutes,
+          appUsage: r.appUsage,
+          updatedAtUtc: r.updatedAtUtc ? r.updatedAtUtc.toISOString() : null,
+        };
+      });
+    const checksum = await sha256Hex(
+      JSON.stringify({
+        familyUid: firestorePathProvider.familyUid ?? '',
+        deviceId: device.deviceId,
+        records,
+      }),
+    );
+    return {
+      backupType: 'kidguard_history_backup',
+      schemaVersion: 2,
+      exportedAtUtc: new Date().toISOString(),
+      familyUid: firestorePathProvider.familyUid ?? '',
+      deviceId: device.deviceId,
+      deviceName: device.deviceName,
+      recordCount: records.length,
+      records,
+      checksumSha256: checksum,
+    };
   }
 
   async updateRequireOneTimeCodeOnPc(requireOneTimeCode: boolean): Promise<void> {

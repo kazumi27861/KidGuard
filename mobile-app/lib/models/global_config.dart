@@ -36,6 +36,17 @@ class GlobalConfig {
     this.examAllowedDomains = defaultExamAllowedDomains,
     this.experimentalAuditOnlyMode = false,
     this.experimentalAgreementMode = false,
+    this.configRevision = 0,
+    this.youtubeMode,
+    this.gameMode,
+    this.aiMode,
+    this.protectionPreset,
+    this.globalCurfewEnabled = false,
+    this.globalCurfewStart,
+    this.globalCurfewEnd,
+    this.globalWeekendCurfewStart,
+    this.globalWeekendCurfewEnd,
+    this.globalCurfewAction,
   });
 
   static const List<String> defaultAlwaysAllowedApps = <String>[
@@ -238,6 +249,51 @@ class GlobalConfig {
   final List<String> examAllowedDomains;
   final bool experimentalAuditOnlyMode;
   final bool experimentalAgreementMode;
+  final int configRevision;
+  final String? youtubeMode; // allow | educational_only | block
+  final String? gameMode; // allow | quota | block_list
+  final String? aiMode; // allow | block_in_study | block_in_exam | block_listed
+  final String? protectionPreset; // basic | strict | custom
+  final bool globalCurfewEnabled;
+  final String? globalCurfewStart;
+  final String? globalCurfewEnd;
+  final String? globalWeekendCurfewStart;
+  final String? globalWeekendCurfewEnd;
+  final String? globalCurfewAction;
+
+  String get effectiveYoutubeMode {
+    final m = youtubeMode?.trim().toLowerCase() ?? '';
+    if (m == 'allow' || m == 'educational_only' || m == 'block') return m;
+    if (blockedServices.contains('youtube')) return 'block';
+    return 'allow';
+  }
+
+  String get effectiveGameMode {
+    final m = gameMode?.trim().toLowerCase() ?? '';
+    if (m == 'allow' || m == 'quota' || m == 'block_list') return m;
+    if (blockedServices.contains('roblox') && blockedServices.contains('steam')) {
+      return 'block_list';
+    }
+    return 'quota';
+  }
+
+  String get effectiveAiMode {
+    final m = aiMode?.trim().toLowerCase() ?? '';
+    if (m == 'allow' ||
+        m == 'block_in_study' ||
+        m == 'block_in_exam' ||
+        m == 'block_listed') {
+      return m;
+    }
+    if (blockedServices.contains('ai_chat')) return 'block_listed';
+    return 'allow';
+  }
+
+  String get effectiveProtectionPreset {
+    final p = protectionPreset?.trim().toLowerCase() ?? '';
+    if (p == 'basic' || p == 'strict' || p == 'custom') return p;
+    return 'custom';
+  }
 
   factory GlobalConfig.defaults() {
     return const GlobalConfig(
@@ -386,6 +442,23 @@ class GlobalConfig {
       experimentalAgreementMode: data['experimentalAgreementMode'] is bool
           ? data['experimentalAgreementMode'] as bool
           : false,
+      configRevision: data['configRevision'] is num
+          ? (data['configRevision'] as num).toInt().clamp(0, 999999999)
+          : 0,
+      youtubeMode: _readNullableString(data['youtubeMode']),
+      gameMode: _readNullableString(data['gameMode']),
+      aiMode: _readNullableString(data['aiMode']),
+      protectionPreset: _readNullableString(data['protectionPreset']),
+      globalCurfewEnabled: data['globalCurfewEnabled'] == true,
+      globalCurfewStart: _readNullableString(data['globalCurfewStart']),
+      globalCurfewEnd: _readNullableString(data['globalCurfewEnd']),
+      globalWeekendCurfewStart: _readNullableString(
+        data['globalWeekendCurfewStart'],
+      ),
+      globalWeekendCurfewEnd: _readNullableString(
+        data['globalWeekendCurfewEnd'],
+      ),
+      globalCurfewAction: _readNullableString(data['globalCurfewAction']),
     );
   }
 
@@ -426,6 +499,21 @@ class GlobalConfig {
       'examAllowedDomains': examAllowedDomains,
       'experimentalAuditOnlyMode': experimentalAuditOnlyMode,
       'experimentalAgreementMode': experimentalAgreementMode,
+      'configRevision': configRevision,
+      if (youtubeMode != null && youtubeMode!.isNotEmpty)
+        'youtubeMode': youtubeMode,
+      if (gameMode != null && gameMode!.isNotEmpty) 'gameMode': gameMode,
+      if (aiMode != null && aiMode!.isNotEmpty) 'aiMode': aiMode,
+      if (protectionPreset != null && protectionPreset!.isNotEmpty)
+        'protectionPreset': protectionPreset,
+      'globalCurfewEnabled': globalCurfewEnabled,
+      if (globalCurfewStart != null) 'globalCurfewStart': globalCurfewStart,
+      if (globalCurfewEnd != null) 'globalCurfewEnd': globalCurfewEnd,
+      if (globalWeekendCurfewStart != null)
+        'globalWeekendCurfewStart': globalWeekendCurfewStart,
+      if (globalWeekendCurfewEnd != null)
+        'globalWeekendCurfewEnd': globalWeekendCurfewEnd,
+      if (globalCurfewAction != null) 'globalCurfewAction': globalCurfewAction,
     };
   }
 
@@ -450,6 +538,20 @@ class GlobalConfig {
       'examAllowedDomains': examAllowedDomains,
       'experimentalAuditOnlyMode': experimentalAuditOnlyMode,
       'experimentalAgreementMode': experimentalAgreementMode,
+      if (youtubeMode != null && youtubeMode!.isNotEmpty)
+        'youtubeMode': youtubeMode,
+      if (gameMode != null && gameMode!.isNotEmpty) 'gameMode': gameMode,
+      if (aiMode != null && aiMode!.isNotEmpty) 'aiMode': aiMode,
+      if (protectionPreset != null && protectionPreset!.isNotEmpty)
+        'protectionPreset': protectionPreset,
+      'globalCurfewEnabled': globalCurfewEnabled,
+      if (globalCurfewStart != null) 'globalCurfewStart': globalCurfewStart,
+      if (globalCurfewEnd != null) 'globalCurfewEnd': globalCurfewEnd,
+      if (globalWeekendCurfewStart != null)
+        'globalWeekendCurfewStart': globalWeekendCurfewStart,
+      if (globalWeekendCurfewEnd != null)
+        'globalWeekendCurfewEnd': globalWeekendCurfewEnd,
+      if (globalCurfewAction != null) 'globalCurfewAction': globalCurfewAction,
       'blockIncognito': blockIncognito,
       'blockVpn': blockVpnAndProxy,
       'blockVpnAndProxy': blockVpnAndProxy,

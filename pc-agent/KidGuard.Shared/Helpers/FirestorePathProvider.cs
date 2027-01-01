@@ -66,6 +66,17 @@ public sealed class FirestorePathProvider
         return $"{GetDeviceCommandsCollectionPath(deviceId)}/{cleanCommandId}";
     }
 
+    public string GetDeviceDailyStatsCollectionPath(string deviceId)
+    {
+        return $"{GetDeviceDocumentPath(deviceId)}/{KidGuardConstants.DailyStatsSubcollection}";
+    }
+
+    public string GetDeviceDailyStatDocumentPath(string deviceId, string dateKey)
+    {
+        string cleanDateKey = RequireSegment(dateKey, nameof(dateKey));
+        return $"{GetDeviceDailyStatsCollectionPath(deviceId)}/{cleanDateKey}";
+    }
+
     public DocumentReference GetGlobalConfigDoc(FirestoreDb db)
     {
         ArgumentNullException.ThrowIfNull(db);
@@ -96,6 +107,18 @@ public sealed class FirestorePathProvider
         return db.Document(GetDeviceCommandDocumentPath(deviceId, commandId));
     }
 
+    public CollectionReference GetDeviceDailyStatsCollection(FirestoreDb db, string deviceId)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return db.Collection(GetDeviceDailyStatsCollectionPath(deviceId));
+    }
+
+    public DocumentReference GetDeviceDailyStatDoc(FirestoreDb db, string deviceId, string dateKey)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return db.Document(GetDeviceDailyStatDocumentPath(deviceId, dateKey));
+    }
+
     public CollectionReference GetBlockedLogsCollection(FirestoreDb db)
     {
         ArgumentNullException.ThrowIfNull(db);
@@ -113,6 +136,9 @@ public sealed class FirestorePathProvider
 
     public static string ResolveDeviceCommandsPath(string? connectionMode, string? cloudFamilyUid, string deviceId) =>
         new FirestorePathProvider(connectionMode, cloudFamilyUid).GetDeviceCommandsCollectionPath(deviceId);
+
+    public static string ResolveDeviceDailyStatsPath(string? connectionMode, string? cloudFamilyUid, string deviceId) =>
+        new FirestorePathProvider(connectionMode, cloudFamilyUid).GetDeviceDailyStatsCollectionPath(deviceId);
 
     public static string ResolveBlockedLogsPath(string? connectionMode, string? cloudFamilyUid) =>
         new FirestorePathProvider(connectionMode, cloudFamilyUid).BlockedLogsCollectionPath;

@@ -903,24 +903,47 @@ class FirestoreService {
     );
   }
 
+  static const Set<String> _instantExpiringCommands = <String>{
+    'SHUTDOWN',
+    'LOCK_NOW',
+    'UNLOCK_NOW',
+    'SEND_MESSAGE',
+    'GRANT_TIME',
+    'GRANT_15',
+    'GRANT_30',
+    'ADD_TODAY_QUOTA',
+    'RESET_TIMER',
+  };
+
   Future<void> sendDeviceCommand({
     required String deviceId,
     required String type,
     Map<String, dynamic>? extraData,
     String? actedBy,
     String? lastActionSummary,
+    Duration? expiresIn,
   }) async {
     final role = _normalizeRole(actedBy);
-    await _devicesCol
-        .doc(deviceId)
-        .collection('commands')
-        .add(<String, dynamic>{
-          'type': type,
-          'status': 'PENDING',
-          'createdAt': FieldValue.serverTimestamp(),
-          'actedBy': role,
-          ...?extraData,
-        });
+    final cmdRef = _devicesCol.doc(deviceId).collection('commands').doc();
+    final upperType = type.trim().toUpperCase();
+    final effectiveTtl =
+        expiresIn ??
+        (_instantExpiringCommands.contains(upperType)
+            ? const Duration(minutes: 5)
+            : null);
+
+    await cmdRef.set(<String, dynamic>{
+      'commandId': cmdRef.id,
+      'type': type,
+      'status': 'PENDING',
+      'createdAt': FieldValue.serverTimestamp(),
+      if (effectiveTtl != null)
+        'expiresAt': Timestamp.fromDate(
+          DateTime.now().toUtc().add(effectiveTtl),
+        ),
+      'actedBy': role,
+      ...?extraData,
+    });
 
     await _writeLastActionSummaryBestEffort(
       deviceId,
@@ -935,16 +958,27 @@ class FirestoreService {
     String message = '',
     required String actedBy,
     bool useRewardBank = false,
+    String grantTarget = 'use_now',
   }) async {
     if (minutes <= 0) {
       throw const FormatException('Số phút cho thêm phải lớn hơn 0.');
     }
 
     final role = _normalizeRole(actedBy);
+    final normalizedTarget =
+        grantTarget.trim().toLowerCase() == 'today_quota'
+            ? 'today_quota'
+            : 'use_now';
+    final cmdType =
+        normalizedTarget == 'today_quota' ? 'ADD_TODAY_QUOTA' : 'GRANT_TIME';
     final timeLabel = _formatClock(DateTime.now());
+    final targetLabel =
+        normalizedTarget == 'today_quota'
+            ? 'tăng hạn mức hôm nay +$minutes phút'
+            : 'cho thêm $minutes phút dùng ngay';
     final summary = useRewardBank
-        ? '$role vừa cho thêm $minutes phút (trừ Ngân hàng thưởng) lúc $timeLabel'
-        : '$role vừa cho thêm $minutes phút lúc $timeLabel';
+        ? '$role vừa $targetLabel (trừ Ngân hàng thưởng) lúc $timeLabel'
+        : '$role vừa $targetLabel lúc $timeLabel';
 
     if (useRewardBank) {
       final deviceRef = _devicesCol.doc(deviceId);
@@ -966,9 +1000,14 @@ class FirestoreService {
 
         final commandRef = deviceRef.collection('commands').doc();
         transaction.set(commandRef, <String, dynamic>{
-          'type': 'GRANT_TIME',
+          'commandId': commandRef.id,
+          'type': cmdType,
+          'grantTarget': normalizedTarget,
           'status': 'PENDING',
           'createdAt': FieldValue.serverTimestamp(),
+          'expiresAt': Timestamp.fromDate(
+            DateTime.now().toUtc().add(const Duration(minutes: 5)),
+          ),
           'minutes': minutes,
           'message': message,
           'actedBy': role,
@@ -980,12 +1019,13 @@ class FirestoreService {
 
     await sendDeviceCommand(
       deviceId: deviceId,
-      type: 'GRANT_TIME',
+      type: cmdType,
       actedBy: role,
       extraData: <String, dynamic>{
         'minutes': minutes,
         'message': message,
         'useRewardBank': false,
+        'grantTarget': normalizedTarget,
       },
       lastActionSummary: summary,
     );
@@ -1337,7 +1377,195 @@ class FirestoreService {
       'blockedServices': blocked
           ? FieldValue.arrayUnion(<String>[normalized])
           : FieldValue.arrayRemove(<String>[normalized]),
+      'protectionPreset': 'custom',
+      'configRevision': FieldValue.increment(1),
     }, SetOptions(merge: true));
+  }
+
+  /// Updates v3.3.0 global protection fields and bumps `configRevision` so PCs report real confirmation.
+  Future<void> updateGlobalProtectionFields(
+    Map<String, dynamic> fields, {
+    bool markCustomPreset = true,
+  }) async {
+    if (fields.isEmpty) return;
+    await _globalConfigRef.set(<String, dynamic>{
+      ...fields,
+      if (markCustomPreset && !fields.containsKey('protectionPreset'))
+        'protectionPreset': 'custom',
+      'configRevision': FieldValue.increment(1),
+    }, SetOptions(merge: true));
+  }
+
+  /// Queries durable daily statistics from `devices/{deviceId}/dailyStats` within [fromDate]..[toDate]
+  /// (`yyyy-MM-dd`), merging gracefully with legacy `device.weeklyHistory` for older PCs.
+  Future<Map<String, DurableDailyStatRecord>> getDailyStatsRange(
+    DeviceStatus device, {
+    required String fromDate,
+    required String toDate,
+  }) async {
+    final merged = <String, DurableDailyStatRecord>{};
+
+    // 1. Seed from legacy weeklyHistory (for PCs <= v3.2.7 that haven't uploaded dailyStats yet).
+    device.weeklyHistory.forEach((dateKey, entry) {
+      if (dateKey.length == 10 &&
+          dateKey.compareTo(fromDate) >= 0 &&
+          dateKey.compareTo(toDate) <= 0) {
+        merged[dateKey] = DurableDailyStatRecord(
+          date: dateKey,
+          deviceId: device.deviceId,
+          activeSeconds: entry.activeSeconds,
+          entertainmentSeconds: entry.activeSeconds,
+          blockedCount: entry.blockedCount,
+          appUsage: entry.appUsage,
+          isFromLegacyWeeklyHistory: true,
+        );
+      }
+    });
+
+    // 2. Overlay authoritative durable records from `devices/{deviceId}/dailyStats`.
+    try {
+      final col = _db.collection(
+        _paths.deviceDailyStatsCollectionPath(device.deviceId),
+      );
+      final snap = await col
+          .where(FieldPath.documentId, isGreaterThanOrEqualTo: fromDate)
+          .where(FieldPath.documentId, isLessThanOrEqualTo: toDate)
+          .get();
+      for (final doc in snap.docs) {
+        final rec = DurableDailyStatRecord.fromFirestore(
+          doc.id,
+          doc.data(),
+          fallbackDeviceId: device.deviceId,
+        );
+        if (rec.isDeleted) {
+          merged.remove(rec.date);
+        } else {
+          merged[rec.date] = rec;
+        }
+      }
+    } catch (_) {
+      // Fall back gracefully to legacy weeklyHistory if older Firestore Rules or offline.
+    }
+
+    return merged;
+  }
+
+  /// Exports a dedicated, family/device-scoped History Backup JSON (separate from Config Backup).
+  Future<Map<String, dynamic>> exportHistoryBackupJson(
+    DeviceStatus device, {
+    String? fromDate,
+    String? toDate,
+  }) async {
+    final start = fromDate ?? '2020-01-01';
+    final end = toDate ?? '2099-12-31';
+    final map = await getDailyStatsRange(device, fromDate: start, toDate: end);
+    final sortedKeys = map.keys.toList()..sort();
+    final records = sortedKeys.map((k) => map[k]!.toBackupMap()).toList();
+    final rawCheck = jsonEncode(<String, dynamic>{
+      'familyUid': _paths.cloudFamilyUid ?? '',
+      'deviceId': device.deviceId,
+      'records': records,
+    });
+    final checksum = sha256.convert(utf8.encode(rawCheck)).toString();
+    return <String, dynamic>{
+      'backupType': 'kidguard_history_backup',
+      'schemaVersion': 2,
+      'exportedAtUtc': DateTime.now().toUtc().toIso8601String(),
+      'familyUid': _paths.cloudFamilyUid ?? '',
+      'deviceId': device.deviceId,
+      'deviceName': device.deviceName,
+      'recordCount': records.length,
+      'records': records,
+      'checksumSha256': checksum,
+    };
+  }
+
+  /// Restores a validated History Backup JSON scoped strictly to the current family.
+  /// Never touches `config/global`.
+  Future<({int restored, int skippedDuplicates, int conflicts})>
+  restoreHistoryBackupJson(
+    Map<String, dynamic> payload,
+    DeviceStatus targetDevice, {
+    bool allowRelinkedInSameFamily = false,
+  }) async {
+    if (payload['backupType'] != 'kidguard_history_backup') {
+      throw const FormatException(
+        'Tệp không phải bản sao lưu lịch sử KidGuard hợp lệ.',
+      );
+    }
+    final currentFamily = (_paths.cloudFamilyUid ?? '').trim();
+    final backupFamily = (payload['familyUid']?.toString() ?? '').trim();
+    if (currentFamily != backupFamily) {
+      throw const FormatException(
+        'Bản sao lưu thuộc gia đình khác, không thể khôi phục chéo gia đình.',
+      );
+    }
+    final sourceDeviceId = (payload['deviceId']?.toString() ?? '').trim();
+    if (sourceDeviceId != targetDevice.deviceId && !allowRelinkedInSameFamily) {
+      throw FormatException(
+        'Bản sao lưu thuộc máy "$sourceDeviceId". Hãy xác nhận khôi phục liên kết trong cùng gia đình.',
+      );
+    }
+
+    final rawRecords = payload['records'];
+    if (rawRecords is! List) {
+      throw const FormatException('Danh sách ngày trong bản sao lưu không hợp lệ.');
+    }
+
+    final existing = await getDailyStatsRange(
+      targetDevice,
+      fromDate: '2020-01-01',
+      toDate: '2099-12-31',
+    );
+    var restored = 0;
+    var skipped = 0;
+    var conflicts = 0;
+
+    final col = _db.collection(
+      _paths.deviceDailyStatsCollectionPath(targetDevice.deviceId),
+    );
+    WriteBatch batch = _db.batch();
+    var pendingOps = 0;
+
+    for (final item in rawRecords) {
+      if (item is! Map) continue;
+      final recMap = Map<String, dynamic>.from(item);
+      final dateKey = (recMap['date']?.toString() ?? '').trim();
+      if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(dateKey)) continue;
+
+      final incomingSec =
+          recMap['activeSeconds'] is num ? (recMap['activeSeconds'] as num).toInt() : 0;
+      final prev = existing[dateKey];
+      if (prev != null && !prev.isFromLegacyWeeklyHistory) {
+        if (prev.activeSeconds == incomingSec) {
+          skipped++;
+          continue;
+        }
+        conflicts++;
+        continue;
+      }
+
+      batch.set(col.doc(dateKey), <String, dynamic>{
+        ...recMap,
+        'deviceId': targetDevice.deviceId,
+        if (currentFamily.isNotEmpty) 'familyUid': currentFamily,
+        'authoritativeSource': 'backup_restore',
+        'updatedAtUtc': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      restored++;
+      pendingOps++;
+
+      if (pendingOps >= 400) {
+        await batch.commit();
+        batch = _db.batch();
+        pendingOps = 0;
+      }
+    }
+
+    if (pendingOps > 0) {
+      await batch.commit();
+    }
+    return (restored: restored, skippedDuplicates: skipped, conflicts: conflicts);
   }
 
   /// Adds an educational/always-allowed app process name to `config/global.alwaysAllowedApps`.

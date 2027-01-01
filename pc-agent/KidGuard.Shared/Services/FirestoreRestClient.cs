@@ -1011,8 +1011,21 @@ public sealed class FirestoreRestClient : IDisposable
             ["alwaysAllowedApps"] = config.AlwaysAllowedApps,
             ["blockedServices"] = config.BlockedServices,
             ["examAllowedDomains"] = config.ExamAllowedDomains,
-            ["blocklistSources"] = config.BlocklistSources
+            ["blocklistSources"] = config.BlocklistSources,
+            ["configRevision"] = config.ConfigRevision,
+            ["globalCurfewEnabled"] = config.GlobalCurfewEnabled,
+            ["globalFocusSchedules"] = config.GlobalFocusSchedules
         };
+
+        if (!string.IsNullOrWhiteSpace(config.YoutubeMode)) fields["youtubeMode"] = config.YoutubeMode;
+        if (!string.IsNullOrWhiteSpace(config.GameMode)) fields["gameMode"] = config.GameMode;
+        if (!string.IsNullOrWhiteSpace(config.AiMode)) fields["aiMode"] = config.AiMode;
+        if (!string.IsNullOrWhiteSpace(config.ProtectionPreset)) fields["protectionPreset"] = config.ProtectionPreset;
+        if (!string.IsNullOrWhiteSpace(config.GlobalCurfewStart)) fields["globalCurfewStart"] = config.GlobalCurfewStart;
+        if (!string.IsNullOrWhiteSpace(config.GlobalCurfewEnd)) fields["globalCurfewEnd"] = config.GlobalCurfewEnd;
+        if (!string.IsNullOrWhiteSpace(config.GlobalWeekendCurfewStart)) fields["globalWeekendCurfewStart"] = config.GlobalWeekendCurfewStart;
+        if (!string.IsNullOrWhiteSpace(config.GlobalWeekendCurfewEnd)) fields["globalWeekendCurfewEnd"] = config.GlobalWeekendCurfewEnd;
+        if (!string.IsNullOrWhiteSpace(config.GlobalCurfewAction)) fields["globalCurfewAction"] = config.GlobalCurfewAction;
 
         if (!string.IsNullOrWhiteSpace(config.ParentTotpSecret))
         {
@@ -1062,7 +1075,19 @@ public sealed class FirestoreRestClient : IDisposable
             AlwaysAllowedApps = ReadStringList(raw, "alwaysAllowedApps") ?? [.. GlobalConfig.DefaultAlwaysAllowedApps],
             BlockedServices = ReadStringList(raw, "blockedServices") ?? [],
             ExamAllowedDomains = ReadStringList(raw, "examAllowedDomains") ?? [.. GlobalConfig.DefaultExamAllowedDomains],
-            BlocklistSources = ReadBlocklistSources(raw, "blocklistSources") ?? [.. defaults.BlocklistSources]
+            BlocklistSources = ReadBlocklistSources(raw, "blocklistSources") ?? [.. defaults.BlocklistSources],
+            ConfigRevision = ReadLong(raw, "configRevision", 0),
+            YoutubeMode = ReadNullableString(raw, "youtubeMode"),
+            GameMode = ReadNullableString(raw, "gameMode"),
+            AiMode = ReadNullableString(raw, "aiMode"),
+            ProtectionPreset = ReadNullableString(raw, "protectionPreset"),
+            GlobalCurfewEnabled = ReadBool(raw, "globalCurfewEnabled", false),
+            GlobalCurfewStart = ReadNullableString(raw, "globalCurfewStart"),
+            GlobalCurfewEnd = ReadNullableString(raw, "globalCurfewEnd"),
+            GlobalWeekendCurfewStart = ReadNullableString(raw, "globalWeekendCurfewStart"),
+            GlobalWeekendCurfewEnd = ReadNullableString(raw, "globalWeekendCurfewEnd"),
+            GlobalCurfewAction = ReadNullableString(raw, "globalCurfewAction"),
+            GlobalFocusSchedules = ReadFocusSchedules(raw, "globalFocusSchedules")
         };
 
         // Backfill missing fields identically to Admin SDK DeserializeAndBackfillConfig
@@ -1383,7 +1408,14 @@ public sealed class FirestoreRestClient : IDisposable
             PauseInternetUntilUtc = ReadTimestamp(raw, "pauseInternetUntilUtc"),
             ExamAllowlistMode = ReadBool(raw, "examAllowlistMode", false),
             ExamModeUntilUtc = ReadTimestamp(raw, "examModeUntilUtc"),
-            PendingApprovalRequests = ReadApprovalRequests(raw, "pendingApprovalRequests")
+            PendingApprovalRequests = ReadApprovalRequests(raw, "pendingApprovalRequests"),
+            PcVersion = ReadNullableString(raw, "pcVersion"),
+            AppliedConfigRevision = ReadNullableLong(raw, "appliedConfigRevision"),
+            AppliedConfigAt = ReadTimestamp(raw, "appliedConfigAt"),
+            AppliedConfigError = ReadNullableString(raw, "appliedConfigError"),
+            DeviceTimezone = ReadNullableString(raw, "deviceTimezone"),
+            DailyStatsSchemaVersion = ReadNullableInt(raw, "dailyStatsSchemaVersion"),
+            InheritGlobalSchedule = ReadNullableBool(raw, "inheritGlobalSchedule")
         };
     }
 
@@ -1404,7 +1436,12 @@ public sealed class FirestoreRestClient : IDisposable
             RequestId = ReadNullableString(raw, "requestId"),
             Decision = ReadNullableString(raw, "decision"),
             FileSha256 = ReadNullableString(raw, "fileSha256"),
-            Target = ReadNullableString(raw, "target")
+            Target = ReadNullableString(raw, "target"),
+            CommandId = ReadNullableString(raw, "commandId"),
+            ExpiresAt = ReadTimestamp(raw, "expiresAt"),
+            GrantTarget = ReadNullableString(raw, "grantTarget"),
+            Result = ReadNullableString(raw, "result"),
+            ExecutedAt = ReadTimestamp(raw, "executedAt")
         };
     }
 
@@ -1461,8 +1498,255 @@ public sealed class FirestoreRestClient : IDisposable
         {
             fields["target"] = command.Target;
         }
+        if (command.CommandId is not null)
+        {
+            fields["commandId"] = command.CommandId;
+        }
+        if (command.ExpiresAt.HasValue)
+        {
+            fields["expiresAt"] = command.ExpiresAt.Value;
+        }
+        if (command.GrantTarget is not null)
+        {
+            fields["grantTarget"] = command.GrantTarget;
+        }
+        if (command.Result is not null)
+        {
+            fields["result"] = command.Result;
+        }
+        if (command.ExecutedAt.HasValue)
+        {
+            fields["executedAt"] = command.ExecutedAt.Value;
+        }
 
         return fields;
+    }
+
+    /// <summary>
+    /// Upserts a durable per-day stat record at <c>devices/{deviceId}/dailyStats/{date}</c>.
+    /// </summary>
+    public Task<bool> UpsertDailyStatAsync(
+        string projectId,
+        string idToken,
+        FirestorePathProvider pathProvider,
+        string deviceId,
+        DurableDailyStatRecord record,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(pathProvider);
+        ArgumentNullException.ThrowIfNull(record);
+
+        string docPath = pathProvider.GetDeviceDailyStatDocumentPath(deviceId, record.Date);
+        var fields = ToDailyStatFields(record);
+        return PatchDocumentAsync(
+            projectId,
+            idToken,
+            docPath,
+            fields,
+            requireExisting: false,
+            updateMaskFieldPaths: fields.Keys.ToArray(),
+            deleteFieldPaths: null,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Lists durable per-day stats from <c>devices/{deviceId}/dailyStats</c>, optionally filtered by inclusive
+    /// <paramref name="fromDate"/> and <paramref name="toDate"/> (<c>yyyy-MM-dd</c>).
+    /// </summary>
+    public async Task<List<DurableDailyStatRecord>> GetDailyStatsRangeAsync(
+        string projectId,
+        string idToken,
+        FirestorePathProvider pathProvider,
+        string deviceId,
+        string? fromDate = null,
+        string? toDate = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(pathProvider);
+        if (string.IsNullOrWhiteSpace(deviceId))
+        {
+            return [];
+        }
+
+        var results = new List<DurableDailyStatRecord>();
+        string baseUrl = BuildDocumentUrl(projectId, pathProvider.GetDeviceDailyStatsCollectionPath(deviceId));
+        string? pageToken = null;
+        int safetyPages = 0;
+
+        do
+        {
+            safetyPages++;
+            string url = string.IsNullOrEmpty(pageToken)
+                ? $"{baseUrl}?pageSize=100"
+                : $"{baseUrl}?pageSize=100&pageToken={Uri.EscapeDataString(pageToken)}";
+
+            using HttpResponseMessage response = await SendAuthenticatedJsonAsync(
+                HttpMethod.Get,
+                url,
+                idToken,
+                jsonPayload: null,
+                cancellationToken).ConfigureAwait(false);
+
+            string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                break;
+            }
+
+            EnsureSuccess(response.StatusCode, body);
+
+            using JsonDocument doc = JsonDocument.Parse(body);
+            JsonElement root = doc.RootElement;
+            if (root.TryGetProperty("documents", out JsonElement docsEl) && docsEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement item in docsEl.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    string docId = ExtractDocumentId(item.TryGetProperty("name", out JsonElement nameEl) ? nameEl.GetString() : null);
+                    Dictionary<string, object?> raw = ExtractDocumentFields(item);
+                    DurableDailyStatRecord rec = MapToDurableDailyStat(deviceId, pathProvider.CloudFamilyUid, docId, raw);
+                    if (!DurableDailyHistoryStore.IsValidDateKey(rec.Date))
+                    {
+                        continue;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(fromDate) && string.CompareOrdinal(rec.Date, fromDate) < 0)
+                    {
+                        continue;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(toDate) && string.CompareOrdinal(rec.Date, toDate) > 0)
+                    {
+                        continue;
+                    }
+
+                    results.Add(rec);
+                }
+            }
+
+            pageToken = root.TryGetProperty("nextPageToken", out JsonElement nextEl) && nextEl.ValueKind == JsonValueKind.String
+                ? nextEl.GetString()
+                : null;
+        }
+        while (!string.IsNullOrWhiteSpace(pageToken) && safetyPages < 12);
+
+        results.Sort((a, b) => string.CompareOrdinal(a.Date, b.Date));
+        return results;
+    }
+
+    public Task<bool> UpdateCommandStatusAsync(
+        string projectId,
+        string idToken,
+        FirestorePathProvider pathProvider,
+        string deviceId,
+        string commandId,
+        string status,
+        string? result = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(pathProvider);
+        string docPath = pathProvider.GetDeviceCommandDocumentPath(deviceId, commandId);
+        var fields = new Dictionary<string, object?>
+        {
+            ["status"] = status,
+            ["executedAt"] = Timestamp.GetCurrentTimestamp()
+        };
+        if (!string.IsNullOrWhiteSpace(result))
+        {
+            fields["result"] = TruncateString(result.Trim(), 300);
+        }
+
+        return PatchDocumentAsync(
+            projectId,
+            idToken,
+            docPath,
+            fields,
+            requireExisting: false,
+            updateMaskFieldPaths: fields.Keys.ToArray(),
+            deleteFieldPaths: null,
+            cancellationToken);
+    }
+
+    public static Dictionary<string, object?> ToDailyStatFields(DurableDailyStatRecord record)
+    {
+        var fields = new Dictionary<string, object?>
+        {
+            ["schemaVersion"] = record.SchemaVersion,
+            ["deviceId"] = TruncateString(record.DeviceId ?? string.Empty, 128),
+            ["date"] = record.Date,
+            ["timeZoneId"] = TruncateString(record.TimeZoneId ?? TimeZoneInfo.Local.Id, 100),
+            ["revision"] = record.Revision,
+            ["authoritativeSource"] = TruncateString(record.AuthoritativeSource ?? "pc", 40),
+            ["activeSeconds"] = Math.Max(0, record.ActiveSeconds),
+            ["entertainmentSeconds"] = Math.Max(0, record.EntertainmentSeconds),
+            ["bonusSeconds"] = Math.Max(0, record.BonusSeconds),
+            ["blockedCount"] = Math.Max(0, record.BlockedCount),
+            ["securityAlertCount"] = Math.Max(0, record.SecurityAlertCount),
+            ["rewardMinutes"] = Math.Max(0, record.RewardMinutes),
+            ["appUsage"] = record.AppUsage ?? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
+            ["updatedAtUtc"] = Timestamp.FromDateTime(
+                record.UpdatedAtUtc.Kind == DateTimeKind.Utc
+                    ? record.UpdatedAtUtc
+                    : record.UpdatedAtUtc.ToUniversalTime())
+        };
+
+        if (!string.IsNullOrWhiteSpace(record.FamilyUid))
+        {
+            fields["familyUid"] = record.FamilyUid;
+        }
+
+        if (record.DeletedAtUtc.HasValue)
+        {
+            DateTime delUtc = record.DeletedAtUtc.Value.Kind == DateTimeKind.Utc
+                ? record.DeletedAtUtc.Value
+                : record.DeletedAtUtc.Value.ToUniversalTime();
+            fields["deletedAtUtc"] = Timestamp.FromDateTime(delUtc);
+            if (!string.IsNullOrWhiteSpace(record.DeletedBy))
+            {
+                fields["deletedBy"] = TruncateString(record.DeletedBy, 80);
+            }
+        }
+
+        return fields;
+    }
+
+    public static DurableDailyStatRecord MapToDurableDailyStat(
+        string deviceId,
+        string? familyUid,
+        string docId,
+        IDictionary<string, object?> raw)
+    {
+        string dateKey = ReadString(raw, "date", docId);
+        if (!DurableDailyHistoryStore.IsValidDateKey(dateKey))
+        {
+            dateKey = docId;
+        }
+
+        return new DurableDailyStatRecord
+        {
+            SchemaVersion = ReadInt(raw, "schemaVersion", DurableDailyStatRecord.CurrentSchemaVersion),
+            DeviceId = ReadString(raw, "deviceId", deviceId),
+            FamilyUid = ReadNullableString(raw, "familyUid") ?? familyUid,
+            Date = dateKey,
+            TimeZoneId = ReadString(raw, "timeZoneId", TimeZoneInfo.Local.Id),
+            Revision = ReadLong(raw, "revision", 1),
+            SyncedRevision = ReadLong(raw, "revision", 1),
+            AuthoritativeSource = ReadString(raw, "authoritativeSource", "cloud"),
+            ActiveSeconds = Math.Max(0, ReadInt(raw, "activeSeconds", 0)),
+            EntertainmentSeconds = Math.Max(0, ReadInt(raw, "entertainmentSeconds", ReadInt(raw, "activeSeconds", 0))),
+            BonusSeconds = Math.Max(0, ReadInt(raw, "bonusSeconds", 0)),
+            BlockedCount = Math.Max(0, ReadInt(raw, "blockedCount", 0)),
+            SecurityAlertCount = Math.Max(0, ReadInt(raw, "securityAlertCount", 0)),
+            RewardMinutes = Math.Max(0, ReadInt(raw, "rewardMinutes", 0)),
+            AppUsage = ReadIntMap(raw, "appUsage"),
+            UpdatedAtUtc = ReadTimestamp(raw, "updatedAtUtc")?.ToDateTime() ?? DateTime.UtcNow,
+            DeletedAtUtc = ReadTimestamp(raw, "deletedAtUtc")?.ToDateTime(),
+            DeletedBy = ReadNullableString(raw, "deletedBy")
+        };
     }
 
     public static Dictionary<string, object?> ToFields(BlockedLog log)
@@ -1817,6 +2101,38 @@ public sealed class FirestoreRestClient : IDisposable
             long l => (int)Math.Clamp(l, int.MinValue, int.MaxValue),
             double d => (int)Math.Clamp(Math.Round(d), int.MinValue, int.MaxValue),
             _ => fallback
+        };
+    }
+
+    private static long ReadLong(IDictionary<string, object?> raw, string key, long fallback)
+    {
+        if (!raw.TryGetValue(key, out object? val) || val is null)
+        {
+            return fallback;
+        }
+
+        return val switch
+        {
+            long l => l,
+            int i => i,
+            double d => (long)Math.Round(d),
+            _ => fallback
+        };
+    }
+
+    private static long? ReadNullableLong(IDictionary<string, object?> raw, string key)
+    {
+        if (!raw.TryGetValue(key, out object? val) || val is null)
+        {
+            return null;
+        }
+
+        return val switch
+        {
+            long l => l,
+            int i => i,
+            double d => (long)Math.Round(d),
+            _ => null
         };
     }
 

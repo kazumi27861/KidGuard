@@ -254,10 +254,10 @@ public sealed class KidStudyIntegrationTests
             Assert.DoesNotContain("kidstudy", GlobalConfig.DefaultWhitelistTitleKeywords);
         }
 
-        // KidStudy recognition (process, localhost URL, browser title)
+        // KidStudy recognition (process, strict loopback URL; title-only spoofing rejected per KG-AI-05)
         Assert.True(ServiceBlockCatalog.IsKidStudyActivity("KidStudy.exe", "", null));
         Assert.True(ServiceBlockCatalog.IsKidStudyActivity("chrome", "Góc học lớp 5", "http://127.0.0.1:8756/"));
-        Assert.True(ServiceBlockCatalog.IsKidStudyActivity("msedge", "KidStudy 2.1 • Lớp 5 - Microsoft Edge", null));
+        Assert.False(ServiceBlockCatalog.IsKidStudyActivity("msedge", "KidStudy 2.1 • Lớp 5 - Microsoft Edge", null));
         Assert.False(ServiceBlockCatalog.IsKidStudyActivity("chrome", "YouTube - Google Chrome", "https://youtube.com"));
 
         // Expanded DNS AI Chat catalog covers major AI assistants without blocking normal Google/Firebase

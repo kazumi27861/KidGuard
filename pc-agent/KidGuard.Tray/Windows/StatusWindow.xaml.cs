@@ -1,30 +1,55 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 using KidGuard.Shared.Constants;
 using KidGuard.Shared.Helpers;
 using KidGuard.Shared.Models;
 using KidGuard.Shared.Services;
 using KidGuard.Tray.Services;
+using WinForms = System.Windows.Forms;
 
 namespace KidGuard.Tray.Windows;
 
 /// <summary>
-/// Displays device identity, connection mode, parent auth state, global configuration, and live entertainment counters.
+/// Compact Windows 11 Fluent Quick Status Panel anchored near the system tray icon.
+/// Keeps details collapsed and runs its 1-second UI countdown timer only while visible.
 /// </summary>
 public partial class StatusWindow : Window
 {
     private readonly Action? _onOpenQrPairing;
     private readonly Action? _onOpenLogin;
     private readonly AgreementRequestViewModel _agreementVm = new();
+    private readonly DispatcherTimer _countdownTimer;
+
     private LocalConfig? _lastLocalConfig;
+    private GlobalConfig? _lastGlobalConfig;
+    private DeviceStatus? _lastDeviceStatus;
+    private ActivitySnapshot? _lastSnapshot;
+    private DailyStatsSnapshot? _lastDailyStats;
+    private CloudAuthState? _lastAuthState;
+    private string _lastConnectionStatus = string.Empty;
+    private DateTime? _lastSyncUtc;
+    private bool _hasLoadedSnapshot;
+    private bool _isDetailsExpanded;
+    private bool _diagnosticsLoaded;
+    private bool _isModalDialogOpen;
+    private bool _allowClose;
 
     public StatusWindow(Action? onOpenQrPairing = null, Action? onOpenLogin = null)
     {
         _onOpenQrPairing = onOpenQrPairing;
         _onOpenLogin = onOpenLogin;
         InitializeComponent();
-        HeaderTitleText.Text = $"Trạng thái KidGuard Agent v{KidGuardConstants.AppVersion}";
-        Title = $"KidGuard v{KidGuardConstants.AppVersion} - Trạng thái";
+        TrayThemeHelper.ApplyToWindow(this);
+        FooterVersionText.Text = $"KidGuard v{KidGuardConstants.AppVersion}";
+
+        _countdownTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(1)
+        };
+        _countdownTimer.Tick += (_, _) => RefreshCountdownOnly();
     }
 
     public void UpdateInfo(
@@ -52,119 +77,201 @@ public partial class StatusWindow : Window
         }
 
         _lastLocalConfig = localConfig;
-        DeviceNameText.Text = localConfig.DeviceName;
-        DeviceIdText.Text = string.IsNullOrWhiteSpace(localConfig.DeviceId)
-            ? "(Chưa liên kết)"
-            : (localConfig.IsDeviceLinked ? localConfig.DeviceId : $"{localConfig.DeviceId} (Chưa liên kết)");
+        _lastGlobalConfig = globalConfig;
+        _lastConnectionStatus = connectionStatus ?? string.Empty;
+        _lastSyncUtc = lastSyncUtc;
+        _lastSnapshot = snapshot;
+        _lastDeviceStatus = deviceStatus;
+        _lastDailyStats = dailyStats;
+        _lastAuthState = authState;
+        _hasLoadedSnapshot = true;
 
-        bool isCloudShared = authState?.IsCloudSharedMode
-            ?? string.Equals(localConfig.ConnectionMode?.Trim(), KidGuardConstants.ConnectionModeCloudShared, StringComparison.OrdinalIgnoreCase);
-
-        ConnectionModeText.Text = isCloudShared
-            ? "Cloud gia đình (0 file JSON)"
-            : "Tự chủ Firebase riêng";
-
-        ParentAuthText.Text = FormatParentAuthSummary(localConfig, authState, isCloudShared);
-
-        ConnectionStatusText.Text = FormatFriendlyConnectionStatus(connectionStatus);
-        LastSyncText.Text = lastSyncUtc.HasValue
-            ? lastSyncUtc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")
-            : "Chưa đồng bộ (đang dùng cache/mặc định)";
-
-        int effectiveMaxMinutes = Math.Max(1, deviceStatus?.CustomMaxContinuousMinutes ?? globalConfig.MaxContinuousMinutes);
-        string maxOverrideTag = deviceStatus?.CustomMaxContinuousMinutes is not null ? " (riêng thiết bị)" : string.Empty;
-        MaxContinuousText.Text = $"{effectiveMaxMinutes} phút{maxOverrideTag}";
-
-        int effectiveResetMinutes = Math.Max(1, deviceStatus?.CustomResetBreakMinutes ?? globalConfig.ResetBreakMinutes);
-        string resetOverrideTag = deviceStatus?.CustomResetBreakMinutes is not null ? " (riêng thiết bị)" : string.Empty;
-        ResetBreakText.Text = $"{effectiveResetMinutes} phút{resetOverrideTag}";
-
-        MonitoredCountsText.Text = $"{globalConfig.MonitoredGames.Count} game / {globalConfig.MonitoredWebKeywords.Count} từ khóa web";
-        FeedsAndTokensText.Text = $"{globalConfig.BlocklistSources.Count} nguồn / {globalConfig.ParentFcmTokens.Count} thiết bị phụ huynh";
-
-        if (snapshot is not null)
+        TrayThemeHelper.ApplyToWindow(this);
+        RenderSummary();
+        if (_isDetailsExpanded)
         {
-            string appName = string.IsNullOrWhiteSpace(snapshot.CurrentApp) ? "(Không có)" : snapshot.CurrentApp;
-            string detectedTag = string.IsNullOrWhiteSpace(snapshot.DetectedLabel)
-                ? string.Empty
-                : $" [{snapshot.DetectedLabel}]";
-            CurrentActivityText.Text = string.IsNullOrWhiteSpace(snapshot.CurrentWindowTitle)
-                ? $"{appName}{detectedTag}"
-                : $"{appName}{detectedTag} — {snapshot.CurrentWindowTitle}";
+            RenderDetails();
+        }
+    }
 
-            string bonusSuffix = snapshot.BonusSeconds > 0 ? $" (+{snapshot.BonusSeconds / 60}p thưởng)" : string.Empty;
-            ActiveTimeText.Text = $"{snapshot.ActiveSeconds / 60} phút ({snapshot.ActiveSeconds}s) / {snapshot.LimitSeconds / 60} phút{bonusSuffix}";
-            BreakTimeText.Text = $"{snapshot.BreakSeconds / 60} phút ({snapshot.BreakSeconds}s)";
-        }
-        else
+    public void PositionNearTray()
+    {
+        try
         {
-            CurrentActivityText.Text = "-";
-            ActiveTimeText.Text = "0 phút (0s)";
-            BreakTimeText.Text = "0 phút (0s)";
-        }
+            var cursor = WinForms.Cursor.Position;
+            WinForms.Screen screen = WinForms.Screen.FromPoint(cursor);
+            System.Drawing.Rectangle work = screen.WorkingArea;
 
-        if (dailyStats is not null)
-        {
-            int dailyMinutes = dailyStats.DailyTotalActiveSeconds / 60;
-            DailyActiveTimeText.Text = $"{dailyMinutes} phút ({dailyStats.DailyTotalActiveSeconds}s) — {dailyStats.DailyDate}";
-        }
-        else
-        {
-            DailyActiveTimeText.Text = "0 phút (0s)";
-        }
+            double dpiX = 1.0;
+            double dpiY = 1.0;
+            PresentationSource? source = PresentationSource.FromVisual(this);
+            if (source?.CompositionTarget is not null)
+            {
+                dpiX = source.CompositionTarget.TransformToDevice.M11;
+                dpiY = source.CompositionTarget.TransformToDevice.M22;
+            }
 
-        HeaderTitleText.Text = $"Trạng thái KidGuard Agent v{KidGuardConstants.AppVersion}";
-        Title = $"KidGuard v{KidGuardConstants.AppVersion} - Trạng thái";
+            double workLeft = work.Left / dpiX;
+            double workTop = work.Top / dpiY;
+            double workRight = work.Right / dpiX;
+            double workBottom = work.Bottom / dpiY;
+
+            UpdateLayout();
+            double width = ActualWidth > 0 ? ActualWidth : Width;
+            double height = ActualHeight > 0 ? ActualHeight : 460;
+            const double margin = 10;
+
+            double left = workRight - width - margin;
+            double top = workBottom - height - margin;
+
+            // Respect taskbar on left or top edges
+            if (cursor.X < screen.Bounds.Left + screen.Bounds.Width / 2 && work.Left > screen.Bounds.Left)
+            {
+                left = workLeft + margin;
+            }
+            if (cursor.Y < screen.Bounds.Top + screen.Bounds.Height / 2 && work.Top > screen.Bounds.Top)
+            {
+                top = workTop + margin;
+            }
+
+            Left = Math.Clamp(left, workLeft + margin, Math.Max(workLeft + margin, workRight - width - margin));
+            Top = Math.Clamp(top, workTop + margin, Math.Max(workTop + margin, workBottom - height - margin));
+        }
+        catch
+        {
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
+    }
+
+    public void CloseFromCode()
+    {
+        _allowClose = true;
+        _countdownTimer.Stop();
+        Close();
+    }
+
+    private void RenderSummary()
+    {
+        LocalConfig? localConfig = _lastLocalConfig;
+        GlobalConfig? globalConfig = _lastGlobalConfig;
+        DeviceStatus? deviceStatus = _lastDeviceStatus;
+        ActivitySnapshot? snapshot = _lastSnapshot;
+        DailyStatsSnapshot? dailyStats = _lastDailyStats;
+
+        DeviceNameText.Text = string.IsNullOrWhiteSpace(localConfig?.DeviceName)
+            ? Environment.MachineName
+            : localConfig.DeviceName;
 
         DateTime trustedUtcNow = NetworkTimeService.Instance.GetTrustedUtcNow();
         DateTime trustedLocalNow = NetworkTimeService.Instance.GetTrustedLocalNow();
         bool isParentMode = deviceStatus?.IsParentModeActive(trustedUtcNow) == true;
+        bool isLocked = deviceStatus?.IsLockedByParent == true;
+        bool isPauseInternet = deviceStatus?.IsPauseInternetActive(trustedUtcNow) == true;
+        bool isExamActive = deviceStatus?.IsExamAllowlistModeActive(trustedUtcNow) == true;
+        bool isManualFocus = deviceStatus?.FocusModeUntil.HasValue == true
+            && trustedUtcNow < deviceStatus.FocusModeUntil.Value.ToDateTime();
+        bool isAutoFocus = deviceStatus?.IsAutoFocusScheduleActive(trustedLocalNow) == true;
+        bool isStudy = isManualFocus || isAutoFocus || isExamActive;
+        bool isOffline = _lastConnectionStatus.Contains("Ngoại tuyến", StringComparison.OrdinalIgnoreCase)
+            || _lastConnectionStatus.Contains("Chờ kết nối", StringComparison.OrdinalIgnoreCase)
+            || _lastConnectionStatus.Contains("Mất kết nối", StringComparison.OrdinalIgnoreCase);
+        bool isLinked = localConfig?.IsDeviceLinked == true;
 
-        bool isPauseInternetActive = deviceStatus?.IsPauseInternetActive(trustedUtcNow) == true;
-        bool isExamAllowlistActive = deviceStatus?.IsExamAllowlistModeActive(trustedUtcNow) == true;
+        int usedSeconds = snapshot?.ActiveSeconds ?? 0;
+        int limitSeconds = snapshot?.LimitSeconds ?? 0;
+        int bonusSeconds = snapshot?.BonusSeconds ?? 0;
+        int effectiveLimitSeconds = limitSeconds > 0 ? limitSeconds + Math.Max(0, bonusSeconds) : 0;
 
-        if (isPauseInternetActive)
+        bool isUnlimited = _hasLoadedSnapshot && effectiveLimitSeconds <= 0 && (globalConfig?.MaxContinuousMinutes ?? 0) <= 0;
+        int? remainingSeconds = effectiveLimitSeconds > 0 ? Math.Max(0, effectiveLimitSeconds - usedSeconds) : null;
+        bool isExhausted = remainingSeconds.HasValue && remainingSeconds.Value <= 0 && effectiveLimitSeconds > 0;
+        double progressPercent = TrayIconFactory.GetProgressPercent(usedSeconds, effectiveLimitSeconds > 0 ? effectiveLimitSeconds : null);
+        bool isLowTime = remainingSeconds.HasValue && remainingSeconds.Value > 0 && (remainingSeconds.Value <= 300 || progressPercent >= 85);
+        bool isBreak = snapshot is not null && snapshot.BreakSeconds > 0 && snapshot.ActiveSeconds > 0;
+
+        TrayVisualState state = TrayIconFactory.ResolveVisualState(
+            isLinked,
+            !isOffline,
+            isParentMode,
+            isLocked,
+            isStudy,
+            isExhausted,
+            isLowTime,
+            snapshot is not null && snapshot.ActiveSeconds > 0 && !isBreak,
+            isBreak);
+
+        System.Drawing.Color dotColor = TrayIconFactory.GetStateColor(state);
+        HeaderStatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(dotColor.R, dotColor.G, dotColor.B));
+        HeaderStatusLabel.Text = TrayIconFactory.GetStateShortLabel(state);
+
+        // Hero countdown
+        RemainingTimeText.Text = TrayIconFactory.FormatRemainingDisplay(remainingSeconds, isUnlimited, _hasLoadedSnapshot);
+        RemainingSubLabel.Text = !_hasLoadedSnapshot
+            ? string.Empty
+            : (isUnlimited ? "Không giới hạn phiên" : (isExhausted ? "Hết thời gian" : "Còn lại"));
+
+        EntertainmentProgressBar.Value = progressPercent;
+        string band = TrayIconFactory.GetProgressBand(progressPercent);
+        string barHex = band switch
         {
-            string untilSuffix = deviceStatus!.PauseInternetUntilUtc.HasValue
-                ? $" đến {deviceStatus.PauseInternetUntilUtc.Value.ToDateTime().ToLocalTime():HH:mm}"
-                : string.Empty;
-            string parentSuffix = isParentMode ? " (Tạm bỏ qua — Chế độ Phụ huynh)" : string.Empty;
-            PauseInternetBadgeText.Text = $"🌐 Đang tạm ngắt Internet (Offline){untilSuffix}{parentSuffix}";
-            PauseInternetBadge.Visibility = Visibility.Visible;
+            "red" => "#DC2626",
+            "orange" => "#EA580C",
+            "amber" => "#F59E0B",
+            _ => "#2563EB"
+        };
+        EntertainmentProgressBar.Foreground = TrayThemeHelper.CreateFrozen(barHex);
+        UsedLimitText.Text = _hasLoadedSnapshot
+            ? TrayIconFactory.FormatUsedLimitDisplay(usedSeconds, limitSeconds > 0 ? limitSeconds : null, bonusSeconds)
+            : "Đang đồng bộ dữ liệu...";
+
+        // 3 compact metrics
+        MetricTodayText.Text = dailyStats is not null
+            ? TrayIconFactory.FormatCompactDuration(dailyStats.DailyTotalActiveSeconds)
+            : "--";
+        MetricBreakText.Text = snapshot is not null
+            ? TrayIconFactory.FormatCompactDuration(snapshot.BreakSeconds)
+            : "00:00";
+
+        int rewardMinutes = deviceStatus?.RewardBankMinutes ?? 0;
+        MetricRewardText.Text = $"{Math.Max(0, rewardMinutes)} phút";
+
+        int resetTargetMinutes = Math.Max(1, deviceStatus?.CustomResetBreakMinutes ?? globalConfig?.ResetBreakMinutes ?? 20);
+        int breakElapsedMinutes = (snapshot?.BreakSeconds ?? 0) / 60;
+        if (snapshot is not null && snapshot.ActiveSeconds > 0 && snapshot.BreakSeconds > 0 && breakElapsedMinutes < resetTargetMinutes)
+        {
+            ResetBreakHintText.Text = $"Nghỉ thêm {resetTargetMinutes - breakElapsedMinutes} phút để đặt lại phiên";
+            ResetBreakHintText.Visibility = Visibility.Visible;
         }
         else
         {
-            PauseInternetBadge.Visibility = Visibility.Collapsed;
+            ResetBreakHintText.Visibility = Visibility.Collapsed;
         }
 
-        if (isExamAllowlistActive)
+        // Compact active-only status rows
+        StatusRowsPanel.Children.Clear();
+        if (isParentMode && deviceStatus?.ParentModeUntil.HasValue == true)
         {
-            string untilSuffix = deviceStatus!.ExamModeUntilUtc.HasValue
-                ? $" đến {deviceStatus.ExamModeUntilUtc.Value.ToDateTime().ToLocalTime():HH:mm}"
-                : string.Empty;
-            string parentSuffix = isParentMode ? " (Tạm bỏ qua — Chế độ Phụ huynh)" : string.Empty;
-            ExamAllowlistBadgeText.Text = $"📝 Chế độ Mùa thi — Chỉ cho phép{untilSuffix}{parentSuffix}";
-            ExamAllowlistBadge.Visibility = Visibility.Visible;
+            AddStatusRow("Chế độ bố mẹ", $"Đến {deviceStatus.ParentModeUntil.Value.ToDateTime().ToLocalTime():HH:mm}", "#D97706");
         }
-        else
+        if (isLocked)
         {
-            ExamAllowlistBadge.Visibility = Visibility.Collapsed;
+            AddStatusRow("Đang khóa máy", "Bởi phụ huynh", "#DC2626");
         }
-
-        SpecialModesBadgePanel.Visibility = (isPauseInternetActive || isExamAllowlistActive)
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-
-        if (isParentMode && deviceStatus!.ParentModeUntil.HasValue)
+        if (isPauseInternet)
         {
-            DateTime parentEndLocal = deviceStatus.ParentModeUntil.Value.ToDateTime().ToLocalTime();
-            PolicyLockText.Text = $"Chế độ Phụ huynh đến {parentEndLocal:HH:mm}";
+            AddStatusRow("Tạm ngắt Internet", "Đang áp dụng", "#DC2626");
         }
-        else if (deviceStatus?.IsLockedByParent == true)
+        if (isExamActive)
         {
-            PolicyLockText.Text = "Đang khóa bởi phụ huynh";
+            AddStatusRow("Chế độ mùa thi", "Đang bật", "#2563EB");
         }
-        else if (deviceStatus?.CurfewEnabled == true && !string.IsNullOrWhiteSpace(deviceStatus.CurfewStart) && !string.IsNullOrWhiteSpace(deviceStatus.CurfewEnd))
+        if (isManualFocus || isAutoFocus)
+        {
+            AddStatusRow("Chế độ học tập", "Đang bật", "#2563EB");
+        }
+        if (deviceStatus?.CurfewEnabled == true
+            && !string.IsNullOrWhiteSpace(deviceStatus.CurfewStart)
+            && !string.IsNullOrWhiteSpace(deviceStatus.CurfewEnd))
         {
             bool isWeekend = trustedLocalNow.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
             string? rawStart = isWeekend
@@ -173,140 +280,231 @@ public partial class StatusWindow : Window
             string? rawEnd = isWeekend
                 ? (!string.IsNullOrWhiteSpace(deviceStatus.WeekendCurfewEnd) ? deviceStatus.WeekendCurfewEnd : "07:00")
                 : deviceStatus.CurfewEnd;
-
-            EffectiveCurfewResult effectiveCurfew = AppQuotaEvaluator.ComputeEffectiveCurfew(
-                rawStart,
-                rawEnd,
-                deviceStatus.TodayOverride,
-                trustedLocalNow);
-
-            if (effectiveCurfew.IsDisabledToday)
+            EffectiveCurfewResult curfew = AppQuotaEvaluator.ComputeEffectiveCurfew(
+                rawStart, rawEnd, deviceStatus.TodayOverride, trustedLocalNow);
+            if (curfew.IsDisabledToday)
             {
-                PolicyLockText.Text = "Tạm tắt giờ ngủ riêng hôm nay";
+                AddStatusRow("Miễn giờ ngủ hôm nay", "Đang áp dụng", "#0D9488");
             }
             else
             {
-                string actionLabel = string.Equals(deviceStatus.CurfewAction, "SHUTDOWN", StringComparison.OrdinalIgnoreCase)
-                    ? "Tắt máy"
-                    : "Khóa màn hình";
-                string displayStart = effectiveCurfew.EffectiveStartHHmm ?? deviceStatus.CurfewStart;
-                string displayEnd = effectiveCurfew.EffectiveEndHHmm ?? deviceStatus.CurfewEnd;
-                PolicyLockText.Text = $"Bật ({displayStart} - {displayEnd}, {actionLabel})";
+                AddStatusRow("Giờ đi ngủ", curfew.EffectiveStartHHmm ?? deviceStatus.CurfewStart, null);
             }
+        }
+        if (isOffline)
+        {
+            AddStatusRow("Mất kết nối máy chủ", "Bảo vệ cục bộ vẫn chạy", "#64748B");
+        }
+        AddStatusRow("Bảo vệ nội dung", "Đang bật", "#059669");
+
+        // Configure proposal VM
+        if (localConfig is not null && globalConfig is not null)
+        {
+            bool isCloudShared = _lastAuthState?.IsCloudSharedMode
+                ?? string.Equals(localConfig.ConnectionMode?.Trim(), KidGuardConstants.ConnectionModeCloudShared, StringComparison.OrdinalIgnoreCase);
+            string relayUrl = string.Empty;
+            string familyUid = localConfig.CloudFamilyUid?.Trim() ?? string.Empty;
+            if (isCloudShared)
+            {
+                try
+                {
+                    CloudSession? session = new CloudSessionStore().Load();
+                    if (session is not null)
+                    {
+                        relayUrl = session.PushRelayUrl?.Trim() ?? string.Empty;
+                        if (string.IsNullOrWhiteSpace(familyUid))
+                        {
+                            familyUid = session.LocalId?.Trim() ?? string.Empty;
+                        }
+                    }
+                }
+                catch
+                {
+                    // Offline fallback handled cleanly by ViewModel
+                }
+            }
+
+            _agreementVm.Configure(
+                globalConfig.ExperimentalAgreementMode,
+                relayUrl,
+                string.Empty,
+                familyUid,
+                localConfig.DeviceId);
+        }
+
+        RefreshAgreementButtons();
+    }
+
+    private void AddStatusRow(string label, string value, string? valueHexColor)
+    {
+        var row = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var left = new TextBlock
+        {
+            Text = label,
+            FontSize = 12.5
+        };
+        left.SetResourceReference(TextBlock.ForegroundProperty, "TrayTextSecondary");
+
+        var right = new TextBlock
+        {
+            Text = value,
+            FontSize = 12.5,
+            FontWeight = FontWeights.SemiBold
+        };
+        if (!string.IsNullOrWhiteSpace(valueHexColor))
+        {
+            right.Foreground = TrayThemeHelper.CreateFrozen(valueHexColor);
         }
         else
         {
-            PolicyLockText.Text = "Bình thường (Không khóa)";
+            right.SetResourceReference(TextBlock.ForegroundProperty, "TrayTextPrimary");
         }
 
-        FocusModeStatusText.Text = FormatFocusModeSummary(deviceStatus, trustedUtcNow, trustedLocalNow, isParentMode);
-
-        UpdateAgreementSection(localConfig, globalConfig, deviceStatus, dailyStats, effectiveMaxMinutes, isCloudShared);
+        Grid.SetColumn(right, 1);
+        row.Children.Add(left);
+        row.Children.Add(right);
+        StatusRowsPanel.Children.Add(row);
     }
 
-    private void UpdateAgreementSection(
-        LocalConfig localConfig,
-        GlobalConfig globalConfig,
-        DeviceStatus? deviceStatus,
-        DailyStatsSnapshot? dailyStats,
-        int effectiveMaxMinutes,
-        bool isCloudShared)
+    private void RefreshCountdownOnly()
     {
-        if (!globalConfig.ExperimentalAgreementMode)
+        if (!IsVisible)
         {
-            _agreementVm.Configure(false);
-            AgreementSectionBorder.Visibility = Visibility.Collapsed;
-            AgreementFormPanel.Visibility = Visibility.Collapsed;
+            _countdownTimer.Stop();
             return;
         }
 
-        string relayUrl = string.Empty;
-        string idToken = string.Empty;
-        string familyUid = localConfig.CloudFamilyUid?.Trim() ?? string.Empty;
-        if (isCloudShared)
+        if (_agreementVm.CooldownRemainingSeconds > 0)
         {
-            try
-            {
-                var sessionStore = new CloudSessionStore();
-                CloudSession? session = sessionStore.Load();
-                if (session is not null)
-                {
-                    relayUrl = session.PushRelayUrl?.Trim() ?? string.Empty;
-                    if (string.IsNullOrWhiteSpace(familyUid))
-                    {
-                        familyUid = session.LocalId?.Trim() ?? string.Empty;
-                    }
-                    // TODO(P2): Obtain a short-lived Firebase ID token via KidGuard.Service Named Pipe Proxy
-                    // (cloud_session.dat stores only RefreshToken and is ACL-locked exclusively to SYSTEM).
-                }
-            }
-            catch
-            {
-                // Keep empty; SendAsync shows a friendly offline message
-            }
+            AgreementStatusText.Text = _agreementVm.CooldownDisplayText;
+            AgreementStatusText.Visibility = Visibility.Visible;
+            RefreshAgreementButtons();
         }
-
-        _agreementVm.Configure(
-            experimentalAgreementModeEnabled: true,
-            relayBaseUrl: relayUrl,
-            idToken: idToken,
-            familyUid: familyUid,
-            deviceId: localConfig.DeviceId);
-
-        AgreementSectionBorder.Visibility = Visibility.Visible;
-
-        int usedMinutes = (int)Math.Floor((dailyStats?.DailyTotalActiveSeconds ?? 0) / 60.0);
-        int remainingMinutes = Math.Max(0, effectiveMaxMinutes - usedMinutes);
-        int remHours = remainingMinutes / 60;
-        int remMins = remainingMinutes % 60;
-        AgreementQuotaSummaryText.Text = $"Hạn mức hôm nay: {remHours} giờ {remMins} phút còn lại ({usedMinutes}/{effectiveMaxMinutes} phút)";
-
-        string curfewText = (deviceStatus?.CurfewEnabled == true
-            && !string.IsNullOrWhiteSpace(deviceStatus.CurfewStart)
-            && !string.IsNullOrWhiteSpace(deviceStatus.CurfewEnd))
-            ? $"Giờ giới nghiêm: Từ {deviceStatus.CurfewStart} đến {deviceStatus.CurfewEnd}"
-            : "Giờ giới nghiêm: Đang tắt";
-        AgreementCurfewSummaryText.Text = curfewText;
-
-        _agreementVm.LimitedApps = (deviceStatus?.PerAppLimits?.Keys ?? Enumerable.Empty<string>())
-            .Concat(globalConfig.MonitoredGames ?? [])
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        RefreshAgreementSendButton();
     }
 
-    private void AgreementToggleFormButton_Click(object sender, RoutedEventArgs e)
+    private void RenderDetails()
+    {
+        LocalConfig? localConfig = _lastLocalConfig;
+        GlobalConfig? globalConfig = _lastGlobalConfig;
+        DeviceStatus? deviceStatus = _lastDeviceStatus;
+
+        DetailDeviceIdText.Text = string.IsNullOrWhiteSpace(localConfig?.DeviceId)
+            ? "Mã thiết bị: (Chưa liên kết)"
+            : $"Mã thiết bị: {localConfig.DeviceId}";
+
+        bool isCloudShared = _lastAuthState?.IsCloudSharedMode
+            ?? string.Equals(localConfig?.ConnectionMode?.Trim(), KidGuardConstants.ConnectionModeCloudShared, StringComparison.OrdinalIgnoreCase);
+        DetailConnectionModeText.Text = isCloudShared
+            ? "Chế độ: Cloud gia đình"
+            : "Chế độ: Tự chủ Firebase riêng";
+
+        string rawEmail = _lastAuthState?.Email ?? localConfig?.LinkedParentEmail ?? string.Empty;
+        DetailParentEmailText.Text = $"Phụ huynh: {TrayIconFactory.MaskEmail(rawEmail)}";
+
+        DetailSyncStatusText.Text = string.IsNullOrWhiteSpace(_lastConnectionStatus)
+            ? "Trạng thái: Đang kết nối..."
+            : $"Trạng thái: {_lastConnectionStatus}";
+        DetailLastSyncText.Text = _lastSyncUtc.HasValue
+            ? $"Đồng bộ cuối: {_lastSyncUtc.Value.ToLocalTime():dd/MM/yyyy HH:mm:ss}"
+            : "Đồng bộ cuối: Chưa có";
+
+        int maxCont = Math.Max(1, deviceStatus?.CustomMaxContinuousMinutes ?? globalConfig?.MaxContinuousMinutes ?? 20);
+        int resetMin = Math.Max(1, deviceStatus?.CustomResetBreakMinutes ?? globalConfig?.ResetBreakMinutes ?? 20);
+        DetailMaxContinuousText.Text = $"Giới hạn phiên: {maxCont} phút";
+        DetailResetBreakText.Text = $"Thời gian nghỉ đặt lại: {resetMin} phút";
+        DetailFocusText.Text = $"Chế độ học tập: {(deviceStatus?.FocusModeUntil.HasValue == true ? "Đang bật" : "Tự động theo lịch")}";
+
+        DetailDailyTotalText.Text = _lastDailyStats is not null
+            ? $"Tổng hôm nay ({_lastDailyStats.DailyDate}): {TrayIconFactory.FormatCompactDuration(_lastDailyStats.DailyTotalActiveSeconds)}"
+            : "Tổng hôm nay: Chưa có";
+        DetailSessionActiveText.Text = _lastSnapshot is not null
+            ? $"Phiên hiện tại: {TrayIconFactory.FormatCompactDuration(_lastSnapshot.ActiveSeconds)}"
+            : "Phiên hiện tại: 00:00";
+        DetailActivityText.Text = _lastSnapshot is not null && !string.IsNullOrWhiteSpace(_lastSnapshot.CurrentApp)
+            ? $"Ứng dụng hiện tại: {_lastSnapshot.CurrentApp}"
+            : "Ứng dụng hiện tại: (Không có)";
+    }
+
+    private void DiagnosticsExpander_Expanded(object sender, RoutedEventArgs e)
+    {
+        if (_diagnosticsLoaded)
+        {
+            return;
+        }
+
+        _diagnosticsLoaded = true;
+        int games = _lastGlobalConfig?.MonitoredGames?.Count ?? 0;
+        int keywords = _lastGlobalConfig?.MonitoredWebKeywords?.Count ?? 0;
+        int sources = _lastGlobalConfig?.BlocklistSources?.Count ?? 0;
+        DetailDiagnosticsText.Text =
+            $"Phiên bản: v{KidGuardConstants.AppVersion}\n" +
+            $"Danh sách theo dõi: {games} game / {keywords} từ khóa\n" +
+            $"Nguồn chặn: {sources} nguồn";
+    }
+
+    private void DetailsToggleButton_Click(object sender, RoutedEventArgs e)
+    {
+        _isDetailsExpanded = !_isDetailsExpanded;
+        DetailsPanel.Visibility = _isDetailsExpanded ? Visibility.Visible : Visibility.Collapsed;
+        DetailsToggleButton.Content = _isDetailsExpanded ? "Thu gọn ▴" : "Chi tiết ▾";
+        if (_isDetailsExpanded)
+        {
+            RenderDetails();
+        }
+    }
+
+    private void RequestMoreTimeButton_Click(object sender, RoutedEventArgs e)
+    {
+        AgreementTypeComboBox.SelectedIndex = 0;
+        AgreementFormPanel.Visibility = Visibility.Visible;
+        _agreementVm.IsFormOpen = true;
+        AgreementNoteTextBox.Focus();
+        RefreshAgreementButtons();
+    }
+
+    private void OpenProposalButton_Click(object sender, RoutedEventArgs e)
     {
         _agreementVm.IsFormOpen = !_agreementVm.IsFormOpen;
         AgreementFormPanel.Visibility = _agreementVm.IsFormOpen ? Visibility.Visible : Visibility.Collapsed;
-        RefreshAgreementSendButton();
+        if (_agreementVm.IsFormOpen)
+        {
+            AgreementNoteTextBox.Focus();
+        }
+        RefreshAgreementButtons();
     }
 
-    private void AgreementTypeComboBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    private void CancelProposalButton_Click(object sender, RoutedEventArgs e)
     {
-        if (AgreementTypeComboBox.SelectedItem is System.Windows.Controls.ComboBoxItem item
-            && item.Tag is string tag)
+        _agreementVm.IsFormOpen = false;
+        AgreementFormPanel.Visibility = Visibility.Collapsed;
+    }
+
+    private void AgreementTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (AgreementTypeComboBox.SelectedItem is ComboBoxItem item && item.Tag is string tag)
         {
             _agreementVm.SelectedRequestType = tag;
-            bool isOpenOneApp = string.Equals(tag, "open_one_app", StringComparison.Ordinal);
             if (AgreementTargetTextBox is not null)
             {
-                AgreementTargetTextBox.Visibility = isOpenOneApp ? Visibility.Visible : Visibility.Collapsed;
+                AgreementTargetTextBox.Visibility = string.Equals(tag, "open_one_app", StringComparison.Ordinal)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
             }
-            RefreshAgreementSendButton();
+            RefreshAgreementButtons();
         }
     }
 
-    private void AgreementNoteTextBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    private void AgreementNoteTextBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         _agreementVm.Note = AgreementNoteTextBox.Text ?? string.Empty;
         if (AgreementNoteCountText is not null)
         {
             AgreementNoteCountText.Text = $"{_agreementVm.NoteLength}/{AgreementRequestViewModel.MaxNoteLength}";
         }
-        RefreshAgreementSendButton();
+        RefreshAgreementButtons();
     }
 
     private async void AgreementSendButton_Click(object sender, RoutedEventArgs e)
@@ -317,164 +515,31 @@ public partial class StatusWindow : Window
 
         AgreementSubmitResult result = await _agreementVm.SendAsync();
         AgreementStatusText.Text = result.Message;
+        AgreementStatusText.Visibility = string.IsNullOrWhiteSpace(result.Message)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+
         if (result.Succeeded)
         {
+            _agreementVm.IsFormOpen = false;
             AgreementFormPanel.Visibility = Visibility.Collapsed;
             AgreementNoteTextBox.Text = string.Empty;
         }
-        RefreshAgreementSendButton();
+
+        RefreshAgreementButtons();
     }
 
-    private void RefreshAgreementSendButton()
+    private void RefreshAgreementButtons()
     {
         if (AgreementSendButton is not null)
         {
             AgreementSendButton.IsEnabled = _agreementVm.IsSendButtonEnabled;
         }
-        if (AgreementStatusText is not null && _agreementVm.CooldownRemainingSeconds > 0)
-        {
-            AgreementStatusText.Text = _agreementVm.CooldownDisplayText;
-        }
-    }
-
-    private static string FormatParentAuthSummary(
-        LocalConfig localConfig,
-        CloudAuthState? authState,
-        bool isCloudShared)
-    {
-        if (isCloudShared)
-        {
-            if (authState?.IsAuthenticated == true)
-            {
-                string email = !string.IsNullOrWhiteSpace(authState.Email)
-                    ? authState.Email
-                    : localConfig.LinkedParentEmail;
-                if (string.IsNullOrWhiteSpace(email))
-                {
-                    return localConfig.IsDeviceLinked
-                        ? "Đã đăng nhập (Cloud)"
-                        : "Đã đăng nhập (Chưa liên kết máy)";
-                }
-
-                return localConfig.IsDeviceLinked
-                    ? email
-                    : $"{email} (Chưa liên kết máy)";
-            }
-
-            if (localConfig.IsDeviceLinked && !string.IsNullOrWhiteSpace(localConfig.CloudFamilyUid))
-            {
-                string cachedEmail = localConfig.LinkedParentEmail?.Trim() ?? string.Empty;
-                return string.IsNullOrWhiteSpace(cachedEmail)
-                    ? "Đã liên kết Cloud (Đang kết nối lại...)"
-                    : $"{cachedEmail} (Đang kết nối lại...)";
-            }
-
-            return "Chưa đăng nhập";
-        }
-
-        if (!string.IsNullOrWhiteSpace(localConfig.LinkedParentEmail))
-        {
-            return localConfig.IsDeviceLinked
-                ? localConfig.LinkedParentEmail
-                : $"{localConfig.LinkedParentEmail} (Chưa liên kết máy)";
-        }
-
-        return localConfig.IsDeviceLinked
-            ? "Đã liên kết (Firebase riêng)"
-            : "Chưa đăng nhập";
-    }
-
-    private static string FormatFocusModeSummary(
-        DeviceStatus? deviceStatus,
-        DateTime trustedUtcNow,
-        DateTime trustedLocalNow,
-        bool isParentMode)
-    {
-        if (deviceStatus is null)
-        {
-            return "Đang tắt";
-        }
-
-        bool manualActive = deviceStatus.FocusModeUntil.HasValue
-            && trustedUtcNow < deviceStatus.FocusModeUntil.Value.ToDateTime();
-        bool autoActive = deviceStatus.IsAutoFocusScheduleActive(trustedLocalNow);
-        bool allowEduYoutube = deviceStatus.AllowEducationalYoutubeInFocus;
-        string youtubeNote = allowEduYoutube
-            ? " (Cho phép YouTube học tập)"
-            : string.Empty;
-
-        if (isParentMode)
-        {
-            return $"Tạm dừng (Chế độ Phụ huynh){youtubeNote}";
-        }
-
-        if (manualActive || autoActive)
-        {
-            var parts = new List<string>(2);
-            if (manualActive)
-            {
-                DateTime localEnd = deviceStatus.FocusModeUntil!.Value.ToDateTime().ToLocalTime();
-                parts.Add($"Thủ công đến {localEnd:HH:mm}");
-            }
-
-            if (autoActive)
-            {
-                FocusScheduleItem? activeSchedule = deviceStatus.FocusSchedules
-                    .FirstOrDefault(s => s is not null && s.IsActiveAt(trustedLocalNow));
-                string scheduleText = activeSchedule is not null && !string.IsNullOrWhiteSpace(activeSchedule.Name)
-                    ? $"Lịch \"{activeSchedule.Name.Trim()}\""
-                    : "Lịch tự động";
-                if (activeSchedule is not null && !string.IsNullOrWhiteSpace(activeSchedule.EndTime))
-                {
-                    scheduleText += $" đến {activeSchedule.EndTime.Trim()}";
-                }
-
-                parts.Add(scheduleText);
-            }
-
-            return $"Đang bật ({string.Join(" + ", parts)}){youtubeNote}";
-        }
-
-        int enabledSchedules = deviceStatus.FocusSchedules?.Count(s => s is not null && s.Enabled) ?? 0;
-        if (enabledSchedules > 0)
-        {
-            return $"Đang tắt ({enabledSchedules} lịch tự động đã bật){youtubeNote}";
-        }
-
-        return $"Đang tắt{youtubeNote}";
-    }
-
-    private static string FormatFriendlyConnectionStatus(string? rawStatus)
-    {
-        if (string.IsNullOrWhiteSpace(rawStatus))
-        {
-            return "Đang kết nối Firebase...";
-        }
-
-        if (ContainsRawFirebaseErrorToken(rawStatus))
-        {
-            return FirebaseErrorFormatter.FormatFriendlyError(rawStatus);
-        }
-
-        return rawStatus;
-    }
-
-    private static bool ContainsRawFirebaseErrorToken(string status)
-    {
-        return status.Contains("StatusCode=", StringComparison.OrdinalIgnoreCase)
-            || status.Contains("RpcException", StringComparison.OrdinalIgnoreCase)
-            || status.Contains("Grpc.Core", StringComparison.OrdinalIgnoreCase)
-            || status.Contains("Cloud Firestore API", StringComparison.OrdinalIgnoreCase)
-            || status.Contains("SERVICE_DISABLED", StringComparison.OrdinalIgnoreCase)
-            || status.Contains("PERMISSION_DENIED", StringComparison.OrdinalIgnoreCase)
-            || status.Contains("UNAUTHENTICATED", StringComparison.OrdinalIgnoreCase)
-            || status.Contains("DEADLINE_EXCEEDED", StringComparison.OrdinalIgnoreCase)
-            || status.Contains("SocketException", StringComparison.OrdinalIgnoreCase)
-            || status.Contains("HttpRequestException", StringComparison.OrdinalIgnoreCase);
     }
 
     private void LoginLinkButton_Click(object sender, RoutedEventArgs e)
     {
+        Hide();
         _onOpenLogin?.Invoke();
     }
 
@@ -482,16 +547,22 @@ public partial class StatusWindow : Window
     {
         if (_onOpenQrPairing is not null)
         {
+            Hide();
             _onOpenQrPairing();
             return;
         }
 
-        LocalConfig config = _lastLocalConfig ?? LocalConfigManager.LoadOrCreate();
-        var qrWindow = new QrPairingWindow(config)
+        _isModalDialogOpen = true;
+        try
         {
-            Owner = this
-        };
-        qrWindow.ShowDialog();
+            LocalConfig config = _lastLocalConfig ?? LocalConfigManager.LoadOrCreate();
+            var qrWindow = new QrPairingWindow(config) { Owner = this };
+            qrWindow.ShowDialog();
+        }
+        finally
+        {
+            _isModalDialogOpen = false;
+        }
     }
 
     private void HeaderBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -504,6 +575,58 @@ public partial class StatusWindow : Window
 
     private void CloseButton_Click(object sender, RoutedEventArgs e)
     {
-        Close();
+        Hide();
+    }
+
+    private void Window_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            if (AgreementFormPanel.Visibility == Visibility.Visible)
+            {
+                _agreementVm.IsFormOpen = false;
+                AgreementFormPanel.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                Hide();
+            }
+            e.Handled = true;
+        }
+    }
+
+    private void Window_Deactivated(object? sender, EventArgs e)
+    {
+        if (_isModalDialogOpen || AgreementFormPanel.Visibility == Visibility.Visible)
+        {
+            return;
+        }
+
+        Hide();
+    }
+
+    private void Window_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsVisible)
+        {
+            _countdownTimer.Start();
+        }
+        else
+        {
+            _countdownTimer.Stop();
+        }
+    }
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (!_allowClose)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+
+        _countdownTimer.Stop();
+        base.OnClosing(e);
     }
 }

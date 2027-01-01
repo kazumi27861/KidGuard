@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/compact_settings_widgets.dart';
 import '../models/global_config.dart';
 import '../services/firebase_config_service.dart';
 import '../services/firestore_service.dart';
@@ -31,7 +32,7 @@ class _RulesScreenState extends State<RulesScreen> {
 
   bool _isMutating = false;
   String _domainKeywordFilter = '';
-  String _activeSheet = 'quick';
+  String _activeSheet = 'overview';
   Stream<GlobalConfig>? _configStream;
 
   @override
@@ -123,6 +124,405 @@ class _RulesScreenState extends State<RulesScreen> {
     }
   }
 
+  Widget _buildModeSelectorRow({
+    required String title,
+    required String currentValue,
+    required List<(String, String)> options,
+    required ValueChanged<String> onChanged,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: options
+              .map(
+                (opt) => ChoiceChip(
+                  label: Text(opt.$2, style: const TextStyle(fontSize: 12)),
+                  selected: currentValue == opt.$1,
+                  onSelected: _isMutating ? null : (_) => onChanged(opt.$1),
+                ),
+              )
+              .toList(growable: false),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _confirmAndApplyPreset(GlobalConfig current, String preset) async {
+    final isStrict = preset == 'strict';
+    final summary = isStrict
+        ? 'Bật lọc nội dung độc hại + SafeSearch, chặn TikTok/Facebook/Discord/Twitch/Roblox/Steam, YouTube Chỉ học tập, Game Chặn theo danh sách, AI Chặn khi học. Giữ nguyên danh sách từ khóa/tên miền bạn đã tự thêm.'
+        : 'Ưu tiên lọc nội dung độc hại + SafeSearch, YouTube Cho phép, Game Theo hạn mức, AI Cho phép. Giữ nguyên danh sách bạn đã tự thêm.';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text(
+          isStrict ? 'Áp dụng mẫu Nghiêm ngặt?' : 'Áp dụng mẫu Cơ bản?',
+        ),
+        content: Text(
+          '$summary\n\nThay đổi sẽ áp dụng chung cho tất cả máy tính trong gia đình.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: const Text('Áp dụng'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final previousSnapshot = <String, dynamic>{
+      'enforceSafeSearch': current.enforceSafeSearch,
+      'youtubeMode': current.youtubeMode ?? 'allow',
+      'gameMode': current.gameMode ?? 'quota',
+      'aiMode': current.aiMode ?? 'allow',
+      'blockedServices': current.blockedServices,
+      'protectionPreset': current.effectiveProtectionPreset,
+    };
+
+    final nextFields = isStrict
+        ? <String, dynamic>{
+            'enforceSafeSearch': true,
+            'youtubeMode': 'educational_only',
+            'gameMode': 'block_list',
+            'aiMode': 'block_in_study',
+            'blockedServices': <String>[
+              'tiktok',
+              'facebook',
+              'discord',
+              'twitch',
+              'roblox',
+              'steam',
+            ],
+            'protectionPreset': 'strict',
+          }
+        : <String, dynamic>{
+            'enforceSafeSearch': true,
+            'youtubeMode': 'allow',
+            'gameMode': 'quota',
+            'aiMode': 'allow',
+            'blockedServices': <String>[],
+            'protectionPreset': 'basic',
+          };
+
+    setState(() => _isMutating = true);
+    try {
+      await FirestoreService.instance.updateGlobalProtectionFields(
+        nextFields,
+        markCustomPreset: false,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isStrict
+                ? 'Đã áp dụng cấu hình Nghiêm ngặt.'
+                : 'Đã áp dụng cấu hình Cơ bản.',
+          ),
+          action: SnackBarAction(
+            label: 'Hoàn tác',
+            onPressed: () {
+              FirestoreService.instance.updateGlobalProtectionFields(
+                previousSnapshot,
+                markCustomPreset: false,
+              );
+            },
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể áp dụng mẫu: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isMutating = false);
+    }
+  }
+
+  Future<void> _openPresetSheet(GlobalConfig config) async {
+    final picked = await showSettingsSelectionSheet<String>(
+      context: context,
+      title: 'Chế độ bảo vệ',
+      subtitle: 'Áp dụng cho tất cả máy tính trong gia đình',
+      currentValue: config.effectiveProtectionPreset,
+      options: const [
+        SettingsSelectionOption(
+          value: 'basic',
+          label: 'Cơ bản',
+          subtitle: 'Lọc nội dung độc hại & SafeSearch',
+        ),
+        SettingsSelectionOption(
+          value: 'strict',
+          label: 'Nghiêm ngặt',
+          subtitle: 'Chặn thêm mạng xã hội, game & YouTube giải trí',
+        ),
+        SettingsSelectionOption(
+          value: 'custom',
+          label: 'Tùy chỉnh',
+          subtitle: 'Giữ nguyên thiết lập riêng của bạn',
+        ),
+      ],
+    );
+    if (picked == null || picked == 'custom' || !mounted) return;
+    await _confirmAndApplyPreset(config, picked);
+  }
+
+  Future<void> _openHarmfulContentSheet(GlobalConfig config) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Nội dung độc hại',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              SettingsGroup(
+                margin: EdgeInsets.zero,
+                children: [
+                  SettingsSwitchRow(
+                    title: 'Tìm kiếm an toàn (SafeSearch)',
+                    subtitle: 'Google, Bing, DuckDuckGo và chặn web độc hại',
+                    value: config.enforceSafeSearch,
+                    onChanged: (next) {
+                      Navigator.of(ctx).pop();
+                      _runMutation(
+                        () => FirestoreService.instance
+                            .updateGlobalProtectionFields(<String, dynamic>{
+                              'enforceSafeSearch': next,
+                            }),
+                        null,
+                        next ? 'Đã bật SafeSearch.' : 'Đã tắt SafeSearch.',
+                      );
+                    },
+                  ),
+                  SettingsSwitchRow(
+                    title: 'Chế độ hạn chế YouTube',
+                    subtitle: 'Ẩn video 18+ và nội dung nhạy cảm',
+                    value: config.enforceYoutubeRestrictedMode,
+                    onChanged: (next) {
+                      Navigator.of(ctx).pop();
+                      _runMutation(
+                        () => FirestoreService.instance
+                            .updateGlobalProtectionFields(<String, dynamic>{
+                              'enforceYoutubeRestrictedMode': next,
+                            }),
+                        null,
+                        next
+                            ? 'Đã bật chế độ hạn chế YouTube.'
+                            : 'Đã tắt chế độ hạn chế YouTube.',
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openYoutubeSheet(GlobalConfig config) async {
+    final picked = await showSettingsSelectionSheet<String>(
+      context: context,
+      title: 'YouTube',
+      currentValue: config.effectiveYoutubeMode,
+      options: const [
+        SettingsSelectionOption(value: 'allow', label: 'Cho phép'),
+        SettingsSelectionOption(value: 'educational_only', label: 'Chỉ học tập'),
+        SettingsSelectionOption(value: 'block', label: 'Chặn'),
+      ],
+    );
+    if (picked == null || picked == config.effectiveYoutubeMode || !mounted) {
+      return;
+    }
+    await _runMutation(
+      () => FirestoreService.instance.updateGlobalProtectionFields(
+        <String, dynamic>{'youtubeMode': picked},
+      ),
+      null,
+      'Đã cập nhật chế độ YouTube.',
+    );
+  }
+
+  Future<void> _openGamesSheet(GlobalConfig config) async {
+    final blockedSet = config.blockedServices.toSet();
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Trò chơi',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              SettingsGroup(
+                children: [
+                  for (final opt in const [
+                    ('allow', 'Cho phép'),
+                    ('quota', 'Theo hạn mức'),
+                    ('block_list', 'Chặn theo danh sách'),
+                  ])
+                    SettingsRow(
+                      icon: opt.$1 == config.effectiveGameMode
+                          ? Icons.check_circle_rounded
+                          : Icons.circle_outlined,
+                      title: opt.$2,
+                      showChevron: false,
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        _runMutation(
+                          () => FirestoreService.instance
+                              .updateGlobalProtectionFields(<String, dynamic>{
+                                'gameMode': opt.$1,
+                              }),
+                          null,
+                          'Đã cập nhật chế độ Trò chơi.',
+                        );
+                      },
+                    ),
+                ],
+              ),
+              const CompactSectionHeader('Chặn riêng dịch vụ'),
+              SettingsGroup(
+                children: [
+                  SettingsSwitchRow(
+                    title: 'Roblox',
+                    value: blockedSet.contains('roblox'),
+                    onChanged: (next) {
+                      Navigator.of(ctx).pop();
+                      _runMutation(
+                        () => FirestoreService.instance
+                            .toggleBlockedService('roblox', next),
+                        null,
+                        next ? 'Đã chặn Roblox.' : 'Đã bỏ chặn Roblox.',
+                      );
+                    },
+                  ),
+                  SettingsSwitchRow(
+                    title: 'Steam',
+                    value: blockedSet.contains('steam'),
+                    onChanged: (next) {
+                      Navigator.of(ctx).pop();
+                      _runMutation(
+                        () => FirestoreService.instance
+                            .toggleBlockedService('steam', next),
+                        null,
+                        next ? 'Đã chặn Steam.' : 'Đã bỏ chặn Steam.',
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openAiSheet(GlobalConfig config) async {
+    final picked = await showSettingsSelectionSheet<String>(
+      context: context,
+      title: 'Trợ lý AI',
+      subtitle: 'Không chặn nhầm KidStudy; giữ bảo vệ khi thi',
+      currentValue: config.effectiveAiMode,
+      options: const [
+        SettingsSelectionOption(value: 'allow', label: 'Cho phép'),
+        SettingsSelectionOption(value: 'block_in_study', label: 'Chặn khi học'),
+        SettingsSelectionOption(value: 'block_in_exam', label: 'Chặn khi làm bài'),
+        SettingsSelectionOption(
+          value: 'block_listed',
+          label: 'Chặn các dịch vụ AI đã liệt kê',
+        ),
+      ],
+    );
+    if (picked == null || picked == config.effectiveAiMode || !mounted) return;
+    await _runMutation(
+      () => FirestoreService.instance.updateGlobalProtectionFields(
+        <String, dynamic>{'aiMode': picked},
+      ),
+      null,
+      'Đã cập nhật chế độ Trợ lý AI.',
+    );
+  }
+
+  Future<void> _openSocialSheet(GlobalConfig config) async {
+    final blockedSet = config.blockedServices.toSet();
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Mạng xã hội',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              SettingsGroup(
+                margin: EdgeInsets.zero,
+                children: [
+                  for (final s in const [
+                    ('tiktok', 'TikTok'),
+                    ('facebook', 'Facebook'),
+                    ('discord', 'Discord'),
+                    ('twitch', 'Twitch'),
+                  ])
+                    SettingsSwitchRow(
+                      title: s.$2,
+                      value: blockedSet.contains(s.$1),
+                      onChanged: (next) {
+                        Navigator.of(ctx).pop();
+                        _runMutation(
+                          () => FirestoreService.instance
+                              .toggleBlockedService(s.$1, next),
+                          null,
+                          next ? 'Đã chặn ${s.$2}.' : 'Đã bỏ chặn ${s.$2}.',
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -154,85 +554,146 @@ class _RulesScreenState extends State<RulesScreen> {
                   .where((kw) => kw.toLowerCase().contains(_domainKeywordFilter))
                   .toList(growable: false);
 
+        final blockedSet = config.blockedServices.toSet();
+        const socialIds = <String>['tiktok', 'facebook', 'discord', 'twitch'];
+        final socialBlockedCount =
+            socialIds.where((id) => blockedSet.contains(id)).length;
+        final gameBlockedCount = const <String>['roblox', 'steam']
+            .where((id) => blockedSet.contains(id))
+            .length;
+        final presetLabel = switch (config.effectiveProtectionPreset) {
+          'strict' => 'Nghiêm ngặt',
+          'basic' => 'Cơ bản',
+          _ => 'Tùy chỉnh',
+        };
+        final harmfulCount = (config.enforceSafeSearch ? 1 : 0) +
+            (config.enforceYoutubeRestrictedMode ? 1 : 0);
+        final youtubeLabel = switch (config.effectiveYoutubeMode) {
+          'block' => 'Chặn',
+          'educational_only' => 'Chỉ học tập',
+          _ => 'Cho phép',
+        };
+        final baseGameLabel = switch (config.effectiveGameMode) {
+          'block_list' => 'Chặn theo danh sách',
+          'allow' => 'Cho phép',
+          _ => 'Theo hạn mức',
+        };
+        final gameLabel = (gameBlockedCount > 0 &&
+                config.effectiveGameMode != 'block_list')
+            ? '$baseGameLabel · $gameBlockedCount dịch vụ bị chặn'
+            : baseGameLabel;
+        final aiLabel = switch (config.effectiveAiMode) {
+          'block_listed' => 'Chặn các dịch vụ đã liệt kê',
+          'block_in_study' => 'Chặn khi học',
+          'block_in_exam' => 'Chặn khi làm bài',
+          _ => 'Cho phép',
+        };
+
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
           children: [
-            Card(
-              margin: const EdgeInsets.only(bottom: 12),
-              child: ListTile(
-                leading: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.shield_rounded,
-                    color: colorScheme.primary,
-                  ),
+            if (_activeSheet == 'overview') ...[
+              Text(
+                'Áp dụng cho tất cả máy tính',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: colorScheme.onSurfaceVariant,
                 ),
-                title: const Text(
-                  'Lịch sử chặn & Cảnh báo bảo mật',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: const Text(
-                  'Xem các trang web bị chặn và cảnh báo từ máy tính của con',
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const BlockedLogsPage(),
-                    ),
-                  );
-                },
               ),
-            ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
+              const SizedBox(height: 10),
+              SettingsGroup(
                 children: [
-                  for (final entry in const [
-                    ('quick', 'Chặn nhanh'),
-                    ('web', 'Từ khóa lọc web'),
-                    ('apps', 'Ứng dụng & Học tập'),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(entry.$2),
-                        selected: _activeSheet == entry.$1,
-                        onSelected: (_) {
-                          HapticFeedback.selectionClick();
-                          setState(() {
-                            _activeSheet = entry.$1;
-                          });
-                        },
-                      ),
-                    ),
+                  SettingsRow(
+                    icon: Icons.shield_outlined,
+                    title: 'Chế độ bảo vệ',
+                    value: presetLabel,
+                    onTap: () => _openPresetSheet(config),
+                  ),
+                  SettingsRow(
+                    icon: Icons.gpp_good_outlined,
+                    iconColor: AppColors.coral,
+                    title: 'Nội dung độc hại',
+                    value: '$harmfulCount/2 đang bật',
+                    onTap: () => _openHarmfulContentSheet(config),
+                  ),
                 ],
               ),
-            ),
-            const SizedBox(height: 12),
-
-            if (_activeSheet == 'quick') ...[
-            // 0. Chặn nhanh theo Dịch vụ (1 chạm)
-            _QuickServiceBlockCard(
-              blockedServices: config.blockedServices,
-              isBusy: _isMutating,
-              onToggle: (serviceId, label, nextBlocked) => _runMutation(
-                () => FirestoreService.instance.toggleBlockedService(
-                  serviceId,
-                  nextBlocked,
-                ),
-                null,
-                nextBlocked
-                    ? 'Đã chặn nhanh dịch vụ $label.'
-                    : 'Đã bỏ chặn dịch vụ $label.',
+              const CompactSectionHeader('Dịch vụ và giải trí'),
+              SettingsGroup(
+                children: [
+                  SettingsRow(
+                    icon: Icons.play_circle_outline_rounded,
+                    iconColor: Colors.redAccent,
+                    title: 'YouTube',
+                    value: youtubeLabel,
+                    onTap: () => _openYoutubeSheet(config),
+                  ),
+                  SettingsRow(
+                    icon: Icons.sports_esports_outlined,
+                    title: 'Trò chơi',
+                    value: gameLabel,
+                    onTap: () => _openGamesSheet(config),
+                  ),
+                  SettingsRow(
+                    icon: Icons.auto_awesome_outlined,
+                    title: 'Trợ lý AI',
+                    value: aiLabel,
+                    onTap: () => _openAiSheet(config),
+                  ),
+                  SettingsRow(
+                    icon: Icons.groups_outlined,
+                    title: 'Mạng xã hội',
+                    value: 'Chặn $socialBlockedCount/4',
+                    onTap: () => _openSocialSheet(config),
+                  ),
+                ],
               ),
-            ),
+              const CompactSectionHeader('Quản lý nâng cao'),
+              SettingsGroup(
+                children: [
+                  SettingsRow(
+                    icon: Icons.language_rounded,
+                    title: 'Website và từ khóa',
+                    value: 'Quản lý',
+                    onTap: () => setState(() => _activeSheet = 'web'),
+                  ),
+                  SettingsRow(
+                    icon: Icons.apps_rounded,
+                    title: 'Ứng dụng',
+                    value: 'Quản lý',
+                    onTap: () => setState(() => _activeSheet = 'apps'),
+                  ),
+                  SettingsRow(
+                    icon: Icons.verified_user_outlined,
+                    title: 'Danh sách ngoại lệ',
+                    value: 'Quản lý',
+                    onTap: () => setState(() => _activeSheet = 'web'),
+                  ),
+                  SettingsRow(
+                    icon: Icons.history_rounded,
+                    title: 'Lịch sử chặn',
+                    value: 'Xem',
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const BlockedLogsPage(),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ] else ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _activeSheet = 'overview'),
+                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  label: const Text('Quay lại Bảo vệ'),
+                ),
+              ),
+              const SizedBox(height: 6),
             ],
 
             if (_activeSheet == 'web') ...[
@@ -879,7 +1340,10 @@ class _QuickServiceBlockCard extends StatelessWidget {
           LayoutBuilder(
             builder: (context, constraints) {
               const spacing = 10.0;
-              final columns = constraints.maxWidth >= 260 ? 2 : 1;
+              final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+              final columns = (constraints.maxWidth >= 260 && textScale <= 1.35)
+                  ? 2
+                  : 1;
               final tileWidth = columns == 2
                   ? (constraints.maxWidth - spacing) / 2
                   : constraints.maxWidth;

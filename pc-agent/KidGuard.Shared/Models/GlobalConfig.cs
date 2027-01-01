@@ -239,6 +239,66 @@ public sealed class GlobalConfig
     [JsonPropertyName("experimentalAgreementMode")]
     public bool ExperimentalAgreementMode { get; set; } = false;
 
+    [FirestoreProperty("configRevision")]
+    [JsonPropertyName("configRevision")]
+    public long ConfigRevision { get; set; } = 0;
+
+    /// <summary>
+    /// Policy mode for YouTube: <c>allow</c>, <c>educational_only</c>, <c>block</c>. Null/empty preserves legacy behavior.
+    /// </summary>
+    [FirestoreProperty("youtubeMode")]
+    [JsonPropertyName("youtubeMode")]
+    public string? YoutubeMode { get; set; }
+
+    /// <summary>
+    /// Policy mode for Games: <c>allow</c>, <c>quota</c>, <c>block_list</c>. Null/empty preserves legacy behavior.
+    /// </summary>
+    [FirestoreProperty("gameMode")]
+    [JsonPropertyName("gameMode")]
+    public string? GameMode { get; set; }
+
+    /// <summary>
+    /// Policy mode for External AI: <c>allow</c>, <c>block_in_study</c>, <c>block_in_exam</c>, <c>block_listed</c>. Null/empty preserves legacy behavior.
+    /// </summary>
+    [FirestoreProperty("aiMode")]
+    [JsonPropertyName("aiMode")]
+    public string? AiMode { get; set; }
+
+    /// <summary>
+    /// High-level protection preset label: <c>basic</c>, <c>strict</c>, <c>custom</c>.
+    /// </summary>
+    [FirestoreProperty("protectionPreset")]
+    [JsonPropertyName("protectionPreset")]
+    public string? ProtectionPreset { get; set; }
+
+    [FirestoreProperty("globalCurfewEnabled")]
+    [JsonPropertyName("globalCurfewEnabled")]
+    public bool GlobalCurfewEnabled { get; set; }
+
+    [FirestoreProperty("globalCurfewStart")]
+    [JsonPropertyName("globalCurfewStart")]
+    public string? GlobalCurfewStart { get; set; }
+
+    [FirestoreProperty("globalCurfewEnd")]
+    [JsonPropertyName("globalCurfewEnd")]
+    public string? GlobalCurfewEnd { get; set; }
+
+    [FirestoreProperty("globalWeekendCurfewStart")]
+    [JsonPropertyName("globalWeekendCurfewStart")]
+    public string? GlobalWeekendCurfewStart { get; set; }
+
+    [FirestoreProperty("globalWeekendCurfewEnd")]
+    [JsonPropertyName("globalWeekendCurfewEnd")]
+    public string? GlobalWeekendCurfewEnd { get; set; }
+
+    [FirestoreProperty("globalCurfewAction")]
+    [JsonPropertyName("globalCurfewAction")]
+    public string? GlobalCurfewAction { get; set; }
+
+    [FirestoreProperty("globalFocusSchedules")]
+    [JsonPropertyName("globalFocusSchedules")]
+    public List<FocusScheduleItem> GlobalFocusSchedules { get; set; } = [];
+
     /// <summary>
     /// Creates a new <see cref="GlobalConfig"/> populated with KidGuard default settings and blocklist feeds.
     /// </summary>
@@ -379,6 +439,7 @@ public sealed class GlobalConfig
         AlwaysAllowedApps ??= [];
         BlockedServices ??= [];
         ExamAllowedDomains ??= [];
+        GlobalFocusSchedules ??= [];
 
         if (string.IsNullOrWhiteSpace(ParentPinHash))
         {
@@ -428,6 +489,28 @@ public sealed class GlobalConfig
             ExamAllowedDomains = [.. ExamAllowedDomains],
             ExperimentalAuditOnlyMode = ExperimentalAuditOnlyMode,
             ExperimentalAgreementMode = ExperimentalAgreementMode,
+            ConfigRevision = ConfigRevision,
+            YoutubeMode = YoutubeMode,
+            GameMode = GameMode,
+            AiMode = AiMode,
+            ProtectionPreset = ProtectionPreset,
+            GlobalCurfewEnabled = GlobalCurfewEnabled,
+            GlobalCurfewStart = GlobalCurfewStart,
+            GlobalCurfewEnd = GlobalCurfewEnd,
+            GlobalWeekendCurfewStart = GlobalWeekendCurfewStart,
+            GlobalWeekendCurfewEnd = GlobalWeekendCurfewEnd,
+            GlobalCurfewAction = GlobalCurfewAction,
+            GlobalFocusSchedules = (GlobalFocusSchedules ?? [])
+                .Select(s => new FocusScheduleItem
+                {
+                    Id = s.Id,
+                    Name = s.Name,
+                    DaysOfWeek = [.. (s.DaysOfWeek ?? [])],
+                    StartTime = s.StartTime,
+                    EndTime = s.EndTime,
+                    Enabled = s.Enabled
+                })
+                .ToList(),
             BlocklistSources = BlocklistSources
                 .Select(s => new BlocklistSource { Category = s.Category, Url = s.Url })
                 .ToList()

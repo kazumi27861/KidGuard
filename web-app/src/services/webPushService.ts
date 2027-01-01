@@ -1,8 +1,15 @@
-import { getMessaging, getToken, isSupported, onMessage } from 'firebase/messaging';
-
 import { CLOUD_DEFAULTS } from '../config/cloudDefaults';
 import { firebaseClient } from './firebaseClient';
 import { firestoreService } from './firestoreService';
+
+// Lazy-load firebase/messaging so initial auth/home load does not eagerly pull messaging & installations SDKs.
+let messagingModulePromise: Promise<typeof import('firebase/messaging')> | null = null;
+function loadFirebaseMessaging() {
+  if (!messagingModulePromise) {
+    messagingModulePromise = import('firebase/messaging');
+  }
+  return messagingModulePromise;
+}
 
 const KEY_WEB_FCM_TOKEN = 'kidguard_web_fcm_token';
 const KEY_CUSTOM_VAPID_KEY = 'kidguard_web_custom_vapid_key';
@@ -93,6 +100,7 @@ class WebPushService {
   ): Promise<void> {
     if (!firebaseClient.app) return;
     try {
+      const { getMessaging, isSupported, onMessage } = await loadFirebaseMessaging();
       const supported = await isSupported();
       if (!supported) return;
 
@@ -149,6 +157,7 @@ class WebPushService {
       return { ok: false, reason: 'Firebase chưa được khởi tạo.' };
     }
 
+    const { getMessaging, getToken, isSupported } = await loadFirebaseMessaging();
     const supported = await isSupported();
     if (!supported) {
       return {

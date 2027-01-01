@@ -39,6 +39,9 @@ public sealed class DailyStatsManager
     };
 
     private readonly string _statsPath;
+    private readonly DurableDailyHistoryStore? _durableStore;
+    private readonly Func<DateTime> _localClock;
+    private readonly Func<DurableDailyStatRecord, string, bool, bool>? _protectedWriter;
     private readonly object _stateLock = new();
     private readonly object _fileLock = new();
 
@@ -50,6 +53,7 @@ public sealed class DailyStatsManager
     private int _dailyBonusSeconds;
     private int _dailyBlockedCount;
     private int _dailySecurityAlertCount;
+    private int _dailyRewardMinutes;
     private string _lastSentDigestWeekLabel = string.Empty;
     private int _lastSentDigestWeekActiveMinutes;
     private Dictionary<string, int> _dailyAppUsage = new(StringComparer.OrdinalIgnoreCase);
@@ -57,14 +61,208 @@ public sealed class DailyStatsManager
     private Dictionary<string, DailyHistoryEntry> _weeklyHistory = new(StringComparer.Ordinal);
     private Dictionary<string, DigestDayStorageEntry> _digestHistory = new(StringComparer.Ordinal);
     private bool _dirty;
+    private bool _isDegradedLoad;
+    private bool _hasHydratedFromCloud;
+    private string? _lastDiskError;
+    private readonly Dictionary<string, DurableDailyStatRecord> _pendingFinalizedDays = new(StringComparer.Ordinal);
+    private readonly Queue<string> _pendingRolloverOrder = new();
 
-    public DailyStatsManager(string? statsPath = null)
+    public DailyStatsManager(
+        string? statsPath = null,
+        DurableDailyHistoryStore? durableStore = null,
+        Func<DateTime>? localClock = null,
+        Func<DurableDailyStatRecord, string, bool, bool>? protectedWriter = null)
     {
         _statsPath = string.IsNullOrWhiteSpace(statsPath)
             ? KidGuardConstants.DailyStatsPath
             : statsPath;
+        _durableStore = durableStore;
+        _localClock = localClock ?? (() => NetworkTimeService.Instance.GetTrustedLocalNow());
+        _protectedWriter = protectedWriter;
 
         LoadFromDisk();
+    }
+
+    public bool IsDegradedLoad
+    {
+        get { lock (_stateLock) return _isDegradedLoad; }
+    }
+
+    public bool HasHydratedFromCloud
+    {
+        get { lock (_stateLock) return _hasHydratedFromCloud; }
+    }
+
+    public string? LastDiskError
+    {
+        get { lock (_stateLock) return _lastDiskError; }
+    }
+
+    public DurableDailyHistoryStore? DurableStore => _durableStore;
+
+    /// <summary>
+    /// Records rewarded bonus minutes earned on the current day without modifying historical days.
+    /// </summary>
+    public void RecordRewardMinutes(int minutes)
+    {
+        if (minutes <= 0)
+        {
+            return;
+        }
+
+        DailyStatsSnapshot? rolloverSnapshot = null;
+        lock (_stateLock)
+        {
+            if (EnsureCurrentDateLocked())
+            {
+                rolloverSnapshot = BuildSnapshotLocked(5);
+            }
+
+            _dailyRewardMinutes += minutes;
+            _dirty = true;
+        }
+
+        if (rolloverSnapshot is not null)
+        {
+            SaveIfDirty(force: true);
+            DateRolledOver?.Invoke(rolloverSnapshot);
+        }
+    }
+
+    /// <summary>
+    /// Hydrates and reconciles local history with Cloud durable <c>dailyStats</c> and legacy <c>weeklyHistory</c>
+    /// before pushing updates, ensuring updates/reinstalls never overwrite valid Cloud history with empty maps.
+    /// </summary>
+    public HistoryMigrationResult HydrateFromCloud(
+        IReadOnlyList<DurableDailyStatRecord>? cloudDailyStats,
+        IReadOnlyDictionary<string, DailyHistoryEntry>? cloudWeeklyHistory)
+    {
+        HistoryMigrationResult migrationResult = new() { Completed = true };
+
+        lock (_stateLock)
+        {
+            EnsureCurrentDateLocked();
+
+            if (_durableStore is not null)
+            {
+                migrationResult = _durableStore.RunIdempotentMigration(
+                    _weeklyHistory,
+                    _weeklyUsage,
+                    cloudDailyStats,
+                    cloudWeeklyHistory);
+
+                // Rebuild 7-day rolling cache from authoritative durable store (keeping all older days in store).
+                List<DurableDailyStatRecord> allDurable = _durableStore.GetRange(includeDeleted: false);
+                foreach (DurableDailyStatRecord rec in allDurable)
+                {
+                    if (string.Equals(rec.Date, _dailyDate, StringComparison.Ordinal))
+                    {
+                        // Only hydrate today upward if local was degraded/empty or strictly behind Cloud.
+                        if (_isDegradedLoad || rec.ActiveSeconds > _dailyTotalActiveSeconds)
+                        {
+                            _dailyTotalActiveSeconds = Math.Max(_dailyTotalActiveSeconds, rec.ActiveSeconds);
+                            _dailyBlockedCount = Math.Max(_dailyBlockedCount, rec.BlockedCount);
+                            _dailySecurityAlertCount = Math.Max(_dailySecurityAlertCount, rec.SecurityAlertCount);
+                            _dailyBonusSeconds = Math.Max(_dailyBonusSeconds, rec.BonusSeconds);
+                            _dailyRewardMinutes = Math.Max(_dailyRewardMinutes, rec.RewardMinutes);
+                            foreach ((string app, int secs) in rec.AppUsage)
+                            {
+                                if (secs > 0)
+                                {
+                                    _dailyAppUsage.TryGetValue(app, out int cur);
+                                    if (secs > cur)
+                                    {
+                                        _dailyAppUsage[app] = secs;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    _weeklyUsage[rec.Date] = rec.ActiveSeconds;
+                    _weeklyHistory[rec.Date] = rec.ToLegacyWeeklyHistoryEntry();
+                    _digestHistory[rec.Date] = new DigestDayStorageEntry
+                    {
+                        ActiveSeconds = rec.ActiveSeconds,
+                        BlockedCount = rec.BlockedCount,
+                        SecurityAlertCount = rec.SecurityAlertCount
+                    };
+                }
+            }
+            else if (cloudWeeklyHistory is not null)
+            {
+                foreach ((string dateKey, DailyHistoryEntry entry) in cloudWeeklyHistory)
+                {
+                    if (!DurableDailyHistoryStore.IsValidDateKey(dateKey) || entry is null)
+                    {
+                        continue;
+                    }
+
+                    if (!_weeklyHistory.TryGetValue(dateKey, out DailyHistoryEntry? existing)
+                        || entry.ActiveSeconds > existing.ActiveSeconds)
+                    {
+                        _weeklyHistory[dateKey] = new DailyHistoryEntry
+                        {
+                            ActiveSeconds = Math.Max(0, entry.ActiveSeconds),
+                            BlockedCount = Math.Max(0, entry.BlockedCount),
+                            AppUsage = NormalizeAppUsageMap(entry.AppUsage)
+                        };
+                        _weeklyUsage[dateKey] = Math.Max(0, entry.ActiveSeconds);
+                    }
+                }
+            }
+
+            SyncTodayIntoWeeklyLocked(persistToDurable: _durableStore is not null);
+            _hasHydratedFromCloud = true;
+            _isDegradedLoad = false;
+            _dirty = true;
+        }
+
+        SaveIfDirty(force: true);
+        return migrationResult;
+    }
+
+    /// <summary>
+    /// Flushes today's authoritative state to both the durable per-day store and legacy <c>daily_stats.json</c>.
+    /// Called on Tray shutdown, Windows session ending, and pre-upgrade graceful flush signals.
+    /// </summary>
+    public void FlushOnShutdown()
+    {
+        try
+        {
+            lock (_stateLock)
+            {
+                SyncTodayIntoWeeklyLocked(persistToDurable: true);
+                _dirty = true;
+            }
+
+            SaveIfDirty(force: true);
+        }
+        catch (Exception ex)
+        {
+            lock (_stateLock)
+            {
+                _lastDiskError = ex.Message;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns durable daily records with local changes pending Cloud synchronization.
+    /// </summary>
+    public List<DurableDailyStatRecord> GetPendingCloudSyncRecords(int maxCount = 20)
+    {
+        lock (_stateLock)
+        {
+            SyncTodayIntoWeeklyLocked(persistToDurable: true);
+        }
+
+        return _durableStore?.GetPendingCloudSyncRecords(maxCount) ?? [];
+    }
+
+    public bool MarkCloudDaySynced(string dateKey, long confirmedRevision)
+    {
+        return _durableStore?.MarkCloudSynced(dateKey, confirmedRevision) ?? false;
     }
 
     /// <summary>
@@ -497,6 +695,7 @@ public sealed class DailyStatsManager
                 DailyBonusSeconds = _dailyBonusSeconds,
                 DailyBlockedCount = _dailyBlockedCount,
                 DailySecurityAlertCount = _dailySecurityAlertCount,
+                DailyRewardMinutes = _dailyRewardMinutes,
                 LastSentDigestWeekLabel = _lastSentDigestWeekLabel,
                 LastSentDigestWeekActiveMinutes = _lastSentDigestWeekActiveMinutes,
                 DailyAppUsage = new Dictionary<string, int>(_dailyAppUsage, StringComparer.OrdinalIgnoreCase),
@@ -571,17 +770,19 @@ public sealed class DailyStatsManager
     {
         string today = GetTrustedLocalDateString();
         DailyStatsStorageModel? loaded = null;
+        bool corruptPrimaryDetected = false;
 
         if (File.Exists(_statsPath))
         {
-            try
+            loaded = TryReadLegacyStatsFile(_statsPath);
+            if (loaded is null)
             {
-                string json = File.ReadAllText(_statsPath, Encoding.UTF8);
-                loaded = JsonSerializer.Deserialize<DailyStatsStorageModel>(json, JsonOptions);
-            }
-            catch
-            {
-                loaded = null;
+                corruptPrimaryDetected = true;
+                QuarantineCorruptLegacyFile(_statsPath);
+
+                // Attempt recovery from verified backup or temp file before falling back to durable store.
+                loaded = TryReadLegacyStatsFile(_statsPath + ".bak")
+                    ?? TryReadLegacyStatsFile(_statsPath + ".tmp");
             }
         }
 
@@ -592,6 +793,7 @@ public sealed class DailyStatsManager
             _digestHistory = new Dictionary<string, DigestDayStorageEntry>(StringComparer.Ordinal);
             _lastSentDigestWeekLabel = loaded?.LastSentDigestWeekLabel?.Trim() ?? string.Empty;
             _lastSentDigestWeekActiveMinutes = Math.Max(0, loaded?.LastSentDigestWeekActiveMinutes ?? 0);
+            _isDegradedLoad = corruptPrimaryDetected && loaded is null;
 
             if (loaded?.WeeklyUsage is not null)
             {
@@ -686,13 +888,60 @@ public sealed class DailyStatsManager
                 }
             }
 
+            // Always migrate legacy loaded entries into the durable per-day store FIRST and hydrate
+            // from the durable store so days >7 or days rescued from durable storage are never lost.
+            if (_durableStore is not null)
+            {
+                try
+                {
+                    if (loaded is not null && !string.IsNullOrWhiteSpace(loaded.DailyDate) && DurableDailyHistoryStore.IsValidDateKey(loaded.DailyDate.Trim()))
+                    {
+                        string ld = loaded.DailyDate.Trim();
+                        _durableStore.UpsertAuthoritativePcDay(
+                            ld,
+                            Math.Max(0, loaded.DailyTotalActiveSeconds),
+                            Math.Max(0, loaded.DailyTotalActiveSeconds),
+                            Math.Max(0, loaded.DailyBonusSeconds),
+                            Math.Max(0, loaded.DailyBlockedCount),
+                            Math.Max(0, loaded.DailySecurityAlertCount),
+                            Math.Max(0, loaded.DailyRewardMinutes),
+                            loaded.DailyAppUsage);
+                    }
+
+                    _durableStore.RunIdempotentMigration(_weeklyHistory, _weeklyUsage);
+
+                    List<DurableDailyStatRecord> durableDays = _durableStore.GetRange(includeDeleted: false);
+                    if (durableDays.Count > 0)
+                    {
+                        _isDegradedLoad = false;
+                        foreach (DurableDailyStatRecord rec in durableDays)
+                        {
+                            _weeklyUsage[rec.Date] = rec.ActiveSeconds;
+                            _weeklyHistory[rec.Date] = rec.ToLegacyWeeklyHistoryEntry();
+                            _digestHistory[rec.Date] = new DigestDayStorageEntry
+                            {
+                                ActiveSeconds = rec.ActiveSeconds,
+                                BlockedCount = rec.BlockedCount,
+                                SecurityAlertCount = rec.SecurityAlertCount
+                            };
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _lastDiskError = ex.Message;
+                }
+            }
+
+            DurableDailyStatRecord? durableToday = _durableStore?.GetDay(today);
             if (loaded is not null && string.Equals(loaded.DailyDate?.Trim(), today, StringComparison.Ordinal))
             {
                 _dailyDate = today;
-                _dailyTotalActiveSeconds = Math.Max(0, loaded.DailyTotalActiveSeconds);
-                _dailyBonusSeconds = Math.Max(0, loaded.DailyBonusSeconds);
-                _dailyBlockedCount = Math.Max(0, loaded.DailyBlockedCount);
-                _dailySecurityAlertCount = Math.Max(0, loaded.DailySecurityAlertCount);
+                _dailyTotalActiveSeconds = Math.Max(Math.Max(0, loaded.DailyTotalActiveSeconds), durableToday?.ActiveSeconds ?? 0);
+                _dailyBonusSeconds = Math.Max(Math.Max(0, loaded.DailyBonusSeconds), durableToday?.BonusSeconds ?? 0);
+                _dailyBlockedCount = Math.Max(Math.Max(0, loaded.DailyBlockedCount), durableToday?.BlockedCount ?? 0);
+                _dailySecurityAlertCount = Math.Max(Math.Max(0, loaded.DailySecurityAlertCount), durableToday?.SecurityAlertCount ?? 0);
+                _dailyRewardMinutes = Math.Max(Math.Max(0, loaded.DailyRewardMinutes), durableToday?.RewardMinutes ?? 0);
                 _dailyAppUsage = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
                 if (loaded.DailyAppUsage is not null)
@@ -710,7 +959,34 @@ public sealed class DailyStatsManager
                     }
                 }
 
-                SyncTodayIntoWeeklyLocked();
+                if (durableToday?.AppUsage is not null)
+                {
+                    foreach ((string app, int secs) in durableToday.AppUsage)
+                    {
+                        if (secs > 0)
+                        {
+                            _dailyAppUsage.TryGetValue(app, out int cur);
+                            if (secs > cur)
+                            {
+                                _dailyAppUsage[app] = secs;
+                            }
+                        }
+                    }
+                }
+
+                SyncTodayIntoWeeklyLocked(persistToDurable: false);
+                _dirty = false;
+            }
+            else if (durableToday is not null && !durableToday.IsDeleted)
+            {
+                _dailyDate = today;
+                _dailyTotalActiveSeconds = Math.Max(0, durableToday.ActiveSeconds);
+                _dailyBonusSeconds = Math.Max(0, durableToday.BonusSeconds);
+                _dailyBlockedCount = Math.Max(0, durableToday.BlockedCount);
+                _dailySecurityAlertCount = Math.Max(0, durableToday.SecurityAlertCount);
+                _dailyRewardMinutes = Math.Max(0, durableToday.RewardMinutes);
+                _dailyAppUsage = new Dictionary<string, int>(durableToday.AppUsage, StringComparer.OrdinalIgnoreCase);
+                SyncTodayIntoWeeklyLocked(persistToDurable: false);
                 _dirty = false;
             }
             else
@@ -720,10 +996,163 @@ public sealed class DailyStatsManager
                 _dailyBonusSeconds = 0;
                 _dailyBlockedCount = 0;
                 _dailySecurityAlertCount = 0;
+                _dailyRewardMinutes = 0;
                 _dailyAppUsage = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                SyncTodayIntoWeeklyLocked();
-                _dirty = true;
+                SyncTodayIntoWeeklyLocked(persistToDurable: false);
+                // Do NOT mark dirty if corrupt primary failed to load and we have no data yet,
+                // so we never overwrite a corrupt original file with empty zeros!
+                _dirty = !_isDegradedLoad;
             }
+        }
+    }
+
+    private static DailyStatsStorageModel? TryReadLegacyStatsFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            string json = File.ReadAllText(path, Encoding.UTF8);
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return null;
+            }
+
+            return JsonSerializer.Deserialize<DailyStatsStorageModel>(json, JsonOptions);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void QuarantineCorruptLegacyFile(string corruptPath)
+    {
+        try
+        {
+            string? dir = Path.GetDirectoryName(corruptPath);
+            if (string.IsNullOrWhiteSpace(dir))
+            {
+                return;
+            }
+
+            string quarantineDir = Path.Combine(dir, "quarantine");
+            Directory.CreateDirectory(quarantineDir);
+            string stamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff", CultureInfo.InvariantCulture);
+            string dest = Path.Combine(quarantineDir, $"daily_stats_{stamp}.corrupt.json");
+            File.Copy(corruptPath, dest, overwrite: false);
+        }
+        catch
+        {
+            // Never delete original corrupt file
+        }
+    }
+
+    public int PendingFinalizedDaysCount
+    {
+        get { lock (_stateLock) return _pendingFinalizedDays.Count; }
+    }
+
+    public bool FlushPendingFinalizedDays()
+    {
+        List<DurableDailyStatRecord> toFlush;
+        lock (_stateLock)
+        {
+            if (_pendingFinalizedDays.Count == 0)
+            {
+                return true;
+            }
+            toFlush = _pendingFinalizedDays.Values.Select(r => r.Clone()).ToList();
+        }
+
+        bool allOk = true;
+        foreach (DurableDailyStatRecord rec in toFlush)
+        {
+            bool ok = PersistRecordOutsideLock(rec, legacyJson: null);
+            if (ok)
+            {
+                lock (_stateLock)
+                {
+                    _pendingFinalizedDays.Remove(rec.Date);
+                }
+            }
+            else
+            {
+                allOk = false;
+            }
+        }
+
+        return allOk;
+    }
+
+    private bool PersistRecordOutsideLock(DurableDailyStatRecord record, string? legacyJson)
+    {
+        if (!DurableDailyHistoryStore.IsValidDateKey(record.Date))
+        {
+            return true;
+        }
+
+        if (_protectedWriter is not null)
+        {
+            try
+            {
+                if (_protectedWriter(record, legacyJson ?? string.Empty, false))
+                {
+                    lock (_stateLock)
+                    {
+                        _lastDiskError = null;
+                    }
+                    return true;
+                }
+
+                lock (_stateLock)
+                {
+                    _lastDiskError = "Protected history write via KidGuard.Service failed; queued for retry.";
+                }
+                return false;
+            }
+            catch (Exception ex)
+            {
+                lock (_stateLock)
+                {
+                    _lastDiskError = ex.Message;
+                }
+                return false;
+            }
+        }
+
+        if (_durableStore is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            _durableStore.UpsertAuthoritativePcDay(
+                record.Date,
+                record.ActiveSeconds,
+                record.EntertainmentSeconds,
+                record.BonusSeconds,
+                record.BlockedCount,
+                record.SecurityAlertCount,
+                record.RewardMinutes,
+                record.AppUsage);
+            lock (_stateLock)
+            {
+                _lastDiskError = null;
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            lock (_stateLock)
+            {
+                _lastDiskError = ex.Message;
+            }
+            return false;
         }
     }
 
@@ -735,8 +1164,31 @@ public sealed class DailyStatsManager
             return false;
         }
 
+        // CRITICAL (P0-01): Snapshot and enqueue the closing day BEFORE resetting today's counters.
+        // Actual IPC/disk persistence runs OUTSIDE _stateLock via FlushPendingFinalizedDays() so UI never blocks
+        // and the closing day is NEVER dropped if the Service is temporarily unavailable.
         if (!string.IsNullOrWhiteSpace(_dailyDate))
         {
+            var closingRecord = new DurableDailyStatRecord
+            {
+                SchemaVersion = 2,
+                DeviceId = _durableStore?.DeviceId ?? string.Empty,
+                FamilyUid = _durableStore?.FamilyUid,
+                Date = _dailyDate,
+                TimeZoneId = TimeZoneInfo.Local.Id,
+                AuthoritativeSource = "pc",
+                ActiveSeconds = _dailyTotalActiveSeconds,
+                EntertainmentSeconds = _dailyTotalActiveSeconds,
+                BonusSeconds = _dailyBonusSeconds,
+                BlockedCount = _dailyBlockedCount,
+                SecurityAlertCount = _dailySecurityAlertCount,
+                RewardMinutes = _dailyRewardMinutes,
+                AppUsage = new Dictionary<string, int>(_dailyAppUsage, StringComparer.OrdinalIgnoreCase),
+                UpdatedAtUtc = DateTime.UtcNow
+            };
+            _pendingFinalizedDays[_dailyDate] = closingRecord;
+            _pendingRolloverOrder.Enqueue(_dailyDate);
+
             _weeklyHistory[_dailyDate] = new DailyHistoryEntry
             {
                 ActiveSeconds = _dailyTotalActiveSeconds,
@@ -757,17 +1209,28 @@ public sealed class DailyStatsManager
         _dailyBonusSeconds = 0;
         _dailyBlockedCount = 0;
         _dailySecurityAlertCount = 0;
+        _dailyRewardMinutes = 0;
         _dailyAppUsage.Clear();
 
-        SyncTodayIntoWeeklyLocked();
+        SyncTodayIntoWeeklyLocked(persistToDurable: false);
         _dirty = true;
         return true;
     }
 
-    private void SyncTodayIntoWeeklyLocked()
+    private void SyncTodayIntoWeeklyLocked(bool persistToDurable = true)
     {
+        bool durableOk = true;
         if (!string.IsNullOrWhiteSpace(_dailyDate))
         {
+            if (persistToDurable && _protectedWriter is null)
+            {
+                durableOk = PersistDayToDurableStoreLocked(_dailyDate);
+            }
+            else if (persistToDurable && _protectedWriter is not null)
+            {
+                durableOk = _pendingFinalizedDays.Count == 0;
+            }
+
             _weeklyUsage[_dailyDate] = _dailyTotalActiveSeconds;
             _weeklyHistory[_dailyDate] = new DailyHistoryEntry
             {
@@ -783,7 +1246,38 @@ public sealed class DailyStatsManager
             };
         }
 
-        PruneWeeklyDictionariesLocked();
+        // Only prune the in-memory 7/14-day rolling cache after durable persistence succeeds!
+        if (durableOk || _durableStore is null)
+        {
+            PruneWeeklyDictionariesLocked();
+        }
+    }
+
+    private bool PersistDayToDurableStoreLocked(string dateKey)
+    {
+        if (_durableStore is null || !DurableDailyHistoryStore.IsValidDateKey(dateKey))
+        {
+            return true;
+        }
+
+        try
+        {
+            _durableStore.UpsertAuthoritativePcDay(
+                dateKey,
+                _dailyTotalActiveSeconds,
+                _dailyTotalActiveSeconds,
+                _dailyBonusSeconds,
+                _dailyBlockedCount,
+                _dailySecurityAlertCount,
+                _dailyRewardMinutes,
+                _dailyAppUsage);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _lastDiskError = ex.Message;
+            return false;
+        }
     }
 
     private Dictionary<string, int> BuildTopAppUsageSnapshotLocked(int maxApps = 12)
@@ -869,6 +1363,74 @@ public sealed class DailyStatsManager
     {
         try
         {
+            // Never overwrite an unreadable/degraded disk file with an empty payload!
+            lock (_stateLock)
+            {
+                if (_isDegradedLoad
+                    && payload.DailyTotalActiveSeconds == 0
+                    && payload.WeeklyHistory.Values.All(v => v.ActiveSeconds == 0 && v.BlockedCount == 0))
+                {
+                    return;
+                }
+            }
+
+            string json = JsonSerializer.Serialize(payload, JsonOptions);
+
+            // P0-01: Flush any pending rolled-over days FIRST (outside _stateLock) so no closing day is lost.
+            if (!FlushPendingFinalizedDays())
+            {
+                lock (_stateLock)
+                {
+                    _dirty = true;
+                }
+                return;
+            }
+
+            // Preferred P1 security path: delegate protected writes to KidGuard.Service (SYSTEM) via IPC
+            // so Standard Users never need NTFS Modify/Write permissions on history/ or daily_stats.json.
+            if (_protectedWriter is not null)
+            {
+                DurableDailyStatRecord serviceRecord;
+                lock (_stateLock)
+                {
+                    serviceRecord = new DurableDailyStatRecord
+                    {
+                        SchemaVersion = 2,
+                        DeviceId = _durableStore?.DeviceId ?? string.Empty,
+                        FamilyUid = _durableStore?.FamilyUid,
+                        Date = _dailyDate,
+                        TimeZoneId = TimeZoneInfo.Local.Id,
+                        AuthoritativeSource = "pc",
+                        ActiveSeconds = _dailyTotalActiveSeconds,
+                        EntertainmentSeconds = _dailyTotalActiveSeconds,
+                        BonusSeconds = _dailyBonusSeconds,
+                        BlockedCount = _dailyBlockedCount,
+                        SecurityAlertCount = _dailySecurityAlertCount,
+                        RewardMinutes = _dailyRewardMinutes,
+                        AppUsage = new Dictionary<string, int>(_dailyAppUsage, StringComparer.OrdinalIgnoreCase),
+                        UpdatedAtUtc = DateTime.UtcNow
+                    };
+                }
+
+                if (PersistRecordOutsideLock(serviceRecord, json))
+                {
+                    return;
+                }
+
+                // Do NOT fall back to direct Tray write when protectedWriter is active (history/ is Users:RX).
+                lock (_stateLock)
+                {
+                    _dirty = true;
+                }
+                return;
+            }
+
+            // Persist authoritative today record to durable per-day store FIRST (unit tests / admin fallback).
+            lock (_stateLock)
+            {
+                PersistDayToDurableStoreLocked(_dailyDate);
+            }
+
             lock (_fileLock)
             {
                 string? directory = Path.GetDirectoryName(_statsPath);
@@ -878,37 +1440,61 @@ public sealed class DailyStatsManager
                 }
 
                 string tempPath = _statsPath + ".tmp";
-                string json = JsonSerializer.Serialize(payload, JsonOptions);
-                File.WriteAllText(tempPath, json, Utf8NoBom);
+                string backupPath = _statsPath + ".bak";
+
+                using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                using (var writer = new StreamWriter(fs, Utf8NoBom))
+                {
+                    writer.Write(json);
+                    writer.Flush();
+                    fs.Flush(flushToDisk: true);
+                }
+
+                // Read-back verification before replacing live stats file.
+                if (TryReadLegacyStatsFile(tempPath) is null)
+                {
+                    throw new IOException("Read-back verification of daily_stats.json.tmp failed.");
+                }
+
+                if (File.Exists(_statsPath) && TryReadLegacyStatsFile(_statsPath) is not null)
+                {
+                    File.Copy(_statsPath, backupPath, overwrite: true);
+                }
 
                 try
                 {
-                    File.Move(tempPath, _statsPath, overwrite: true);
-                }
-                catch (IOException)
-                {
                     if (File.Exists(_statsPath))
                     {
-                        File.Replace(tempPath, _statsPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                        File.Replace(tempPath, _statsPath, backupPath, ignoreMetadataErrors: true);
                     }
                     else
                     {
-                        throw;
+                        File.Move(tempPath, _statsPath, overwrite: true);
                     }
+                }
+                catch (IOException)
+                {
+                    File.Move(tempPath, _statsPath, overwrite: true);
+                }
+
+                lock (_stateLock)
+                {
+                    _lastDiskError = null;
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
             lock (_stateLock)
             {
                 _dirty = true;
+                _lastDiskError = ex.Message;
             }
         }
     }
 
-    private static string GetTrustedLocalDateString() =>
-        NetworkTimeService.Instance.GetTrustedLocalNow().ToString("yyyy-MM-dd");
+    private string GetTrustedLocalDateString() =>
+        _localClock().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private sealed class DailyStatsStorageModel
     {
@@ -926,6 +1512,9 @@ public sealed class DailyStatsManager
 
         [JsonPropertyName("dailySecurityAlertCount")]
         public int DailySecurityAlertCount { get; set; }
+
+        [JsonPropertyName("dailyRewardMinutes")]
+        public int DailyRewardMinutes { get; set; }
 
         [JsonPropertyName("lastSentDigestWeekLabel")]
         public string LastSentDigestWeekLabel { get; set; } = string.Empty;

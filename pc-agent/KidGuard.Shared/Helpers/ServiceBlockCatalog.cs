@@ -12,6 +12,7 @@ public static class ServiceBlockCatalog
     public const string ServiceTwitch = "twitch";
     public const string ServiceFacebook = "facebook";
     public const string ServiceAiChat = "ai_chat";
+    public const string ServiceYouTube = "youtube";
 
     public static readonly IReadOnlyList<string> AllServiceIds =
     [
@@ -101,13 +102,16 @@ public static class ServiceBlockCatalog
                 "meta.ai",
                 "mistral.ai",
                 "qwen.ai",
+                "tongyi.aliyun.com",
                 "kimi.moonshot.cn",
                 "kimi.ai",
+                "doubao.com",
                 "you.com",
                 "cici.com",
                 "coze.com",
                 "phind.com",
                 "blackbox.ai",
+                "duck.ai",
                 "gauthmath.com",
                 "qanda.ai",
                 "brainly.com",
@@ -115,6 +119,16 @@ public static class ServiceBlockCatalog
                 "wolframalpha.com",
                 "symbolab.com",
                 "mathway.com"
+            ],
+            [ServiceYouTube] =
+            [
+                "youtube.com",
+                "youtu.be",
+                "m.youtube.com",
+                "music.youtube.com",
+                "youtube-nocookie.com",
+                "ytimg.com",
+                "googlevideo.com"
             ]
         };
 
@@ -131,6 +145,7 @@ public static class ServiceBlockCatalog
             ServiceTwitch => "Twitch",
             ServiceFacebook => "Facebook",
             ServiceAiChat => "AI / ChatGPT",
+            ServiceYouTube => "YouTube",
             var other => other
         };
 
@@ -193,43 +208,86 @@ public static class ServiceBlockCatalog
             && normalizedDomain[normalizedDomain.Length - normalizedRoot.Length - 1] == '.';
     }
 
-    private static readonly string[] AiDesktopProcessNames =
+    /// <summary>
+    /// Supported AI desktop application executable names (without <c>.exe</c>).
+    /// </summary>
+    public static readonly IReadOnlyList<string> AiDesktopProcessNames =
     [
         "chatgpt",
         "claude",
         "copilot",
         "perplexity",
         "deepseek",
-        "poe"
+        "poe",
+        "doubao",
+        "lmstudio",
+        "jan",
+        "gpt4all",
+        "anythingllm",
+        "cherrystudio"
     ];
 
-    private static readonly string[] AiBrowserTitleKeywords =
+    /// <summary>
+    /// Specific URL path rules for AI assistants hosted on multi-purpose platforms
+    /// (blocks only the AI path without blocking Google Search, Bing Search, GitHub, or YouTube).
+    /// </summary>
+    public static readonly IReadOnlyList<(string HostRoot, string PathPrefix, string Label)> AiBrowserUrlPathRules =
+    [
+        ("bing.com", "/chat", "bing-copilot"),
+        ("x.com", "/i/grok", "grok"),
+        ("google.com", "/aimode", "google-ai-mode")
+    ];
+
+    /// <summary>
+    /// Recognized local AI web UI ports (strictly distinct from KidStudy port 8756).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<int, string> LocalAiApiPorts =
+        new Dictionary<int, string>
+        {
+            [11434] = "ollama-local",
+            [1234] = "lmstudio-local"
+        };
+
+    /// <summary>
+    /// Unambiguous browser tab title signals for AI assistants and local AI web UIs.
+    /// Deliberately excludes overly broad words such as AI, Chat, Open, Google, Microsoft, Study, Assistant, or bare Copilot/Claude.
+    /// </summary>
+    public static readonly IReadOnlyList<string> AiBrowserTitleKeywords =
     [
         "chatgpt",
         "openai",
-        "claude",
+        "claude -",
+        "claude.ai",
         "google gemini",
         "gemini -",
         "google ai studio",
         "notebooklm",
         "microsoft copilot",
-        "copilot",
+        "copilot -",
         "deepseek",
         "perplexity",
-        "grok",
+        "grok -",
+        "grok /",
         "poe -",
         "character.ai",
         "meta ai",
         "mistral",
         "qwen",
+        "tongyi",
         "kimi.ai",
         "kimi chat",
+        "doubao",
         "cici ai",
         "cici -",
         "coze ai",
         "coze.com",
         "phind",
         "blackbox ai",
+        "duck.ai",
+        "open webui",
+        "lm studio",
+        "anythingllm",
+        "librechat",
         "gauthmath",
         "qanda",
         "brainly",
@@ -241,33 +299,19 @@ public static class ServiceBlockCatalog
     ];
 
     /// <summary>
-    /// Returns true if the active foreground window belongs to KidStudy (desktop tray process or browser tab on 127.0.0.1:8756 / KidStudy title).
+    /// Checks strict loopback KidStudy URL or launcher process name.
+    /// Note: For security-sensitive exemptions in <c>ActivityMonitor</c>, ALWAYS prefer
+    /// <see cref="KidStudyIdentityVerifier.IsVerifiedKidStudyForeground"/> which requires a verified backend process.
     /// </summary>
     public static bool IsKidStudyActivity(string? processName, string? windowTitle, string? activeUrl)
     {
-        string normalizedProcess = (processName ?? string.Empty).Trim().ToLowerInvariant();
-        if (normalizedProcess.EndsWith(".exe", StringComparison.Ordinal))
-        {
-            normalizedProcess = normalizedProcess[..^4];
-        }
-
-        if (string.Equals(normalizedProcess, "kidstudy", StringComparison.Ordinal))
+        if (KidStudyIdentityVerifier.IsStrictKidStudyLoopbackUrl(activeUrl))
         {
             return true;
         }
 
-        if (!string.IsNullOrWhiteSpace(activeUrl))
-        {
-            string url = activeUrl.Trim();
-            if (url.Contains("127.0.0.1:8756", StringComparison.OrdinalIgnoreCase)
-                || url.Contains("localhost:8756", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(windowTitle)
-            && windowTitle.Contains("kidstudy", StringComparison.OrdinalIgnoreCase))
+        string normalizedProcess = KidStudyIdentityVerifier.NormalizeProcessName(processName);
+        if (string.Equals(normalizedProcess, "kidstudy", StringComparison.Ordinal))
         {
             return true;
         }
@@ -277,32 +321,48 @@ public static class ServiceBlockCatalog
 
     /// <summary>
     /// Returns true if a desktop process or active browser tab matches an AI assistant / homework-solver service
-    /// that must be blocked while the child is taking a KidStudy exam.
+    /// that must be blocked during a protected KidStudy session.
     /// </summary>
     public static bool IsAiAssistantTabOrApp(
         string? processName,
         string? windowTitle,
         string? activeUrl,
-        out string matchedLabel)
+        out string matchedLabel) =>
+        IsAiAssistantTabOrApp(
+            processName,
+            windowTitle,
+            activeUrl,
+            isVerifiedKidStudy: KidStudyIdentityVerifier.IsStrictKidStudyLoopbackUrl(activeUrl),
+            out matchedLabel,
+            out _);
+
+    /// <summary>
+    /// Classified detector separating desktop AI apps, domain/subdomain matches, specific URL paths,
+    /// local AI web UIs, and unambiguous browser title signals.
+    /// </summary>
+    public static bool IsAiAssistantTabOrApp(
+        string? processName,
+        string? windowTitle,
+        string? activeUrl,
+        bool isVerifiedKidStudy,
+        out string matchedLabel,
+        out string matchCategory)
     {
         matchedLabel = string.Empty;
+        matchCategory = string.Empty;
 
-        if (IsKidStudyActivity(processName, windowTitle, activeUrl))
+        if (isVerifiedKidStudy)
         {
             return false;
         }
 
-        string normalizedProcess = (processName ?? string.Empty).Trim().ToLowerInvariant();
-        if (normalizedProcess.EndsWith(".exe", StringComparison.Ordinal))
-        {
-            normalizedProcess = normalizedProcess[..^4];
-        }
-
+        string normalizedProcess = KidStudyIdentityVerifier.NormalizeProcessName(processName);
         foreach (string aiProc in AiDesktopProcessNames)
         {
             if (string.Equals(normalizedProcess, aiProc, StringComparison.Ordinal))
             {
                 matchedLabel = aiProc;
+                matchCategory = "desktop_app";
                 return true;
             }
         }
@@ -315,12 +375,55 @@ public static class ServiceBlockCatalog
                 rawUrl = "https://" + rawUrl;
             }
 
-            if (Uri.TryCreate(rawUrl, UriKind.Absolute, out Uri? uri)
-                && !string.IsNullOrWhiteSpace(uri.Host)
-                && TryMatchBlockedService(uri.Host, [ServiceAiChat], out _))
+            if (Uri.TryCreate(rawUrl, UriKind.Absolute, out Uri? uri) && !string.IsNullOrWhiteSpace(uri.Host))
             {
-                matchedLabel = uri.Host;
-                return true;
+                string host = DnsPolicyEvaluator.NormalizeDomain(uri.Host);
+
+                // Never treat KidStudy loopback endpoint as a local AI UI
+                if (KidStudyIdentityVerifier.IsStrictKidStudyLoopbackUrl(activeUrl))
+                {
+                    return false;
+                }
+
+                // 1. Exact AI domain / subdomain match
+                if (TryMatchBlockedService(host, [ServiceAiChat], out _))
+                {
+                    matchedLabel = host;
+                    matchCategory = "domain";
+                    return true;
+                }
+
+                // 2. Specific AI path on multi-purpose platform (e.g. bing.com/chat, x.com/i/grok, google.com/aimode)
+                string path = uri.AbsolutePath ?? string.Empty;
+                foreach ((string hostRoot, string pathPrefix, string label) in AiBrowserUrlPathRules)
+                {
+                    if (IsDomainOrSubdomain(host, hostRoot)
+                        && (path.Equals(pathPrefix, StringComparison.OrdinalIgnoreCase)
+                            || path.StartsWith(pathPrefix + "/", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        matchedLabel = label;
+                        matchCategory = "url_path";
+                        return true;
+                    }
+                }
+
+                // DuckDuckGo AI chat query (?ia=chat) without blocking DuckDuckGo search
+                if (IsDomainOrSubdomain(host, "duckduckgo.com")
+                    && uri.Query.Contains("ia=chat", StringComparison.OrdinalIgnoreCase))
+                {
+                    matchedLabel = "duck.ai";
+                    matchCategory = "url_path";
+                    return true;
+                }
+
+                // 3. Recognized local AI server ports (Ollama 11434, LM Studio 1234)
+                if ((host is "127.0.0.1" or "localhost")
+                    && LocalAiApiPorts.TryGetValue(uri.Port, out string? localAiLabel))
+                {
+                    matchedLabel = localAiLabel;
+                    matchCategory = "local_ai_ui";
+                    return true;
+                }
             }
         }
 
@@ -332,6 +435,7 @@ public static class ServiceBlockCatalog
                 if (title.Contains(keyword, StringComparison.OrdinalIgnoreCase))
                 {
                     matchedLabel = keyword;
+                    matchCategory = "browser_title";
                     return true;
                 }
             }

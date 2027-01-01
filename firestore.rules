@@ -1,22 +1,31 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model — KidGuard (Self-Hosted & Cloud Shared v3.1.0)
+// Assumed Data Model — KidGuard (Unified Self-Hosted & Cloud Shared v3.3.0)
 // ===============================================================
 //
+// Deployment Recommendation:
+//   - For dedicated multi-tenant Cloud Shared projects, prefer deploying
+//     `firestore.cloud-shared.rules` (explicitly denies all root paths).
+//   - For dedicated single-family Self-Hosted projects, prefer deploying
+//     `firestore.self-hosted.rules` (explicitly denies `/families/**`).
+//   - This unified `firestore.rules` file keeps backward compatibility for
+//     dual-mode deployments while applying all v3.3.0 hardening invariants to
+//     BOTH self-hosted root paths and `/families/{familyUid}/...` paths.
+//
 // Architecture:
-//   - Dual-mode deployment:
-//     1) self_hosted (root collections: /config/global, /devices/{deviceId}, /blocked_logs/{logId}):
-//        - Parents authenticate in the mobile app via Firebase Auth (Email/Password).
+//   - NEVER trusts any client-supplied `connectionMode` field for authorization.
+//   - 1) self_hosted (root collections: /config/global, /devices/{deviceId}, /blocked_logs/{logId}):
+//        - Parents authenticate via non-anonymous Firebase Auth and are gated by
+//          `isAuthorizedSelfHostedParent()` (enforces `ownerUid` /
+//          `authorizedParentUids` when configured on `/config/global`, while
+//          staying backward-compatible for pre-v3.3.0 families until claimed).
 //        - Windows PC Agents use the Firebase Admin SDK (service account), which
 //          bypasses Firestore Security Rules.
-//     2) cloud_shared (tenant-scoped collections: /families/{familyUid}/...):
+//   - 2) cloud_shared (tenant-scoped collections: /families/{familyUid}/...):
 //        - Multi-tenant shared Firebase project isolated strictly by {familyUid}.
-//        - Both Parents (mobile app) and Windows PC Agents authenticate with the
-//          parent's verified non-anonymous Firebase Auth UID (PC Agent via
-//          Firebase Auth REST API instead of Admin SDK), so PC telemetry/stats,
-//          device registration, command completion, and blocked logs are also
-//          enforced by Firestore Security Rules.
+//        - Both Parents (mobile/web) and Windows PC Agents authenticate with the
+//          parent's verified non-anonymous Firebase Auth UID (`isFamilyOwner(familyUid)`).
 //   - No public or unauthenticated access is permitted anywhere.
 //
 // Collection: config (root) or families/{familyUid}/config
@@ -56,87 +65,42 @@ rules_version = '2';
 //   - examAllowedDomains: list<string> (max 500 items) - domains allowed during exam allowlist mode
 //   - experimentalAuditOnlyMode: bool - experimental audit-only mode
 //   - experimentalAgreementMode: bool - experimental agreement mode
+//   - configRevision: int (>= 0) - monotonically increasing config revision for PC apply ACK
+//   - youtubeMode: string or null ('' | 'allow' | 'educational_only' | 'block')
+//   - gameMode: string or null ('' | 'allow' | 'quota' | 'block_list')
+//   - aiMode: string or null ('' | 'allow' | 'block_in_study' | 'block_in_exam' | 'block_listed')
+//   - protectionPreset: string or null ('' | 'basic' | 'strict' | 'custom')
+//   - globalCurfewEnabled: bool - family-wide default curfew toggle
+//   - globalCurfewStart: string ('' or HH:MM 24h) or null
+//   - globalCurfewEnd: string ('' or HH:MM 24h) or null
+//   - globalWeekendCurfewStart: string ('' or HH:MM 24h) or null
+//   - globalWeekendCurfewEnd: string ('' or HH:MM 24h) or null
+//   - globalCurfewAction: string or null ('' | 'LOCK_SCREEN' | 'SHUTDOWN')
+//   - globalFocusSchedules: list<map> (max 30 items, nullable) - family-wide weekly Focus schedules
+//   - ownerUid: string or null (max 128 chars) - self-hosted primary parent UID (owner-protected on update)
+//   - authorizedParentUids: list<string> or null (max 10 UIDs) - self-hosted co-parent UIDs
 //
 // Collection: devices (root) or families/{familyUid}/devices
 // Document ID: {deviceId} (Admin SDK in self_hosted; familyUid auth in cloud_shared)
-// NOTE (self_hosted): the PC Agent (Admin SDK) writes nullable settings (weekendCurfewStart/End,
-// dailyQuotaEnabled, *DailyLimitMinutes, custom*Minutes, focusModeUntil, ...) and request.resource.data on
-// every parent update is the WHOLE merged document, so isValidDeviceUpdate accepts null for every
-// PC-writable nullable field, exactly like the cloud_shared validator isValidCloudDeviceWrite.
-// Telemetry fields (immutable from client in self_hosted; writable by familyUid in cloud_shared):
-//   - deviceId: string (1..128 chars)
-//   - isOnline: bool
-//   - lastHeartbeat: timestamp (nullable)
-//   - currentApp: string (0..300 chars)
-//   - currentWindowTitle: string (0..1000 chars)
-//   - activeSeconds: int (0..10000000)
-//   - breakSeconds: int (0..10000000)
-//   - bonusSeconds: int (0..10000000)
-//   - isAlertShowing: bool
-//   - extraTimeRequestedAt: timestamp (nullable)
-//   - dailyDate: string (0..20 chars)
-//   - dailyTotalActiveSeconds: int (0..10000000)
-//   - dailyAppUsage: map<string, int> (max 500 entries, nullable)
-//   - dailyHistory: map (daily stats history, max 100 entries, nullable)
-//   - weeklyUsage: map (daily totals history, max 30 entries, nullable)
-//   - weeklyHistory: map (per-day activeSeconds & blockedCount history, max 30 entries, nullable)
-//   - latestWeeklyDigest: map or null - weekly summary digest
-//   - isLockedByParent: bool
-// Parent-editable fields:
-//   - deviceName: string (1..100 chars)
-//   - customMaxContinuousMinutes: int (1..1440) or null
-//   - customResetBreakMinutes: int (1..1440) or null
-//   - curfewEnabled: bool
-//   - curfewStart: string ('' or HH:MM 24h) or null
-//   - curfewEnd: string ('' or HH:MM 24h) or null
-//   - weekendCurfewStart: string ('' or HH:MM 24h) or null
-//   - weekendCurfewEnd: string ('' or HH:MM 24h) or null
-//   - curfewAction: string ('LOCK_SCREEN' | 'SHUTDOWN')
-//   - focusModeUntil: timestamp or null
-//   - focusSchedules: list<map> (max 30 items) - weekly recurring Focus schedules
-//   - allowEducationalYoutubeInFocus: bool - allow educational YouTube during Focus Mode
-//   - parentModeUntil: timestamp or null
-//   - rewardBankMinutes: int (0..100000)
-//   - dailyQuotaEnabled: bool or null
-//   - weekdayDailyLimitMinutes: int (0..1440) or null
-//   - weekendDailyLimitMinutes: int (0..1440) or null
-//   - customWeekdayQuotaMinutes: int (0..1440) or null
-//   - customWeekendQuotaMinutes: int (0..1440) or null
-//   - lastActionSummary: string (0..300 chars)
-//   - perAppLimits: map (max 200 entries, nullable) - per-app daily limit overrides
-//   - todayOverride: map (max 10 entries, nullable) - same-day quota/bedtime override
-//   - pauseInternet: bool - immediate internet pause toggle
-//   - pauseInternetUntilUtc: timestamp or null - timed internet pause expiration
-//   - examAllowlistMode: bool - restrict web browsing to examAllowedDomains only
-//   - examModeUntilUtc: timestamp or null - timed exam allowlist expiration
-//   - pendingApprovalRequests: list<map> (max 10 items, nullable) - app/domain approval queue
+//   - If `deviceId` field is present, it MUST equal path {deviceId}.
+//   - Telemetry fields are immutable from clients in self_hosted mode.
+//
+// Subcollection: devices/{deviceId}/dailyStats (or families/{familyUid}/devices/{deviceId}/dailyStats)
+// Document ID: {dateKey} (strict YYYY-MM-DD with valid month 01-12 and day 01-31)
+//   - Requires parent device doc to exist (via existsAfter) on create/update.
+//   - If `deviceId` is non-empty, it MUST equal {deviceId}.
+//   - In cloud_shared, if `familyUid` is non-null, it MUST equal {familyUid}.
 //
 // Subcollection: devices/{deviceId}/commands (or families/{familyUid}/devices/{deviceId}/commands)
-// Document ID: {commandId} (auto-ID)
-// Fields (immutable once created in self_hosted; status/processedAt updatable in cloud_shared):
-//   - type: string (required, immutable, enum of 14 valid remote commands)
-//   - status: string (required, 'PENDING' on create; 'DONE' or keep 'PENDING' on cloud_shared update)
-//   - createdAt: timestamp (required, immutable, must equal request.time on create)
-//   - processedAt: timestamp or null (optional, cloud_shared update only)
-//   - minutes: int (optional, 0..1440; >= 1 for GRANT_TIME) - used by GRANT_TIME, SET_PARENT_MODE
-//   - message: string (optional, 0..500 chars) - used by GRANT_TIME, DENY, SEND_MESSAGE, SHUTDOWN, LOCK_NOW
-//   - requireClose: bool (optional) - used by SEND_MESSAGE
-//   - delaySeconds: int (optional, 0..3600) - used by SHUTDOWN
-//   - actedBy: string (optional, 0..100 chars) - parent role label ('Bố', 'Mẹ', etc.)
-//   - useRewardBank: bool (optional) - whether GRANT_TIME deducted from rewardBankMinutes
-//   - requestId: string (optional, 0..128 chars) - used by RESOLVE_APPROVAL
-//   - decision: string (optional, 0..40 chars) - used by RESOLVE_APPROVAL
-//   - fileSha256: string (optional, 0..64 chars) - used by RESOLVE_APPROVAL
-//   - target: string (optional, 0..300 chars) - used by RESOLVE_APPROVAL
+// Document ID: {commandId} (auto-ID or client idempotency key)
+//   - Requires parent device doc to exist (via existsAfter) on create.
+//   - Immutable once created in self_hosted; status/processedAt/executedAt/result updatable in cloud_shared.
 //
 // Collection: blocked_logs (or families/{familyUid}/blocked_logs)
 // Document ID: {logId} (Admin SDK in self_hosted; familyUid auth in cloud_shared; immutable)
-// Fields (exact 5 required fields):
-//   - deviceId: string (1..300 chars)
-//   - deviceName: string (0..300 chars)
-//   - domain: string (1..300 chars)
-//   - category: string (1..300 chars)
-//   - timestamp: timestamp
+//
+// Collection: families/{familyUid}/agreementRequests
+// Document ID: {requestId} (Agreement Mode proposals; strictly typed + state transition validated)
 //
 // ===============================================================
 
@@ -152,8 +116,7 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Check if the user is an authenticated parent (non-anonymous Firebase Auth user
-    // in this single-family self-hosted project)
+    // Check if the user is an authenticated non-anonymous parent
     function isParent() {
       return isAuthenticated() &&
              request.auth.token.firebase.sign_in_provider != 'anonymous';
@@ -162,9 +125,50 @@ service cloud.firestore {
     // Check if the caller is the verified non-anonymous owner (parent or linked PC)
     // of the specified multi-tenant family scope
     function isFamilyOwner(familyUid) {
-      return request.auth != null &&
+      return isAuthenticated() &&
              request.auth.token.firebase.sign_in_provider != 'anonymous' &&
              request.auth.uid == familyUid;
+    }
+
+    // Check if a map field exists and is a non-empty string
+    function hasNonEmptyString(data, field) {
+      return field in data && data[field] is string && data[field].size() > 0;
+    }
+
+    // Check if a map field exists and is a non-empty list
+    function hasNonEmptyList(data, field) {
+      return field in data && data[field] is list && data[field].size() > 0;
+    }
+
+    // Evaluate caller authorization against config/global ownerUid & authorizedParentUids
+    // (backward-compatible: allows isParent() if neither field is configured yet)
+    function isAuthorizedParentInConfig(cfg) {
+      return (hasNonEmptyString(cfg, 'ownerUid') || hasNonEmptyList(cfg, 'authorizedParentUids'))
+        ? ((hasNonEmptyString(cfg, 'ownerUid') && cfg.ownerUid == request.auth.uid) ||
+           (hasNonEmptyList(cfg, 'authorizedParentUids') && request.auth.uid in cfg.authorizedParentUids))
+        : true;
+    }
+
+    // Backward-compatible self-hosted parent authorization helper
+    function isAuthorizedSelfHostedParent() {
+      return isParent() &&
+             (!exists(/databases/$(database)/documents/config/global) ||
+              isAuthorizedParentInConfig(get(/databases/$(database)/documents/config/global).data));
+    }
+
+    // On config/global create, if ownerUid is provided and non-empty it must match caller UID
+    function canCreateSelfHostedConfig() {
+      return !hasNonEmptyString(request.resource.data, 'ownerUid') ||
+             request.resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Protect ownerUid & authorizedParentUids from unauthorized changes or hijacking on update
+    function canUpdateSelfHostedOwnership() {
+      return hasNonEmptyString(resource.data, 'ownerUid')
+        ? (areImmutableFieldsUnchanged(['ownerUid', 'authorizedParentUids']) ||
+           request.auth.uid == resource.data.ownerUid)
+        : (!hasNonEmptyString(request.resource.data, 'ownerUid') ||
+           request.resource.data.ownerUid == request.auth.uid);
     }
 
     // Validate required fields exist
@@ -193,9 +197,23 @@ service cloud.firestore {
       return !(field in data) || data[field] is bool;
     }
 
+    // Validate an optional nullable boolean field
+    function isValidOptionalNullableBool(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] is bool;
+    }
+
     // Validate an optional integer field within [minVal, maxVal]
     function isValidOptionalInt(data, field, minVal, maxVal) {
       return !(field in data) ||
+             (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    // Validate an optional nullable integer field within [minVal, maxVal]
+    function isValidOptionalNullableInt(data, field, minVal, maxVal) {
+      return !(field in data) ||
+             data[field] == null ||
              (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
     }
 
@@ -212,6 +230,36 @@ service cloud.firestore {
       return !(field in data) ||
              data[field] == null ||
              data[field] is timestamp;
+    }
+
+    // Validate an optional nullable string field within [0, maxLen]
+    function isValidOptionalNullableString(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // Validate an optional nullable string enum field
+    function isValidOptionalNullableEnum(data, field, allowed) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field] in allowed);
+    }
+
+    // Validate an optional nullable 24-hour HH:MM time string (or empty string)
+    function isValidOptionalNullableTime(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string &&
+              data[field].size() <= 5 &&
+              (data[field].size() == 0 ||
+               data[field].matches('^([01]?[0-9]|2[0-3]):[0-5][0-9]$')));
+    }
+
+    // Validate strict YYYY-MM-DD calendar date document ID (valid month 01-12 & month-specific day 01-31)
+    function isValidDateKey(dateKey) {
+      return dateKey is string &&
+             dateKey.matches('^[0-9]{4}-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|[12][0-9]))$');
     }
 
     // Validate optional nullable Base32 TOTP secret
@@ -231,6 +279,28 @@ service cloud.firestore {
               (data[field].size() == 0 ||
                (data[field].size() == 64 &&
                 data[field].matches('^[a-fA-F0-9]{64}$'))));
+    }
+
+    // Validate a single UID string element (1..128 chars)
+    function isValidUidEntry(val) {
+      return val is string && val.size() >= 1 && val.size() <= 128;
+    }
+
+    // Validate optional nullable authorizedParentUids list (max 10 non-empty UID strings)
+    function isValidAuthorizedParentUids(val) {
+      return val == null ||
+             (val is list &&
+              val.size() <= 10 &&
+              (val.size() <= 0 || isValidUidEntry(val[0])) &&
+              (val.size() <= 1 || isValidUidEntry(val[1])) &&
+              (val.size() <= 2 || isValidUidEntry(val[2])) &&
+              (val.size() <= 3 || isValidUidEntry(val[3])) &&
+              (val.size() <= 4 || isValidUidEntry(val[4])) &&
+              (val.size() <= 5 || isValidUidEntry(val[5])) &&
+              (val.size() <= 6 || isValidUidEntry(val[6])) &&
+              (val.size() <= 7 || isValidUidEntry(val[7])) &&
+              (val.size() <= 8 || isValidUidEntry(val[8])) &&
+              (val.size() <= 9 || isValidUidEntry(val[9])));
     }
 
     // ===============================================================
@@ -273,7 +343,21 @@ service cloud.firestore {
                'blockedServices',
                'examAllowedDomains',
                'experimentalAuditOnlyMode',
-               'experimentalAgreementMode'
+               'experimentalAgreementMode',
+               'configRevision',
+               'youtubeMode',
+               'gameMode',
+               'aiMode',
+               'protectionPreset',
+               'globalCurfewEnabled',
+               'globalCurfewStart',
+               'globalCurfewEnd',
+               'globalWeekendCurfewStart',
+               'globalWeekendCurfewEnd',
+               'globalCurfewAction',
+               'globalFocusSchedules',
+               'ownerUid',
+               'authorizedParentUids'
              ]) &&
              isValidOptionalInt(data, 'maxContinuousMinutes', 1, 1440) &&
              isValidOptionalInt(data, 'resetBreakMinutes', 1, 1440) &&
@@ -288,18 +372,103 @@ service cloud.firestore {
              isValidOptionalList(data, 'whitelistDomainKeywords', 1000) &&
              isValidOptionalList(data, 'whitelistTitleKeywords', 1000) &&
              isValidOptionalList(data, 'educationalYoutubeKeywords', 1000) &&
+             isValidOptionalBool(data, 'enforceSafeSearch') &&
+             isValidOptionalBool(data, 'enforceYoutubeRestrictedMode') &&
+             isValidOptionalBool(data, 'blockIncognito') &&
+             isValidOptionalBool(data, 'blockVpn') &&
+             isValidOptionalBool(data, 'blockVpnAndProxy') &&
+             isValidOptionalBool(data, 'blockExtraBrowsers') &&
+             isValidOptionalBool(data, 'blockUntrustedDownloadsExe') &&
+             isValidOptionalBool(data, 'eyeCareEnabled') &&
+             isValidOptionalBool(data, 'dailyQuotaEnabled') &&
+             isValidOptionalInt(data, 'weekdayDailyLimitMinutes', 0, 1440) &&
+             isValidOptionalInt(data, 'weekendDailyLimitMinutes', 0, 1440) &&
              isValidOptionalInt(data, 'weekdayDailyQuotaMinutes', 0, 1440) &&
              isValidOptionalInt(data, 'weekendDailyQuotaMinutes', 0, 1440) &&
+             isValidOptionalBool(data, 'autoUpdatePc') &&
              isValidOptionalNullableTotpSecret(data, 'parentTotpSecret') &&
+             isValidOptionalBool(data, 'requireOneTimeCodeOnPc') &&
              isValidOptionalList(data, 'alwaysAllowedApps', 200) &&
              isValidOptionalList(data, 'blockedServices', 50) &&
              isValidOptionalList(data, 'examAllowedDomains', 500) &&
              isValidOptionalBool(data, 'experimentalAuditOnlyMode') &&
-             isValidOptionalBool(data, 'experimentalAgreementMode');
+             isValidOptionalBool(data, 'experimentalAgreementMode') &&
+             (!('configRevision' in data) ||
+              (data.configRevision is int && data.configRevision >= 0)) &&
+             isValidOptionalNullableEnum(data, 'youtubeMode', ['', 'allow', 'educational_only', 'block']) &&
+             isValidOptionalNullableEnum(data, 'gameMode', ['', 'allow', 'quota', 'block_list']) &&
+             isValidOptionalNullableEnum(data, 'aiMode', ['', 'allow', 'block_in_study', 'block_in_exam', 'block_listed']) &&
+             isValidOptionalNullableEnum(data, 'protectionPreset', ['', 'basic', 'strict', 'custom']) &&
+             isValidOptionalBool(data, 'globalCurfewEnabled') &&
+             isValidOptionalNullableTime(data, 'globalCurfewStart') &&
+             isValidOptionalNullableTime(data, 'globalCurfewEnd') &&
+             isValidOptionalNullableTime(data, 'globalWeekendCurfewStart') &&
+             isValidOptionalNullableTime(data, 'globalWeekendCurfewEnd') &&
+             isValidOptionalNullableEnum(data, 'globalCurfewAction', ['', 'LOCK_SCREEN', 'SHUTDOWN']) &&
+             (!('globalFocusSchedules' in data) ||
+              data.globalFocusSchedules == null ||
+              (data.globalFocusSchedules is list && data.globalFocusSchedules.size() <= 30)) &&
+             isValidOptionalNullableString(data, 'ownerUid', 128) &&
+             (!('authorizedParentUids' in data) ||
+              isValidAuthorizedParentUids(data.authorizedParentUids));
     }
 
-    // Validate devices/{deviceId} document on parent update
-    function isValidDeviceUpdate(data) {
+    // Validate optional v3.3.0 device metadata & config-sync fields
+    function isValidDeviceV33Fields(data) {
+      return isValidOptionalNullableString(data, 'pcVersion', 40) &&
+             (!('appliedConfigRevision' in data) ||
+              data.appliedConfigRevision == null ||
+              (data.appliedConfigRevision is int && data.appliedConfigRevision >= 0)) &&
+             isValidOptionalNullableTimestamp(data, 'appliedConfigAt') &&
+             isValidOptionalNullableString(data, 'appliedConfigError', 500) &&
+             isValidOptionalNullableString(data, 'deviceTimezone', 100) &&
+             isValidOptionalNullableInt(data, 'dailyStatsSchemaVersion', 0, 100) &&
+             isValidOptionalNullableBool(data, 'inheritGlobalSchedule');
+    }
+
+    // Validate parent-editable device settings fields
+    function isValidDeviceSettingsFields(data) {
+      return (!('deviceName' in data) ||
+              (data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 100)) &&
+             isValidOptionalNullableInt(data, 'customMaxContinuousMinutes', 1, 1440) &&
+             isValidOptionalNullableInt(data, 'customResetBreakMinutes', 1, 1440) &&
+             isValidOptionalNullableBool(data, 'curfewEnabled') &&
+             isValidOptionalNullableTime(data, 'curfewStart') &&
+             isValidOptionalNullableTime(data, 'curfewEnd') &&
+             isValidOptionalNullableTime(data, 'weekendCurfewStart') &&
+             isValidOptionalNullableTime(data, 'weekendCurfewEnd') &&
+             (!('curfewAction' in data) ||
+              data.curfewAction in ['LOCK_SCREEN', 'SHUTDOWN']) &&
+             isValidOptionalNullableTimestamp(data, 'focusModeUntil') &&
+             (!('focusSchedules' in data) ||
+              data.focusSchedules == null ||
+              (data.focusSchedules is list && data.focusSchedules.size() <= 30)) &&
+             isValidOptionalNullableBool(data, 'allowEducationalYoutubeInFocus') &&
+             isValidOptionalNullableTimestamp(data, 'parentModeUntil') &&
+             isValidOptionalInt(data, 'rewardBankMinutes', 0, 100000) &&
+             isValidOptionalNullableBool(data, 'dailyQuotaEnabled') &&
+             isValidOptionalNullableInt(data, 'weekdayDailyLimitMinutes', 0, 1440) &&
+             isValidOptionalNullableInt(data, 'weekendDailyLimitMinutes', 0, 1440) &&
+             isValidOptionalNullableInt(data, 'customWeekdayQuotaMinutes', 0, 1440) &&
+             isValidOptionalNullableInt(data, 'customWeekendQuotaMinutes', 0, 1440) &&
+             isValidOptionalNullableString(data, 'lastActionSummary', 300) &&
+             (!('perAppLimits' in data) ||
+              data.perAppLimits == null ||
+              (data.perAppLimits is map && data.perAppLimits.size() <= 200)) &&
+             (!('todayOverride' in data) ||
+              data.todayOverride == null ||
+              (data.todayOverride is map && data.todayOverride.size() <= 10)) &&
+             isValidOptionalNullableBool(data, 'pauseInternet') &&
+             isValidOptionalNullableTimestamp(data, 'pauseInternetUntilUtc') &&
+             isValidOptionalNullableBool(data, 'examAllowlistMode') &&
+             isValidOptionalNullableTimestamp(data, 'examModeUntilUtc') &&
+             (!('pendingApprovalRequests' in data) ||
+              data.pendingApprovalRequests == null ||
+              (data.pendingApprovalRequests is list && data.pendingApprovalRequests.size() <= 10));
+    }
+
+    // Validate devices/{deviceId} document on self-hosted parent update
+    function isValidDeviceUpdate(data, deviceId) {
       return hasOnlyAllowedFields([
                // PC Agent telemetry fields (immutable from client)
                'deviceId',
@@ -320,6 +489,12 @@ service cloud.firestore {
                'weeklyHistory',
                'latestWeeklyDigest',
                'isLockedByParent',
+               'pcVersion',
+               'appliedConfigRevision',
+               'appliedConfigAt',
+               'appliedConfigError',
+               'deviceTimezone',
+               'dailyStatsSchemaVersion',
                // Parent-editable settings fields
                'deviceName',
                'customMaxContinuousMinutes',
@@ -347,7 +522,8 @@ service cloud.firestore {
                'pauseInternetUntilUtc',
                'examAllowlistMode',
                'examModeUntilUtc',
-               'pendingApprovalRequests'
+               'pendingApprovalRequests',
+               'inheritGlobalSchedule'
              ]) &&
              // Protect PC Agent telemetry fields from client tampering
              areImmutableFieldsUnchanged([
@@ -368,8 +544,19 @@ service cloud.firestore {
                'weeklyUsage',
                'weeklyHistory',
                'latestWeeklyDigest',
-               'isLockedByParent'
+               'isLockedByParent',
+               'pcVersion',
+               'appliedConfigRevision',
+               'appliedConfigAt',
+               'appliedConfigError',
+               'deviceTimezone',
+               'dailyStatsSchemaVersion'
              ]) &&
+             (!('deviceId' in data) ||
+              (data.deviceId is string &&
+               data.deviceId.size() >= 1 &&
+               data.deviceId.size() <= 128 &&
+               data.deviceId == deviceId)) &&
              (!('dailyHistory' in data) ||
               data.dailyHistory == null ||
               (data.dailyHistory is map && data.dailyHistory.size() <= 100)) &&
@@ -379,25 +566,59 @@ service cloud.firestore {
              (!('latestWeeklyDigest' in data) ||
               data.latestWeeklyDigest == null ||
               (data.latestWeeklyDigest is map && data.latestWeeklyDigest.size() <= 10)) &&
-             (!('deviceName' in data) ||
-              (data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 100)) &&
-             (!('curfewAction' in data) ||
-              data.curfewAction in ['LOCK_SCREEN', 'SHUTDOWN']) &&
-             (!('focusSchedules' in data) ||
-              (data.focusSchedules is list && data.focusSchedules.size() <= 30)) &&
-             (!('rewardBankMinutes' in data) ||
-              (data.rewardBankMinutes is int && data.rewardBankMinutes >= 0 && data.rewardBankMinutes <= 100000)) &&
-             (!('lastActionSummary' in data) ||
-              (data.lastActionSummary is string && data.lastActionSummary.size() <= 300)) &&
-             (!('perAppLimits' in data) ||
-              data.perAppLimits == null ||
-              (data.perAppLimits is map && data.perAppLimits.size() <= 200)) &&
-             (!('todayOverride' in data) ||
-              data.todayOverride == null ||
-              (data.todayOverride is map && data.todayOverride.size() <= 10)) &&
-             (!('pendingApprovalRequests' in data) ||
-              data.pendingApprovalRequests == null ||
-              (data.pendingApprovalRequests is list && data.pendingApprovalRequests.size() <= 10));
+             isValidDeviceSettingsFields(data) &&
+             isValidDeviceV33Fields(data);
+    }
+
+    // Validate devices/{deviceId}/dailyStats/{dateKey} on create and update
+    function isValidDailyStat(data, dateKey, deviceId) {
+      return isValidDateKey(dateKey) &&
+             hasOnlyAllowedFields([
+               'activeSeconds',
+               'blockedCount',
+               'entertainmentSeconds',
+               'bonusSeconds',
+               'securityAlertCount',
+               'rewardMinutes',
+               'revision',
+               'schemaVersion',
+               'deviceId',
+               'familyUid',
+               'date',
+               'timeZoneId',
+               'authoritativeSource',
+               'appUsage',
+               'updatedAtUtc',
+               'deletedAtUtc',
+               'deletedBy'
+             ]) &&
+             hasRequiredFields(['activeSeconds', 'blockedCount']) &&
+             data.activeSeconds is int &&
+             data.activeSeconds >= 0 &&
+             data.activeSeconds <= 86400 &&
+             data.blockedCount is int &&
+             data.blockedCount >= 0 &&
+             data.blockedCount <= 100000 &&
+             isValidOptionalInt(data, 'entertainmentSeconds', 0, 86400) &&
+             isValidOptionalInt(data, 'bonusSeconds', 0, 86400) &&
+             isValidOptionalInt(data, 'securityAlertCount', 0, 100000) &&
+             isValidOptionalInt(data, 'rewardMinutes', 0, 100000) &&
+             (!('revision' in data) || (data.revision is int && data.revision >= 0)) &&
+             isValidOptionalInt(data, 'schemaVersion', 0, 100) &&
+             (!('deviceId' in data) ||
+              (data.deviceId is string &&
+               data.deviceId.size() <= 128 &&
+               (data.deviceId.size() == 0 || data.deviceId == deviceId))) &&
+             isValidOptionalNullableString(data, 'familyUid', 128) &&
+             (!('date' in data) || (data.date is string && data.date == dateKey)) &&
+             isValidOptionalString(data, 'timeZoneId', 0, 100) &&
+             isValidOptionalString(data, 'authoritativeSource', 0, 40) &&
+             (!('appUsage' in data) ||
+              data.appUsage == null ||
+              (data.appUsage is map && data.appUsage.size() <= 200)) &&
+             (!('updatedAtUtc' in data) || data.updatedAtUtc is timestamp) &&
+             isValidOptionalNullableTimestamp(data, 'deletedAtUtc') &&
+             isValidOptionalNullableString(data, 'deletedBy', 100);
     }
 
     // Validate devices/{deviceId}/commands/{commandId} on parent create
@@ -406,6 +627,7 @@ service cloud.firestore {
         'GRANT_15',
         'GRANT_30',
         'GRANT_TIME',
+        'ADD_TODAY_QUOTA',
         'DENY',
         'SEND_MESSAGE',
         'SHUTDOWN',
@@ -432,7 +654,12 @@ service cloud.firestore {
                'requestId',
                'decision',
                'fileSha256',
-               'target'
+               'target',
+               'commandId',
+               'expiresAt',
+               'grantTarget',
+               'result',
+               'executedAt'
              ]) &&
              hasRequiredFields(['type', 'status', 'createdAt']) &&
              data.type is string &&
@@ -442,7 +669,7 @@ service cloud.firestore {
              data.createdAt is timestamp &&
              data.createdAt == request.time &&
              isValidOptionalInt(data, 'minutes', 0, 1440) &&
-             (data.type != 'GRANT_TIME' || !('minutes' in data) || data.minutes >= 1) &&
+             (!(data.type in ['GRANT_TIME', 'ADD_TODAY_QUOTA']) || !('minutes' in data) || data.minutes >= 1) &&
              isValidOptionalString(data, 'message', 0, 500) &&
              isValidOptionalBool(data, 'requireClose') &&
              isValidOptionalInt(data, 'delaySeconds', 0, 3600) &&
@@ -451,12 +678,17 @@ service cloud.firestore {
              isValidOptionalString(data, 'requestId', 0, 128) &&
              isValidOptionalString(data, 'decision', 0, 40) &&
              isValidOptionalString(data, 'fileSha256', 0, 64) &&
-             isValidOptionalString(data, 'target', 0, 300);
+             isValidOptionalString(data, 'target', 0, 300) &&
+             isValidOptionalNullableString(data, 'commandId', 128) &&
+             isValidOptionalNullableTimestamp(data, 'expiresAt') &&
+             isValidOptionalNullableEnum(data, 'grantTarget', ['use_now', 'today_quota']) &&
+             isValidOptionalNullableString(data, 'result', 300) &&
+             isValidOptionalNullableTimestamp(data, 'executedAt');
     }
 
     // Validate families/{familyUid}/devices/{deviceId} on create/update in cloud_shared mode
     // (PC Agent signs in with parent familyUid via Firebase Auth REST instead of Admin SDK)
-    function isValidCloudDeviceWrite(data) {
+    function isValidCloudDeviceWrite(data, deviceId) {
       return hasOnlyAllowedFields([
                // PC Agent telemetry & stats fields
                'deviceId',
@@ -477,6 +709,12 @@ service cloud.firestore {
                'weeklyHistory',
                'latestWeeklyDigest',
                'isLockedByParent',
+               'pcVersion',
+               'appliedConfigRevision',
+               'appliedConfigAt',
+               'appliedConfigError',
+               'deviceTimezone',
+               'dailyStatsSchemaVersion',
                // Parent-controlled settings fields
                'deviceName',
                'customMaxContinuousMinutes',
@@ -504,37 +742,26 @@ service cloud.firestore {
                'pauseInternetUntilUtc',
                'examAllowlistMode',
                'examModeUntilUtc',
-               'pendingApprovalRequests'
+               'pendingApprovalRequests',
+               'inheritGlobalSchedule'
              ]) &&
              data.size() > 0 &&
              (!('deviceId' in data) ||
-              (data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 128)) &&
-             (!('deviceName' in data) ||
-              (data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 100)) &&
-             (!('isOnline' in data) || data.isOnline is bool) &&
-             (!('activeSeconds' in data) ||
-              (data.activeSeconds is int && data.activeSeconds >= 0 && data.activeSeconds <= 10000000)) &&
-             (!('breakSeconds' in data) ||
-              (data.breakSeconds is int && data.breakSeconds >= 0 && data.breakSeconds <= 10000000)) &&
-             (!('bonusSeconds' in data) ||
-              (data.bonusSeconds is int && data.bonusSeconds >= 0 && data.bonusSeconds <= 10000000)) &&
-             (!('rewardBankMinutes' in data) ||
-              (data.rewardBankMinutes is int && data.rewardBankMinutes >= 0 && data.rewardBankMinutes <= 100000)) &&
-             (!('curfewAction' in data) ||
-              data.curfewAction in ['LOCK_SCREEN', 'SHUTDOWN']) &&
-             (!('lastActionSummary' in data) ||
-              (data.lastActionSummary is string && data.lastActionSummary.size() <= 300)) &&
-             (!('focusSchedules' in data) ||
-              (data.focusSchedules is list && data.focusSchedules.size() <= 30)) &&
-             (!('pendingApprovalRequests' in data) ||
-              data.pendingApprovalRequests == null ||
-              (data.pendingApprovalRequests is list && data.pendingApprovalRequests.size() <= 10)) &&
-             (!('todayOverride' in data) ||
-              data.todayOverride == null ||
-              (data.todayOverride is map && data.todayOverride.size() <= 10)) &&
-             (!('latestWeeklyDigest' in data) ||
-              data.latestWeeklyDigest == null ||
-              (data.latestWeeklyDigest is map && data.latestWeeklyDigest.size() <= 10)) &&
+              (data.deviceId is string &&
+               data.deviceId.size() >= 1 &&
+               data.deviceId.size() <= 128 &&
+               data.deviceId == deviceId)) &&
+             isValidOptionalBool(data, 'isOnline') &&
+             isValidOptionalNullableTimestamp(data, 'lastHeartbeat') &&
+             isValidOptionalNullableString(data, 'currentApp', 300) &&
+             isValidOptionalNullableString(data, 'currentWindowTitle', 1000) &&
+             isValidOptionalInt(data, 'activeSeconds', 0, 10000000) &&
+             isValidOptionalInt(data, 'breakSeconds', 0, 10000000) &&
+             isValidOptionalInt(data, 'bonusSeconds', 0, 10000000) &&
+             isValidOptionalNullableBool(data, 'isAlertShowing') &&
+             isValidOptionalNullableTimestamp(data, 'extraTimeRequestedAt') &&
+             isValidOptionalNullableString(data, 'dailyDate', 20) &&
+             isValidOptionalNullableInt(data, 'dailyTotalActiveSeconds', 0, 10000000) &&
              (!('dailyAppUsage' in data) ||
               data.dailyAppUsage == null ||
               (data.dailyAppUsage is map && data.dailyAppUsage.size() <= 500)) &&
@@ -547,9 +774,12 @@ service cloud.firestore {
              (!('weeklyHistory' in data) ||
               data.weeklyHistory == null ||
               (data.weeklyHistory is map && data.weeklyHistory.size() <= 30)) &&
-             (!('perAppLimits' in data) ||
-              data.perAppLimits == null ||
-              (data.perAppLimits is map && data.perAppLimits.size() <= 200));
+             (!('latestWeeklyDigest' in data) ||
+              data.latestWeeklyDigest == null ||
+              (data.latestWeeklyDigest is map && data.latestWeeklyDigest.size() <= 10)) &&
+             isValidOptionalNullableBool(data, 'isLockedByParent') &&
+             isValidDeviceSettingsFields(data) &&
+             isValidDeviceV33Fields(data);
     }
 
     // Validate families/{familyUid}/devices/{deviceId}/commands/{commandId} on cloud_shared update
@@ -568,7 +798,12 @@ service cloud.firestore {
                'decision',
                'fileSha256',
                'target',
-               'processedAt'
+               'commandId',
+               'expiresAt',
+               'grantTarget',
+               'processedAt',
+               'executedAt',
+               'result'
              ]) &&
              hasRequiredFields(['type', 'status', 'createdAt']) &&
              areImmutableFieldsUnchanged([
@@ -583,15 +818,21 @@ service cloud.firestore {
                'requestId',
                'decision',
                'fileSha256',
-               'target'
+               'target',
+               'commandId',
+               'expiresAt',
+               'grantTarget'
              ]) &&
-             data.diff(resource.data).affectedKeys().hasOnly(['status', 'processedAt']) &&
+             data.diff(resource.data).affectedKeys().hasOnly(['status', 'processedAt', 'executedAt', 'result']) &&
              data.type is string &&
              data.createdAt is timestamp &&
              data.status is string &&
-             (data.status == 'DONE' ||
-              (data.status == 'PENDING' && resource.data.status == 'PENDING')) &&
-             isValidOptionalNullableTimestamp(data, 'processedAt');
+             data.status in ['PENDING', 'DONE', 'EXPIRED', 'FAILED'] &&
+             ((data.status in ['DONE', 'EXPIRED', 'FAILED'] && resource.data.status == 'PENDING') ||
+              data.status == resource.data.status) &&
+             isValidOptionalNullableTimestamp(data, 'processedAt') &&
+             isValidOptionalNullableTimestamp(data, 'executedAt') &&
+             isValidOptionalNullableString(data, 'result', 300);
     }
 
     // Validate families/{familyUid}/blocked_logs/{logId} on cloud_shared create
@@ -624,44 +865,143 @@ service cloud.firestore {
              data.timestamp is timestamp;
     }
 
+    // Validate families/{familyUid}/agreementRequests/{requestId} on create
+    function isValidAgreementRequestCreate(data) {
+      let validTypes = ['extend_screen_time', 'extend_sleep_time', 'open_one_app'];
+      return hasOnlyAllowedFields([
+               'deviceId',
+               'deviceName',
+               'requestType',
+               'target',
+               'note',
+               'status',
+               'createdAt',
+               'lastAgreementRequestAt'
+             ]) &&
+             hasRequiredFields(['deviceId', 'requestType', 'status', 'createdAt']) &&
+             data.deviceId is string &&
+             data.deviceId.size() >= 1 &&
+             data.deviceId.size() <= 128 &&
+             isValidOptionalNullableString(data, 'deviceName', 100) &&
+             data.requestType is string &&
+             data.requestType in validTypes &&
+             isValidOptionalNullableString(data, 'target', 300) &&
+             isValidOptionalNullableString(data, 'note', 500) &&
+             data.status is string &&
+             data.status == 'pending' &&
+             data.createdAt is timestamp &&
+             isValidOptionalNullableTimestamp(data, 'lastAgreementRequestAt');
+    }
+
+    // Validate families/{familyUid}/agreementRequests/{requestId} on parent resolve update
+    function isValidAgreementRequestUpdate(data) {
+      let validTypes = ['', 'extend_screen_time', 'extend_sleep_time', 'open_one_app'];
+      return hasOnlyAllowedFields([
+               'deviceId',
+               'deviceName',
+               'requestType',
+               'target',
+               'note',
+               'status',
+               'createdAt',
+               'lastAgreementRequestAt',
+               'acceptedBy',
+               'rejectedBy',
+               'rejectMessage',
+               'overrideUntil',
+               'overrideType',
+               'overrideTarget',
+               'resolvedAt'
+             ]) &&
+             hasRequiredFields(['deviceId', 'requestType', 'status', 'createdAt']) &&
+             areImmutableFieldsUnchanged([
+               'deviceId',
+               'deviceName',
+               'requestType',
+               'target',
+               'note',
+               'createdAt',
+               'lastAgreementRequestAt'
+             ]) &&
+             data.diff(resource.data).affectedKeys().hasOnly([
+               'status',
+               'acceptedBy',
+               'rejectedBy',
+               'rejectMessage',
+               'overrideUntil',
+               'overrideType',
+               'overrideTarget',
+               'resolvedAt'
+             ]) &&
+             data.status is string &&
+             data.status in ['pending', 'accepted', 'rejected'] &&
+             ((resource.data.status == 'pending' && data.status in ['accepted', 'rejected']) ||
+              data.status == resource.data.status) &&
+             isValidOptionalNullableString(data, 'acceptedBy', 100) &&
+             isValidOptionalNullableString(data, 'rejectedBy', 100) &&
+             isValidOptionalNullableString(data, 'rejectMessage', 200) &&
+             (!('overrideUntil' in data) ||
+              data.overrideUntil == null ||
+              data.overrideUntil is timestamp ||
+              (data.overrideUntil is string && data.overrideUntil.size() <= 64)) &&
+             isValidOptionalNullableEnum(data, 'overrideType', validTypes) &&
+             isValidOptionalNullableString(data, 'overrideTarget', 300) &&
+             isValidOptionalNullableTimestamp(data, 'resolvedAt');
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
 
-    // 1. Global configuration (singleton document: config/global)
+    // 1. Self-hosted Global configuration (singleton document: config/global)
     match /config/global {
-      allow read: if isParent();
-      allow create: if isParent() && isValidGlobalConfig(request.resource.data);
-      allow update: if isParent() && isValidGlobalConfig(request.resource.data);
+      allow read: if isAuthorizedSelfHostedParent();
+      allow create: if isAuthorizedSelfHostedParent() &&
+                       isValidGlobalConfig(request.resource.data) &&
+                       canCreateSelfHostedConfig();
+      allow update: if isAuthorizedSelfHostedParent() &&
+                       isValidGlobalConfig(request.resource.data) &&
+                       canUpdateSelfHostedOwnership();
       allow delete: if false;
     }
 
-    // 2. Managed child PC devices
+    // 2. Self-hosted Managed child PC devices
     match /devices/{deviceId} {
-      allow read: if isParent();
+      allow read: if isAuthorizedSelfHostedParent();
       // Devices are registered by the PC Agent using Firebase Admin SDK
       allow create: if false;
-      allow update: if isParent() && isValidDeviceUpdate(request.resource.data);
-      allow delete: if isParent();
+      allow update: if isAuthorizedSelfHostedParent() &&
+                       isValidDeviceUpdate(request.resource.data, deviceId);
+      allow delete: if isAuthorizedSelfHostedParent();
 
       // 3. Remote parent commands subcollection
       match /commands/{commandId} {
-        allow read: if isParent();
-        allow create: if isParent() &&
-                         exists(/databases/$(database)/documents/devices/$(deviceId)) &&
+        allow read: if isAuthorizedSelfHostedParent();
+        allow create: if isAuthorizedSelfHostedParent() &&
+                         existsAfter(/databases/$(database)/documents/devices/$(deviceId)) &&
                          isValidDeviceCommand(request.resource.data);
         // Commands are immutable from clients; PC Agent marks status via Admin SDK
         allow update: if false;
-        allow delete: if isParent();
+        allow delete: if isAuthorizedSelfHostedParent();
+      }
+
+      // 3b. Durable per-day usage history subcollection
+      match /dailyStats/{dateKey} {
+        allow get: if isAuthorizedSelfHostedParent() && isValidDateKey(dateKey);
+        allow list: if isAuthorizedSelfHostedParent();
+        allow create, update: if isAuthorizedSelfHostedParent() &&
+                                 existsAfter(/databases/$(database)/documents/devices/$(deviceId)) &&
+                                 isValidDailyStat(request.resource.data, dateKey, deviceId);
+        allow delete: if isAuthorizedSelfHostedParent() && isValidDateKey(dateKey);
       }
     }
 
-    // 4. Blocked web/security event logs (created by PC Agent via Admin SDK)
+    // 4. Self-hosted Blocked web/security event logs (created by PC Agent via Admin SDK)
     match /blocked_logs/{logId} {
-      allow read: if isParent();
+      allow read: if isAuthorizedSelfHostedParent();
       allow create: if false;
       allow update: if false;
-      allow delete: if isParent();
+      allow delete: if isAuthorizedSelfHostedParent();
     }
 
     // 5. Multi-tenant Cloud Shared Mode (/families/{familyUid}/...)
@@ -676,13 +1016,30 @@ service cloud.firestore {
       // Tenant managed child PC devices (PC Agent + Parent share verified familyUid auth)
       match /devices/{deviceId} {
         allow read, delete: if isFamilyOwner(familyUid);
-        allow create, update: if isFamilyOwner(familyUid) && isValidCloudDeviceWrite(request.resource.data);
+        allow create, update: if isFamilyOwner(familyUid) &&
+                                 isValidCloudDeviceWrite(request.resource.data, deviceId);
 
         // Tenant remote parent commands subcollection
         match /commands/{commandId} {
           allow read, delete: if isFamilyOwner(familyUid);
-          allow create: if isFamilyOwner(familyUid) && isValidDeviceCommand(request.resource.data);
-          allow update: if isFamilyOwner(familyUid) && isValidCloudCommandUpdate(request.resource.data);
+          allow create: if isFamilyOwner(familyUid) &&
+                           existsAfter(/databases/$(database)/documents/families/$(familyUid)/devices/$(deviceId)) &&
+                           isValidDeviceCommand(request.resource.data);
+          allow update: if isFamilyOwner(familyUid) &&
+                           isValidCloudCommandUpdate(request.resource.data);
+        }
+
+        // Tenant durable per-day usage history subcollection
+        match /dailyStats/{dateKey} {
+          allow get: if isFamilyOwner(familyUid) && isValidDateKey(dateKey);
+          allow list: if isFamilyOwner(familyUid);
+          allow create, update: if isFamilyOwner(familyUid) &&
+                                   existsAfter(/databases/$(database)/documents/families/$(familyUid)/devices/$(deviceId)) &&
+                                   isValidDailyStat(request.resource.data, dateKey, deviceId) &&
+                                   (!('familyUid' in request.resource.data) ||
+                                    request.resource.data.familyUid == null ||
+                                    request.resource.data.familyUid == familyUid);
+          allow delete: if isFamilyOwner(familyUid) && isValidDateKey(dateKey);
         }
       }
 
@@ -696,7 +1053,10 @@ service cloud.firestore {
       // Tenant Agreement Mode proposals (Phase P1a/P1c)
       match /agreementRequests/{requestId} {
         allow read, delete: if isFamilyOwner(familyUid);
-        allow create, update: if isFamilyOwner(familyUid);
+        allow create: if isFamilyOwner(familyUid) &&
+                         isValidAgreementRequestCreate(request.resource.data);
+        allow update: if isFamilyOwner(familyUid) &&
+                         isValidAgreementRequestUpdate(request.resource.data);
       }
     }
 

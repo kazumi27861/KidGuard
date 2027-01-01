@@ -20,6 +20,13 @@ import {
   X,
 } from 'lucide-react';
 
+import {
+  CompactSectionHeader,
+  SelectionSheet,
+  SettingsGroup,
+  SettingsRow,
+  SettingsSwitchRow,
+} from '../components/CompactSettings';
 import { firestoreService } from '../services/firestoreService';
 import type { GlobalConfig, RuleFieldKey } from '../types/models';
 import { BLOCKED_SERVICE_CATALOG } from '../utils/defaults';
@@ -27,6 +34,7 @@ import { formatFirebaseError } from '../utils/firebaseErrorFormatter';
 
 interface RulesScreenProps {
   globalConfig: GlobalConfig;
+  onOpenBlockedLogs?: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -242,14 +250,6 @@ function getChipStyles(tone: RuleGroupDef['chipTone']): string {
   }
 }
 
-type RulesSheetKey = 'quick' | 'web' | 'apps';
-
-const RULES_SHEETS: ReadonlyArray<{ key: RulesSheetKey; label: string }> = [
-  { key: 'quick', label: 'Chặn nhanh' },
-  { key: 'web', label: 'Từ khóa lọc web' },
-  { key: 'apps', label: 'Ứng dụng & Học tập' },
-];
-
 const WEB_SECTION_IDS = new Set([
   'blockedDomainKeywords',
   'blockedTitleKeywords',
@@ -258,9 +258,12 @@ const WEB_SECTION_IDS = new Set([
   'educationalYoutubeKeywords',
 ]);
 
-export function RulesScreen({ globalConfig, onShowToast }: RulesScreenProps) {
-  const [activeSheet, setActiveSheet] = useState<RulesSheetKey>('quick');
+export function RulesScreen({ globalConfig, onOpenBlockedLogs, onShowToast }: RulesScreenProps) {
+  const [activeSheet, setActiveSheet] = useState<'overview' | 'web' | 'apps' | 'exceptions'>('overview');
   const [searchQuery, setSearchQuery] = useState('');
+  const [openModal, setOpenModal] = useState<
+    null | 'preset' | 'harmful' | 'youtube' | 'games' | 'ai' | 'social'
+  >(null);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     blockedDomainKeywords: false,
     blockedTitleKeywords: false,
@@ -353,75 +356,143 @@ export function RulesScreen({ globalConfig, onShowToast }: RulesScreenProps) {
     }
   };
 
-  const totalRuleCount =
-    globalConfig.blockedDomainKeywords.length +
-    globalConfig.blockedTitleKeywords.length +
-    globalConfig.whitelistDomainKeywords.length +
-    globalConfig.whitelistTitleKeywords.length +
-    globalConfig.educationalYoutubeKeywords.length +
-    globalConfig.customBlockedDomains.length +
-    globalConfig.monitoredGames.length +
-    globalConfig.monitoredWebKeywords.length +
-    globalConfig.alwaysAllowedApps.length +
-    globalConfig.examAllowedDomains.length +
-    globalConfig.blockedServices.length;
+  const blockedSet = new Set(globalConfig.blockedServices);
+  const socialIds = ['tiktok', 'facebook', 'discord', 'twitch'] as const;
+  const socialBlockedCount = socialIds.filter((id) => blockedSet.has(id)).length;
+  const gameBlockedCount = (['roblox', 'steam'] as const).filter((id) => blockedSet.has(id)).length;
+
+  const presetLabel =
+    globalConfig.protectionPreset === 'strict'
+      ? 'Nghiêm ngặt'
+      : globalConfig.protectionPreset === 'basic'
+        ? 'Cơ bản'
+        : 'Tùy chỉnh';
+
+  const harmfulEnabledCount =
+    (globalConfig.enforceSafeSearch ? 1 : 0) +
+    (globalConfig.enforceYoutubeRestrictedMode ? 1 : 0);
+
+  const youtubeLabel =
+    globalConfig.youtubeMode === 'block'
+      ? 'Chặn'
+      : globalConfig.youtubeMode === 'educational_only'
+        ? 'Chỉ học tập'
+        : 'Cho phép';
+
+  const baseGameLabel =
+    globalConfig.gameMode === 'block_list'
+      ? 'Chặn theo danh sách'
+      : globalConfig.gameMode === 'allow'
+        ? 'Cho phép'
+        : 'Theo hạn mức';
+  const gameLabel =
+    gameBlockedCount > 0 && globalConfig.gameMode !== 'block_list'
+      ? `${baseGameLabel} · ${gameBlockedCount} dịch vụ bị chặn`
+      : baseGameLabel;
+
+  const aiLabel =
+    globalConfig.aiMode === 'block_listed'
+      ? 'Chặn các dịch vụ đã liệt kê'
+      : globalConfig.aiMode === 'block_in_study'
+        ? 'Chặn khi học'
+        : globalConfig.aiMode === 'block_in_exam'
+          ? 'Chặn khi làm bài'
+          : blockedSet.has('ai_chat')
+            ? 'Chặn các dịch vụ đã liệt kê'
+            : 'Cho phép';
+
+  const applyPresetWithConfirm = async (presetId: 'basic' | 'strict') => {
+    const isStrict = presetId === 'strict';
+    const ok = window.confirm(
+      isStrict
+        ? 'Áp dụng chế độ Nghiêm ngặt cho tất cả máy tính? Sẽ bật SafeSearch, YouTube Chỉ học tập, Game Chặn theo danh sách, AI Chặn khi học và chặn TikTok/Facebook/Discord/Twitch/Roblox/Steam. Danh sách từ khóa riêng được giữ nguyên.'
+        : 'Áp dụng chế độ Cơ bản cho tất cả máy tính? Sẽ bật lọc độc hại + SafeSearch, YouTube Cho phép, Game Theo hạn mức, AI Cho phép. Danh sách từ khóa riêng được giữ nguyên.',
+    );
+    if (!ok) return;
+    setBusyServiceId('preset');
+    try {
+      await firestoreService.updateGlobalProtectionFields(
+        isStrict
+          ? {
+              enforceSafeSearch: true,
+              youtubeMode: 'educational_only',
+              gameMode: 'block_list',
+              aiMode: 'block_in_study',
+              blockedServices: ['tiktok', 'facebook', 'discord', 'twitch', 'roblox', 'steam'],
+              protectionPreset: 'strict',
+            }
+          : {
+              enforceSafeSearch: true,
+              youtubeMode: 'allow',
+              gameMode: 'quota',
+              aiMode: 'allow',
+              blockedServices: [],
+              protectionPreset: 'basic',
+            },
+        false,
+      );
+      setOpenModal(null);
+      onShowToast(isStrict ? 'Đã áp dụng chế độ Nghiêm ngặt.' : 'Đã áp dụng chế độ Cơ bản.');
+    } catch (err) {
+      onShowToast(formatFirebaseError(err, 'Không thể áp dụng chế độ bảo vệ.'));
+    } finally {
+      setBusyServiceId(null);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-kg-lightBg pb-28 text-slate-900 dark:bg-kg-darkBg dark:text-slate-100">
-      {/* Sticky Top AppBar + Search */}
+      {/* Compact Header */}
       <header className="sticky top-0 z-30 border-b border-kg-lightBorder bg-white/95 backdrop-blur-md pt-safe dark:border-kg-darkBorder dark:bg-kg-darkSurface/95">
-        <div className="mx-auto max-w-2xl space-y-3 px-4 py-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="hero-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm">
-                <Shield className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <h1 className="truncate text-lg font-bold tracking-tight">Bộ lọc & Quy tắc</h1>
-                <p className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                  Đồng bộ thời gian thực • {totalRuleCount} quy tắc đang hoạt động
+        <div className="mx-auto max-w-2xl px-4 py-3">
+          <div className="flex items-center gap-2.5">
+            {activeSheet !== 'overview' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSheet('overview');
+                  setSearchQuery('');
+                }}
+                aria-label="Quay lại Bảo vệ"
+                className="shrink-0 rounded-full p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                ←
+              </button>
+            )}
+            <div className="min-w-0">
+              <h1 className="truncate text-xl font-bold tracking-tight">
+                {activeSheet === 'web'
+                  ? 'Website và từ khóa'
+                  : activeSheet === 'apps'
+                    ? 'Ứng dụng'
+                    : activeSheet === 'exceptions'
+                      ? 'Danh sách ngoại lệ'
+                      : 'Bảo vệ'}
+              </h1>
+              {activeSheet === 'overview' && (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Áp dụng cho tất cả máy tính
                 </p>
-              </div>
+              )}
             </div>
           </div>
 
-          {/* Horizontal Sheet Tabs (History-style pills) */}
-          <div className="flex gap-2 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {RULES_SHEETS.map((sheet) => {
-              const active = activeSheet === sheet.key;
-              return (
-                <button
-                  key={sheet.key}
-                  type="button"
-                  onClick={() => setActiveSheet(sheet.key)}
-                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                    active
-                      ? 'bg-kg-accent text-white shadow-sm dark:bg-kg-accentDark'
-                      : 'border border-kg-lightBorder bg-kg-lightSubtle text-slate-700 hover:bg-slate-200/70 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-300 dark:hover:bg-slate-700/70'
-                  }`}
-                >
-                  {sheet.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {activeSheet !== 'quick' && (
-            <div className="relative">
+          {activeSheet !== 'overview' && (
+            <div className="relative mt-2.5">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm nhanh từ khóa, tên miền, game PC..."
-                className="w-full rounded-xl border border-kg-lightBorder bg-kg-lightBg py-2.5 pl-10 pr-10 text-base text-slate-900 placeholder:text-slate-400 focus:border-kg-accent focus:outline-none focus:ring-2 focus:ring-kg-accent/20 dark:border-kg-darkBorder dark:bg-kg-darkBg dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-kg-accentDark"
+                placeholder="Tìm nhanh từ khóa, tên miền, game..."
+                className="w-full rounded-xl border border-kg-lightBorder bg-kg-lightBg py-2 pl-10 pr-10 text-base text-slate-900 placeholder:text-slate-400 focus:border-kg-accent focus:outline-none dark:border-kg-darkBorder dark:bg-kg-darkBg dark:text-slate-100"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Xóa tìm kiếm"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-200/70"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -431,76 +502,270 @@ export function RulesScreen({ globalConfig, onShowToast }: RulesScreenProps) {
         </div>
       </header>
 
-      <main key={activeSheet} className="kg-tab-enter mx-auto max-w-2xl space-y-3.5 px-4 pt-4">
-        {/* Sheet 1: Top 1-Tap Quick Service Block Grid (7 Services) */}
-        {activeSheet === 'quick' && (
-        <section className="rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400">
-                <ShieldBan className="h-5 w-5" />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold sm:text-base">
-                  Chặn nhanh theo Dịch vụ (1 chạm)
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Bật để chặn toàn bộ tên miền & CDN của dịch vụ trên tất cả PC
-                </p>
-              </div>
-            </div>
-            <span className="shrink-0 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700 tabular-nums dark:bg-rose-500/15 dark:text-rose-300">
-              {globalConfig.blockedServices.length}/{BLOCKED_SERVICE_CATALOG.length}
-            </span>
-          </div>
+      <main key={activeSheet} className="kg-tab-enter mx-auto max-w-2xl space-y-3 px-4 pt-3">
+        {activeSheet === 'overview' && (
+          <>
+            <SettingsGroup>
+              <SettingsRow
+                icon={<Shield className="h-5 w-5" />}
+                title="Chế độ bảo vệ"
+                value={presetLabel}
+                onClick={() => setOpenModal('preset')}
+              />
+              <SettingsRow
+                icon={<ShieldBan className="h-5 w-5 text-rose-600 dark:text-rose-400" />}
+                title="Nội dung độc hại"
+                value={`${harmfulEnabledCount}/2 đang bật`}
+                onClick={() => setOpenModal('harmful')}
+              />
+            </SettingsGroup>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            {BLOCKED_SERVICE_CATALOG.map((service) => {
-              const isBlocked = globalConfig.blockedServices.includes(service.id);
-              const isBusy = busyServiceId === service.id;
-              return (
-                <button
-                  key={service.id}
-                  type="button"
-                  role="switch"
-                  aria-checked={isBlocked}
-                  disabled={isBusy}
-                  onClick={() => void handleToggleService(service.id, service.label, !isBlocked)}
-                  className={`flex flex-col gap-1.5 rounded-2xl border p-3 text-left transition disabled:opacity-60 ${
-                    isBlocked
-                      ? 'border-rose-300 bg-rose-50/90 text-rose-900 shadow-sm dark:border-rose-500/50 dark:bg-rose-500/15 dark:text-rose-100'
-                      : 'border-kg-lightBorder bg-kg-lightBg/80 text-slate-800 hover:border-indigo-300 dark:border-kg-darkBorder dark:bg-kg-darkSubtle/60 dark:text-slate-100'
-                  }`}
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <p className="text-sm font-bold leading-snug">{service.label}</p>
-                    <span
-                      className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors ${
-                        isBlocked ? 'bg-rose-600' : 'bg-slate-300 dark:bg-slate-600'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                          isBlocked ? 'translate-x-5' : 'translate-x-1'
-                        }`}
-                      />
-                    </span>
-                  </div>
-                  <p className="text-xs leading-snug text-slate-500 dark:text-slate-400">
-                    {isBlocked ? 'Đang chặn' : service.subtitle}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        </section>
+            <CompactSectionHeader title="Dịch vụ và giải trí" />
+            <SettingsGroup>
+              <SettingsRow
+                icon={<Globe className="h-5 w-5 text-red-500" />}
+                title="YouTube"
+                value={youtubeLabel}
+                onClick={() => setOpenModal('youtube')}
+              />
+              <SettingsRow
+                icon={<Gamepad2 className="h-5 w-5 text-indigo-500" />}
+                title="Trò chơi"
+                value={gameLabel}
+                onClick={() => setOpenModal('games')}
+              />
+              <SettingsRow
+                icon={<Sparkles className="h-5 w-5 text-violet-500" />}
+                title="Trợ lý AI"
+                value={aiLabel}
+                onClick={() => setOpenModal('ai')}
+              />
+              <SettingsRow
+                icon={<Shield className="h-5 w-5 text-sky-500" />}
+                title="Mạng xã hội"
+                value={`Chặn ${socialBlockedCount}/4`}
+                onClick={() => setOpenModal('social')}
+              />
+            </SettingsGroup>
+
+            <CompactSectionHeader title="Quản lý nâng cao" />
+            <SettingsGroup>
+              <SettingsRow
+                icon={<Search className="h-5 w-5" />}
+                title="Website và từ khóa"
+                value="Quản lý"
+                onClick={() => setActiveSheet('web')}
+              />
+              <SettingsRow
+                icon={<Gamepad2 className="h-5 w-5" />}
+                title="Ứng dụng"
+                value="Quản lý"
+                onClick={() => setActiveSheet('apps')}
+              />
+              <SettingsRow
+                icon={<Globe className="h-5 w-5" />}
+                title="Danh sách ngoại lệ"
+                value="Quản lý"
+                onClick={() => setActiveSheet('exceptions')}
+              />
+              {onOpenBlockedLogs && (
+                <SettingsRow
+                  icon={<Shield className="h-5 w-5 text-amber-600 dark:text-amber-400" />}
+                  title="Lịch sử chặn"
+                  value="Xem"
+                  onClick={onOpenBlockedLogs}
+                />
+              )}
+            </SettingsGroup>
+
+            {/* Bottom Sheets */}
+            <SelectionSheet
+              open={openModal === 'preset'}
+              title="Chế độ bảo vệ"
+              subtitle="Áp dụng cho tất cả máy tính trong gia đình"
+              options={[
+                { value: 'basic', label: 'Cơ bản', subtitle: 'Lọc độc hại & SafeSearch' },
+                { value: 'strict', label: 'Nghiêm ngặt', subtitle: 'Chặn thêm mạng xã hội, game & YouTube giải trí' },
+                { value: 'custom', label: 'Tùy chỉnh', subtitle: 'Giữ nguyên thiết lập riêng của bạn' },
+              ]}
+              value={(globalConfig.protectionPreset || 'custom') as 'basic' | 'strict' | 'custom'}
+              onSelect={(val) => {
+                if (val === 'custom') {
+                  setOpenModal(null);
+                  return;
+                }
+                void applyPresetWithConfirm(val);
+              }}
+              onClose={() => setOpenModal(null)}
+            />
+
+            <SelectionSheet
+              open={openModal === 'harmful'}
+              title="Nội dung độc hại"
+              subtitle="Các bộ lọc DNS thực tế đang được PC Agent hỗ trợ"
+              onClose={() => setOpenModal(null)}
+              footer={
+                <SettingsGroup>
+                  <SettingsSwitchRow
+                    title="Tìm kiếm an toàn (SafeSearch)"
+                    subtitle="Áp dụng cho Google, Bing, DuckDuckGo và chặn web độc hại"
+                    checked={Boolean(globalConfig.enforceSafeSearch)}
+                    busy={busyServiceId === 'safeSearch'}
+                    onChange={async (next) => {
+                      setBusyServiceId('safeSearch');
+                      try {
+                        await firestoreService.updateGlobalProtectionFields({ enforceSafeSearch: next });
+                        onShowToast(next ? 'Đã bật SafeSearch.' : 'Đã tắt SafeSearch.');
+                      } catch (err) {
+                        onShowToast(formatFirebaseError(err, 'Không thể lưu thay đổi.'));
+                      } finally {
+                        setBusyServiceId(null);
+                      }
+                    }}
+                  />
+                  <SettingsSwitchRow
+                    title="Chế độ hạn chế YouTube"
+                    subtitle="Ẩn video 18+ và nội dung nhạy cảm"
+                    checked={Boolean(globalConfig.enforceYoutubeRestrictedMode)}
+                    busy={busyServiceId === 'ytRestrict'}
+                    onChange={async (next) => {
+                      setBusyServiceId('ytRestrict');
+                      try {
+                        await firestoreService.updateGlobalProtectionFields({ enforceYoutubeRestrictedMode: next });
+                        onShowToast(next ? 'Đã bật chế độ hạn chế YouTube.' : 'Đã tắt chế độ hạn chế YouTube.');
+                      } catch (err) {
+                        onShowToast(formatFirebaseError(err, 'Không thể lưu thay đổi.'));
+                      } finally {
+                        setBusyServiceId(null);
+                      }
+                    }}
+                  />
+                </SettingsGroup>
+              }
+            />
+
+            <SelectionSheet
+              open={openModal === 'youtube'}
+              title="YouTube"
+              options={[
+                { value: 'allow', label: 'Cho phép' },
+                { value: 'educational_only', label: 'Chỉ học tập' },
+                { value: 'block', label: 'Chặn' },
+              ]}
+              value={(globalConfig.youtubeMode || 'allow') as 'allow' | 'educational_only' | 'block'}
+              onSelect={(val) => {
+                void firestoreService
+                  .updateGlobalProtectionFields({ youtubeMode: val })
+                  .then(() => {
+                    setOpenModal(null);
+                    onShowToast('Đã cập nhật chế độ YouTube.');
+                  })
+                  .catch((err) => onShowToast(formatFirebaseError(err, 'Không thể lưu thay đổi.')));
+              }}
+              onClose={() => setOpenModal(null)}
+            />
+
+            <SelectionSheet
+              open={openModal === 'games'}
+              title="Trò chơi"
+              options={[
+                { value: 'allow', label: 'Cho phép' },
+                { value: 'quota', label: 'Theo hạn mức' },
+                { value: 'block_list', label: 'Chặn theo danh sách' },
+              ]}
+              value={(globalConfig.gameMode || 'quota') as 'allow' | 'quota' | 'block_list'}
+              onSelect={(val) => {
+                void firestoreService
+                  .updateGlobalProtectionFields({ gameMode: val })
+                  .then(() => onShowToast('Đã cập nhật chế độ Trò chơi.'))
+                  .catch((err) => onShowToast(formatFirebaseError(err, 'Không thể lưu thay đổi.')));
+              }}
+              onClose={() => setOpenModal(null)}
+              footer={
+                <div className="space-y-2">
+                  <CompactSectionHeader title="Chặn riêng dịch vụ" />
+                  <SettingsGroup>
+                    <SettingsSwitchRow
+                      title="Roblox"
+                      checked={blockedSet.has('roblox')}
+                      busy={busyServiceId === 'roblox'}
+                      onChange={(next) => void handleToggleService('roblox', 'Roblox', next)}
+                    />
+                    <SettingsSwitchRow
+                      title="Steam"
+                      checked={blockedSet.has('steam')}
+                      busy={busyServiceId === 'steam'}
+                      onChange={(next) => void handleToggleService('steam', 'Steam', next)}
+                    />
+                  </SettingsGroup>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenModal(null);
+                      setActiveSheet('apps');
+                    }}
+                    className="w-full rounded-xl border border-kg-lightBorder bg-white py-2.5 text-sm font-semibold text-kg-accent dark:border-kg-darkBorder dark:bg-kg-darkSurface dark:text-kg-accentDark"
+                  >
+                    Quản lý danh sách game
+                  </button>
+                </div>
+              }
+            />
+
+            <SelectionSheet
+              open={openModal === 'ai'}
+              title="Trợ lý AI"
+              subtitle="Không chặn nhầm KidStudy; giữ bảo vệ khi thi"
+              options={[
+                { value: 'allow', label: 'Cho phép' },
+                { value: 'block_in_study', label: 'Chặn khi học' },
+                { value: 'block_in_exam', label: 'Chặn khi làm bài' },
+                { value: 'block_listed', label: 'Chặn các dịch vụ AI đã liệt kê' },
+              ]}
+              value={(globalConfig.aiMode || (blockedSet.has('ai_chat') ? 'block_listed' : 'allow')) as 'allow' | 'block_in_study' | 'block_in_exam' | 'block_listed'}
+              onSelect={(val) => {
+                void firestoreService
+                  .updateGlobalProtectionFields({ aiMode: val })
+                  .then(() => {
+                    setOpenModal(null);
+                    onShowToast('Đã cập nhật chế độ Trợ lý AI.');
+                  })
+                  .catch((err) => onShowToast(formatFirebaseError(err, 'Không thể lưu thay đổi.')));
+              }}
+              onClose={() => setOpenModal(null)}
+            />
+
+            <SelectionSheet
+              open={openModal === 'social'}
+              title="Mạng xã hội"
+              subtitle="Bật công tắc để chặn riêng dịch vụ"
+              onClose={() => setOpenModal(null)}
+              footer={
+                <SettingsGroup>
+                  {BLOCKED_SERVICE_CATALOG.filter((s) =>
+                    socialIds.includes(s.id as (typeof socialIds)[number]),
+                  ).map((service) => (
+                    <SettingsSwitchRow
+                      key={service.id}
+                      title={service.label}
+                      checked={blockedSet.has(service.id)}
+                      busy={busyServiceId === service.id}
+                      onChange={(next) => void handleToggleService(service.id, service.label, next)}
+                    />
+                  ))}
+                </SettingsGroup>
+              }
+            />
+          </>
         )}
 
-        {activeSheet !== 'quick' &&
+        {activeSheet !== 'overview' &&
           RULE_SECTIONS.filter((section) =>
             activeSheet === 'web'
               ? WEB_SECTION_IDS.has(section.id)
-              : !WEB_SECTION_IDS.has(section.id),
+              : activeSheet === 'exceptions'
+                ? section.id.toLowerCase().includes('whitelist') || section.id === 'alwaysAllowedApps' || section.id === 'examAllowedDomains'
+                : !WEB_SECTION_IDS.has(section.id),
           ).map((section) => {
           const sectionTotal = section.groups.reduce(
             (sum, g) => sum + globalConfig[g.field].length,
@@ -597,7 +862,7 @@ export function RulesScreen({ globalConfig, onShowToast }: RulesScreenProps) {
                         {/* Quick Add Form */}
                         <form
                           onSubmit={(e) => handleAddRule(e, group)}
-                          className="flex items-center gap-2"
+                          className="flex flex-wrap items-center gap-2"
                         >
                           <input
                             type="text"
@@ -609,7 +874,7 @@ export function RulesScreen({ globalConfig, onShowToast }: RulesScreenProps) {
                               }))
                             }
                             placeholder={group.placeholder}
-                            className="min-w-0 flex-1 rounded-xl border border-kg-lightBorder bg-kg-lightBg px-3.5 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-kg-accent focus:outline-none focus:ring-2 focus:ring-kg-accent/20 dark:border-kg-darkBorder dark:bg-kg-darkBg dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-kg-accentDark"
+                            className="min-w-[min(100%,11rem)] flex-1 rounded-xl border border-kg-lightBorder bg-kg-lightBg px-3.5 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-kg-accent focus:outline-none focus:ring-2 focus:ring-kg-accent/20 dark:border-kg-darkBorder dark:bg-kg-darkBg dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-kg-accentDark"
                           />
                           <button
                             type="submit"

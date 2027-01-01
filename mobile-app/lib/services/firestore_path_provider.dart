@@ -46,4 +46,12 @@ class FirestorePathProvider {
   /// Sub-collection path for remote commands sent to a specific device.
   String deviceCommandsCollectionPath(String deviceId) =>
       '$devicesCollectionPath/$deviceId/commands';
+
+  /// Sub-collection path for durable per-day statistics (`devices/{id}/dailyStats`).
+  String deviceDailyStatsCollectionPath(String deviceId) =>
+      '$devicesCollectionPath/$deviceId/dailyStats';
+
+  /// Document path for one day's durable statistics (`devices/{id}/dailyStats/{yyyy-MM-dd}`).
+  String deviceDailyStatDocPath(String deviceId, String dateKey) =>
+      '${deviceDailyStatsCollectionPath(deviceId)}/$dateKey';
 }

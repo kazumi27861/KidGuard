@@ -41,6 +41,14 @@ export class FirestorePathProvider {
   deviceCommandsCollectionPath(deviceId: string): string {
     return `${this.deviceDocPath(deviceId)}/commands`;
   }
+
+  deviceDailyStatsCollectionPath(deviceId: string): string {
+    return `${this.deviceDocPath(deviceId)}/dailyStats`;
+  }
+
+  deviceDailyStatDocPath(deviceId: string, dateKey: string): string {
+    return `${this.deviceDailyStatsCollectionPath(deviceId)}/${dateKey}`;
+  }
 }
 
 export const firestorePathProvider = new FirestorePathProvider();

@@ -152,6 +152,34 @@ public sealed class DeviceStatus
     [JsonPropertyName("pendingApprovalRequests")]
     public List<ApprovalRequest> PendingApprovalRequests { get; set; } = [];
 
+    [FirestoreProperty("pcVersion")]
+    [JsonPropertyName("pcVersion")]
+    public string? PcVersion { get; set; }
+
+    [FirestoreProperty("appliedConfigRevision")]
+    [JsonPropertyName("appliedConfigRevision")]
+    public long? AppliedConfigRevision { get; set; }
+
+    [FirestoreProperty("appliedConfigAt")]
+    [JsonPropertyName("appliedConfigAt")]
+    public Timestamp? AppliedConfigAt { get; set; }
+
+    [FirestoreProperty("appliedConfigError")]
+    [JsonPropertyName("appliedConfigError")]
+    public string? AppliedConfigError { get; set; }
+
+    [FirestoreProperty("deviceTimezone")]
+    [JsonPropertyName("deviceTimezone")]
+    public string? DeviceTimezone { get; set; }
+
+    [FirestoreProperty("dailyStatsSchemaVersion")]
+    [JsonPropertyName("dailyStatsSchemaVersion")]
+    public int? DailyStatsSchemaVersion { get; set; }
+
+    [FirestoreProperty("inheritGlobalSchedule")]
+    [JsonPropertyName("inheritGlobalSchedule")]
+    public bool? InheritGlobalSchedule { get; set; }
+
     public bool IsAutoFocusScheduleActive(DateTime localNow)
     {
         if (FocusSchedules is null || FocusSchedules.Count == 0)

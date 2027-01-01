@@ -23,4 +23,8 @@
     <ProjectReference Include="..\KidGuard.Service\KidGuard.Service.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\KidGuard.Tray\Services\DailyStatsManager.cs" Link="Linked\DailyStatsManager.cs" />
+  </ItemGroup>
+
 </Project>

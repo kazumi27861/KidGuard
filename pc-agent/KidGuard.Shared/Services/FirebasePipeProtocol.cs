@@ -42,6 +42,11 @@ public static class FirebasePipeOp
     public const string SubmitApprovalRequest = "SubmitApprovalRequest";
     public const string GetRecentBlockedDomain = "GetRecentBlockedDomain";
     public const string ApproveDomainAlways = "ApproveDomainAlways";
+    public const string UpsertDailyStat = "UpsertDailyStat";
+    public const string GetDailyStatsRange = "GetDailyStatsRange";
+    public const string AcknowledgeAppliedConfig = "AcknowledgeAppliedConfig";
+    public const string MarkCommandExpired = "MarkCommandExpired";
+    public const string PersistProtectedHistory = "PersistProtectedHistory";
 }
 
 /// <summary>
@@ -85,6 +90,30 @@ public static class FirebasePipeJson
         PropertyNameCaseInsensitive = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
+}
+
+public sealed class StudyProtectionSnapshotDto
+{
+    [JsonPropertyName("aiBlockActive")]
+    public bool AiBlockActive { get; set; }
+
+    [JsonPropertyName("sessionState")]
+    public string SessionState { get; set; } = "INACTIVE";
+
+    [JsonPropertyName("internalAiDecision")]
+    public string InternalAiDecision { get; set; } = "DEFAULT";
+
+    [JsonPropertyName("connectionUnstable")]
+    public bool ConnectionUnstable { get; set; }
+
+    [JsonPropertyName("verifiedBackendActive")]
+    public bool VerifiedBackendActive { get; set; }
+
+    [JsonPropertyName("verifiedWindowsSessionId")]
+    public int VerifiedWindowsSessionId { get; set; } = -1;
+
+    [JsonPropertyName("verifiedBackendPids")]
+    public List<int>? VerifiedBackendPids { get; set; }
 }
 
 public sealed class TrayNotificationDto
@@ -350,6 +379,27 @@ public sealed class DeviceStatusDto
     [JsonPropertyName("pendingApprovalRequests")]
     public List<ApprovalRequestDto> PendingApprovalRequests { get; set; } = [];
 
+    [JsonPropertyName("pcVersion")]
+    public string? PcVersion { get; set; }
+
+    [JsonPropertyName("appliedConfigRevision")]
+    public long? AppliedConfigRevision { get; set; }
+
+    [JsonPropertyName("appliedConfigAtUtc")]
+    public DateTime? AppliedConfigAtUtc { get; set; }
+
+    [JsonPropertyName("appliedConfigError")]
+    public string? AppliedConfigError { get; set; }
+
+    [JsonPropertyName("deviceTimezone")]
+    public string? DeviceTimezone { get; set; }
+
+    [JsonPropertyName("dailyStatsSchemaVersion")]
+    public int? DailyStatsSchemaVersion { get; set; }
+
+    [JsonPropertyName("inheritGlobalSchedule")]
+    public bool? InheritGlobalSchedule { get; set; }
+
     public static DeviceStatusDto FromModel(DeviceStatus status) => new()
     {
         DeviceId = status.DeviceId ?? string.Empty,
@@ -400,7 +450,14 @@ public sealed class DeviceStatusDto
         PendingApprovalRequests = (status.PendingApprovalRequests ?? [])
             .Where(r => r is not null)
             .Select(ApprovalRequestDto.FromModel)
-            .ToList()
+            .ToList(),
+        PcVersion = status.PcVersion,
+        AppliedConfigRevision = status.AppliedConfigRevision,
+        AppliedConfigAtUtc = status.AppliedConfigAt?.ToDateTime(),
+        AppliedConfigError = status.AppliedConfigError,
+        DeviceTimezone = status.DeviceTimezone,
+        DailyStatsSchemaVersion = status.DailyStatsSchemaVersion,
+        InheritGlobalSchedule = status.InheritGlobalSchedule
     };
 
     public DeviceStatus ToModel() => new()
@@ -461,7 +518,16 @@ public sealed class DeviceStatusDto
         PendingApprovalRequests = (PendingApprovalRequests ?? [])
             .Where(r => r is not null)
             .Select(r => r.ToModel())
-            .ToList()
+            .ToList(),
+        PcVersion = PcVersion,
+        AppliedConfigRevision = AppliedConfigRevision,
+        AppliedConfigAt = AppliedConfigAtUtc.HasValue
+            ? FirebasePipeConversion.ToTimestamp(AppliedConfigAtUtc.Value)
+            : null,
+        AppliedConfigError = AppliedConfigError,
+        DeviceTimezone = DeviceTimezone,
+        DailyStatsSchemaVersion = DailyStatsSchemaVersion,
+        InheritGlobalSchedule = InheritGlobalSchedule
     };
 }
 
@@ -509,6 +575,21 @@ public sealed class DeviceCommandDto
     [JsonPropertyName("target")]
     public string? Target { get; set; }
 
+    [JsonPropertyName("commandId")]
+    public string? CommandId { get; set; }
+
+    [JsonPropertyName("expiresAtUtc")]
+    public DateTime? ExpiresAtUtc { get; set; }
+
+    [JsonPropertyName("grantTarget")]
+    public string? GrantTarget { get; set; }
+
+    [JsonPropertyName("result")]
+    public string? Result { get; set; }
+
+    [JsonPropertyName("executedAtUtc")]
+    public DateTime? ExecutedAtUtc { get; set; }
+
     public static DeviceCommandDto FromModel(DeviceCommand cmd) => new()
     {
         Id = cmd.Id ?? string.Empty,
@@ -524,7 +605,12 @@ public sealed class DeviceCommandDto
         RequestId = cmd.RequestId,
         Decision = cmd.Decision,
         FileSha256 = cmd.FileSha256,
-        Target = cmd.Target
+        Target = cmd.Target,
+        CommandId = cmd.CommandId,
+        ExpiresAtUtc = cmd.ExpiresAt?.ToDateTime(),
+        GrantTarget = cmd.GrantTarget,
+        Result = cmd.Result,
+        ExecutedAtUtc = cmd.ExecutedAt?.ToDateTime()
     };
 
     public DeviceCommand ToModel() => new()
@@ -544,7 +630,16 @@ public sealed class DeviceCommandDto
         RequestId = RequestId,
         Decision = Decision,
         FileSha256 = FileSha256,
-        Target = Target
+        Target = Target,
+        CommandId = CommandId,
+        ExpiresAt = ExpiresAtUtc.HasValue
+            ? FirebasePipeConversion.ToTimestamp(ExpiresAtUtc.Value)
+            : null,
+        GrantTarget = GrantTarget,
+        Result = Result,
+        ExecutedAt = ExecutedAtUtc.HasValue
+            ? FirebasePipeConversion.ToTimestamp(ExecutedAtUtc.Value)
+            : null
     };
 }
 
@@ -693,6 +788,30 @@ public sealed class FirebasePipeRequest
 
     [JsonPropertyName("maxAgeSeconds")]
     public int? MaxAgeSeconds { get; set; }
+
+    [JsonPropertyName("dailyStatRecord")]
+    public DurableDailyStatRecord? DailyStatRecord { get; set; }
+
+    [JsonPropertyName("fromDate")]
+    public string? FromDate { get; set; }
+
+    [JsonPropertyName("toDate")]
+    public string? ToDate { get; set; }
+
+    [JsonPropertyName("configRevision")]
+    public long? ConfigRevision { get; set; }
+
+    [JsonPropertyName("configError")]
+    public string? ConfigError { get; set; }
+
+    [JsonPropertyName("commandResult")]
+    public string? CommandResult { get; set; }
+
+    [JsonPropertyName("legacyDailyStatsJson")]
+    public string? LegacyDailyStatsJson { get; set; }
+
+    [JsonPropertyName("isAuthorizedParentReset")]
+    public bool IsAuthorizedParentReset { get; set; }
 }
 
 public sealed class FirebasePipeResponse
@@ -762,6 +881,12 @@ public sealed class FirebasePipeResponse
 
     [JsonPropertyName("studyExamAiBlockActive")]
     public bool? StudyExamAiBlockActive { get; set; }
+
+    [JsonPropertyName("studyProtection")]
+    public StudyProtectionSnapshotDto? StudyProtection { get; set; }
+
+    [JsonPropertyName("dailyStatRecords")]
+    public List<DurableDailyStatRecord>? DailyStatRecords { get; set; }
 }
 
 internal static class FirebasePipeConversion

@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🛡️ KidGuard — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình (v3.2.7)
+# 🛡️ KidGuard — Hệ thống Quản lý & Bảo vệ Máy tính Gia đình (v3.3.0)
 
 Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh chụp màn hình, 0 keylogger, 100% minh bạch mã nguồn.
 
@@ -9,7 +9,7 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/kazumi27861/KidGuard/badge)](https://scorecard.dev/viewer/?uri=github.com/kazumi27861/KidGuard)
 [![License: Source-Available / Non-Commercial](https://img.shields.io/badge/License-Source--Available%20%2F%20Non--Commercial-orange.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20iOS%20PWA-4F46E5.svg)](#tải-và-cài-đặt-nhanh-chỉ-2-tệp--0-file-json)
-[![Version](https://img.shields.io/badge/Version-v3.2.7%20(PC%20%7C%20Android%20%7C%20Web)-4F46E5.svg)](https://github.com/kazumi27861/KidGuard/releases)
+[![Version](https://img.shields.io/badge/Version-v3.3.0%20(PC%20%7C%20Android%20%7C%20Web)-4F46E5.svg)](https://github.com/kazumi27861/KidGuard/releases)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-342%20Passed%20(171%20xUnit%20%2B%2092%20Flutter%20%2B%2058%20Vitest%20%2B%2021%20Worker)-10B981.svg)](#tính-năng-nổi-bật-pc-agent-v327--android-app-v32719--web-app-pwa-v327)
 [![Privacy](https://img.shields.io/badge/Privacy-ZERO%20Screenshots-10B981.svg)](SECURITY.md)
 
@@ -19,16 +19,16 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 3. **Lọc DNS & Chống tắt 4 lớp quyền `SYSTEM`** (`UserSessionTrayLauncher`, khóa Service/Process DACL, Watchdog 2 phút & Mở khóa bảo trì 15 phút).
 
 <p>
-  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Windows%20PC-.exe%20(v3.2.7)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Tải Windows PC" /></a>
-  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Android-.apk%20(v3.2.7%2B19)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Tải Android APK" /></a>
+  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Windows%20PC-.exe%20(v3.3.0)-512BD4?style=for-the-badge&logo=windows&logoColor=white" alt="Tải Windows PC" /></a>
+  <a href="https://github.com/kazumi27861/KidGuard/releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20Android-.apk%20(v3.3.0%2B20)-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Tải Android APK" /></a>
   <a href="https://kidguard.pages.dev"><img src="https://img.shields.io/badge/iPhone%20%2F%20iPad-Web%20App%20PWA-2563EB?style=for-the-badge&logo=safari&logoColor=white" alt="Mở Web App PWA" /></a>
 </p>
 
 </div>
 
 ### ⚡ Quick Start (5 bước — Cloud 0-JSON mặc định)
-1. Tải `KidGuard_Setup_Public_v3.2.7.exe` trên PC Windows 10/11 và cài đặt 1 chạm (không cần file JSON).
-2. Cài `KidGuard-Parent-Public-v3.2.7-arm64.apk` (~28.5 MB, cho điện thoại Android 64-bit đời mới) hoặc bản gộp `KidGuard-Parent-Public-v3.2.7-universal.apk` (hoặc mở https://kidguard.pages.dev bằng Safari trên iPhone → *Thêm vào Màn hình chính*).
+1. Tải `KidGuard_Setup_Public_v3.3.0.exe` trên PC Windows 10/11 và cài đặt 1 chạm (không cần file JSON).
+2. Cài `KidGuard-Parent-Public-v3.3.0-arm64.apk` (~28.6 MB, cho điện thoại Android 64-bit đời mới) hoặc bản gộp `KidGuard-Parent-Public-v3.3.0-universal.apk` (hoặc mở https://kidguard.pages.dev bằng Safari trên iPhone → *Thêm vào Màn hình chính*).
 3. Chọn **Cloud gia đình (0 file JSON)** → **Tạo tài khoản mới** bằng Email & Mật khẩu phụ huynh.
 4. Trên PC, đăng nhập cùng Email & Mật khẩu đó → đặt tên máy → bấm **Lưu & Kích hoạt**.
 5. Thiết lập **mã PIN phụ huynh riêng (4–6 số, không dùng mã yếu)** ở **Tab 4 (Cài đặt)** hoặc bật **Mã truy cập 1 lần TOTP 6 số**.
@@ -74,7 +74,7 @@ Quản lý PC gia đình duyệt 1 chạm SHA-256, mã TOTP offline — 0 ảnh 
 
 ---
 
-## ✨ Tính năng nổi bật (PC Agent v3.2.7 | Android App v3.2.7+19 | Web App PWA v3.2.7)
+## ✨ Tính năng nổi bật (PC Agent v3.3.0 | Android App v3.3.0+20 | Web App PWA v3.3.0)
 
 | Nhóm tính năng | Chi tiết |
 |---|---|

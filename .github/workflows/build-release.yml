@@ -28,6 +28,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Verify unified version synchronization across PC, Android, and Web
+        run: pwsh -NoProfile -File scripts/sync-version.ps1 -Check
+
       - name: Check GOOGLE_SERVICES_JSON_B64 secret
         id: check_secret
         env:

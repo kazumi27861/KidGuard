@@ -84,13 +84,6 @@ function formatTimeDate(date: Date | null): string {
   return `${hh}:${mm} ${dd}/${mo}`;
 }
 
-function formatHoursMinutesCompact(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
-  const hours = Math.floor(safe / 3600);
-  const mins = Math.floor((safe % 3600) / 60);
-  return `${hours}g ${mins}p`;
-}
-
 function classifyApp(appName: string, windowTitle: string): AppCategory {
   const combined = `${appName} ${windowTitle}`.toLowerCase();
   if (
@@ -547,61 +540,60 @@ export function DevicesScreen({
       </header>
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-4">
-        {/* Hero Shield Banner */}
-        <section className="hero-gradient relative overflow-hidden rounded-3xl p-5 text-white shadow-lg shadow-indigo-900/15">
-          {/* Decorative translucent orbs */}
-          <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/15 blur-2xl" />
-          <div className="pointer-events-none absolute -bottom-12 -left-8 h-36 w-36 rounded-full bg-sky-300/20 blur-2xl" />
-          <div className="pointer-events-none absolute right-14 top-10 h-16 w-16 rounded-full bg-white/10" />
-
-          <div className="relative z-10">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold backdrop-blur-sm">
-                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
-                  <span>Hệ thống đang hoạt động</span>
-                </div>
-                <h2 className="mt-2.5 text-xl font-bold tracking-tight">
-                  Gia đình đang được bảo vệ
-                </h2>
-                <p className="mt-1 text-xs text-indigo-100/90">
-                  {heroStats.onlineCount > 0
-                    ? `Đang kết nối trực tiếp ${heroStats.onlineCount}/${heroStats.totalCount} máy tính của bé.`
-                    : heroStats.totalCount > 0
-                      ? 'Hiện chưa có máy tính nào trực tuyến.'
-                      : 'Hãy liên kết máy tính PC bằng KidGuard Agent để bắt đầu.'}
+        {/* Plan B Compact Real-Applied Status Bar */}
+        {(() => {
+          const rev = globalConfig.configRevision ?? 0;
+          let applied = 0;
+          let pending = 0;
+          let unconfirmed = 0;
+          let errored = 0;
+          for (const d of devices) {
+            if (d.appliedConfigError && d.appliedConfigError.trim()) {
+              errored++;
+            } else if (d.appliedConfigRevision === null || d.appliedConfigRevision === undefined) {
+              unconfirmed++;
+            } else if (rev <= 0 || d.appliedConfigRevision >= rev) {
+              applied++;
+            } else {
+              pending++;
+            }
+          }
+          const parts: string[] = [];
+          if (applied > 0) parts.push(`${applied}/${heroStats.totalCount} máy đã áp dụng`);
+          if (pending > 0) parts.push(`${pending} máy chờ đồng bộ`);
+          if (unconfirmed > 0) parts.push(`${unconfirmed} máy chưa xác nhận`);
+          if (errored > 0) parts.push(`${errored} máy lỗi cấu hình`);
+          const summary =
+            parts.length > 0
+              ? parts.join(' • ')
+              : 'Hãy liên kết máy tính PC bằng KidGuard Agent để bắt đầu.';
+          const pendingApprovals = devices.reduce(
+            (sum, d) =>
+              sum + d.pendingApprovalRequests.filter((r) => r.status === 'PENDING').length,
+            0,
+          );
+          const toneClass =
+            errored > 0
+              ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300'
+              : pending > 0 || unconfirmed > 0
+                ? 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300'
+                : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300';
+          return (
+            <section className="flex items-center gap-3 rounded-2xl border border-kg-lightBorder bg-white px-4 py-3 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+              <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${toneClass}`}>
+                <ShieldCheck className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-slate-900 dark:text-white">{summary}</p>
+                <p className="mt-0.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                  {heroStats.onlineCount}/{heroStats.totalCount} máy trực tuyến
+                  {pendingApprovals > 0 ? ` • ${pendingApprovals} yêu cầu chờ duyệt` : ''}
+                  {heroStats.blockedTodayCount > 0 ? ` • ${heroStats.blockedTodayCount} lượt chặn hôm nay` : ''}
                 </p>
               </div>
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md">
-                <Shield className="h-6 w-6 text-white" />
-              </div>
-            </div>
-
-            {/* 3 Bento Stat Tiles */}
-            <div className="mt-4 grid grid-cols-3 gap-2.5">
-              <div className="rounded-2xl border border-white/15 bg-white/15 px-3 py-2.5 backdrop-blur-md">
-                <p className="text-[11px] font-medium text-indigo-100/85">Trực tuyến</p>
-                <p className="mt-1 text-base font-bold tabular-nums">
-                  {heroStats.onlineCount}/{heroStats.totalCount}{' '}
-                  <span className="text-xs font-medium text-indigo-100/85">máy</span>
-                </p>
-              </div>
-              <div className="rounded-2xl border border-white/15 bg-white/15 px-3 py-2.5 backdrop-blur-md">
-                <p className="text-[11px] font-medium text-indigo-100/85">Chặn hôm nay</p>
-                <p className="mt-1 text-base font-bold tabular-nums">
-                  {heroStats.blockedTodayCount}{' '}
-                  <span className="text-xs font-medium text-indigo-100/85">trang</span>
-                </p>
-              </div>
-              <div className="rounded-2xl border border-white/15 bg-white/15 px-3 py-2.5 backdrop-blur-md">
-                <p className="text-[11px] font-medium text-indigo-100/85">Tổng giải trí</p>
-                <p className="mt-1 text-base font-bold tabular-nums">
-                  {formatHoursMinutesCompact(heroStats.totalEntertainmentSeconds)}
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
+            </section>
+          );
+        })()}
 
         {/* Error or Empty State */}
         {sortedDevices.length === 0 && devicesError ? (

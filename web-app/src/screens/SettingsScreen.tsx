@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { signOut } from 'firebase/auth';
 import {
   Bell,
   BellRing,
-  Check,
   Cloud,
   Copy,
   Download,
@@ -18,7 +17,6 @@ import {
   RefreshCw,
   Save,
   Server,
-  Shield,
   ShieldCheck,
   Sliders,
   Sun,
@@ -27,6 +25,13 @@ import {
   X,
 } from 'lucide-react';
 
+import {
+  AdaptiveFourTabBar,
+  CompactSectionHeader,
+  SelectionSheet,
+  SettingsGroup,
+  SettingsRow,
+} from '../components/CompactSettings';
 import { QrScannerModal } from '../components/QrScannerModal';
 import { TotpCodeDisplay } from '../components/TotpCodeModal';
 import { isCloudDefaultsConfigured } from '../config/cloudDefaults';
@@ -41,13 +46,14 @@ import {
   setCustomVapidKey,
   webPushService,
 } from '../services/webPushService';
-import type { GlobalConfig } from '../types/models';
+import type { DeviceStatus, GlobalConfig } from '../types/models';
 import { buildBackupJson, isLegacyWeakPinHash, validateNewParentPin } from '../utils/defaults';
 import { parseFirebaseConfigInput } from '../utils/firebaseConfigParser';
 import { formatFirebaseError } from '../utils/firebaseErrorFormatter';
 
 interface SettingsScreenProps {
   globalConfig: GlobalConfig;
+  devices?: DeviceStatus[];
   userEmail: string;
   onConnectionModeChanged: () => void;
   onSignedOut: () => void;
@@ -155,23 +161,32 @@ function getNotificationPermissionLabel(): {
 
 type SettingsSheetKey = 'account' | 'security' | 'limits' | 'system';
 
-const SETTINGS_SHEETS: ReadonlyArray<{ key: SettingsSheetKey; label: string }> = [
-  { key: 'account', label: 'Tài khoản' },
-  { key: 'security', label: 'Bảo mật' },
-  { key: 'limits', label: 'Hạn mức & Sao lưu' },
-  { key: 'system', label: 'Hệ thống' },
+const SETTINGS_SHEETS: ReadonlyArray<{
+  key: SettingsSheetKey;
+  label: string;
+  icon: ReactNode;
+}> = [
+  { key: 'account', label: 'Tài khoản', icon: <UserCheck className="h-5 w-5" /> },
+  { key: 'security', label: 'Bảo mật', icon: <Lock className="h-5 w-5" /> },
+  { key: 'limits', label: 'Dữ liệu', icon: <Save className="h-5 w-5" /> },
+  { key: 'system', label: 'Hệ thống', icon: <Sliders className="h-5 w-5" /> },
 ];
 
 export function SettingsScreen({
   globalConfig,
+  devices = [],
   userEmail,
   onConnectionModeChanged,
   onSignedOut,
   onShowToast,
 }: SettingsScreenProps) {
   const [activeSheet, setActiveSheet] = useState<SettingsSheetKey>('account');
-  // 1. Role
+  // 1. Role (preserves existing saved value such as legacy "Phụ huynh" without converting)
   const [parentRole, setParentRole] = useState<string>(() => preferencesService.getParentRole());
+  const [roleSheetOpen, setRoleSheetOpen] = useState(false);
+  const [customRoleMode, setCustomRoleMode] = useState(false);
+  const [customRoleDraft, setCustomRoleDraft] = useState('');
+  const [themeSheetOpen, setThemeSheetOpen] = useState(false);
 
   // 2. Theme & Web App PIN
   const [theme, setTheme] = useState<ThemePreference>(() => preferencesService.getTheme());
@@ -590,160 +605,164 @@ export function SettingsScreen({
 
   return (
     <div className="min-h-screen bg-kg-lightBg pb-28 text-slate-900 dark:bg-kg-darkBg dark:text-slate-100">
-      {/* Sticky Top AppBar */}
+      {/* Compact Top Header (no duplicate version badge here) */}
       <header className="sticky top-0 z-30 border-b border-kg-lightBorder bg-white/95 backdrop-blur-md pt-safe dark:border-kg-darkBorder dark:bg-kg-darkSurface/95">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="hero-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm">
-              <Shield className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="truncate text-lg font-bold tracking-tight">Cài đặt hệ thống</h1>
-              <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                {userEmail || 'Phụ huynh KidGuard'}
-              </p>
-            </div>
-          </div>
-          <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-kg-accent dark:bg-indigo-950/60 dark:text-kg-accentDark">
-            v3.2.0
-          </span>
+        <div className="mx-auto max-w-2xl px-4 py-3">
+          <h1 className="text-xl font-bold tracking-tight">Cài đặt</h1>
         </div>
       </header>
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-4">
-        {/* Horizontal Sheet Tabs (History-style pills) */}
-        <div className="flex gap-2 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {SETTINGS_SHEETS.map((sheet) => {
-            const active = activeSheet === sheet.key;
-            return (
-              <button
-                key={sheet.key}
-                type="button"
-                onClick={() => setActiveSheet(sheet.key)}
-                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                  active
-                    ? 'bg-kg-accent text-white shadow-sm dark:bg-kg-accentDark'
-                    : 'border border-kg-lightBorder bg-kg-lightSubtle text-slate-700 hover:bg-slate-200/70 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-300 dark:hover:bg-slate-700/70'
-                }`}
-              >
-                {sheet.label}
-              </button>
-            );
-          })}
-        </div>
+        {/* Fixed 4-tab bar (auto-switches to 2x2 on narrow widths or large font scale) */}
+        <AdaptiveFourTabBar
+          items={SETTINGS_SHEETS}
+          selectedKey={activeSheet}
+          onSelect={(key) => setActiveSheet(key)}
+        />
 
         <div key={activeSheet} className="kg-tab-enter space-y-4">
-        {/* Sheet: Tài khoản */}
+        {/* Sheet: Tài khoản — Compact One UI list */}
         {activeSheet === 'account' && (
         <>
-        {/* 1. Parent Role */}
-        <section className="rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
-          <div className="mb-3 flex items-center gap-2.5">
-            <UserCheck className="h-5 w-5 text-kg-accent dark:text-kg-accentDark" />
-            <div>
-              <h2 className="text-sm font-bold sm:text-base">Vai trò thiết bị này</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Hiển thị trên nhật ký hành động khi bạn cấp thêm giờ hoặc đổi cài đặt
-              </p>
-            </div>
-          </div>
-
-          <div className="mb-3 flex gap-2">
-            {(['Bố', 'Mẹ'] as const).map((preset) => {
-              const active = parentRole === preset;
-              return (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => handleSaveRole(preset)}
-                  className={`flex-1 rounded-xl border px-3 py-2 text-sm font-semibold transition ${
-                    active
-                      ? 'border-kg-accent bg-kg-accent text-white shadow-sm dark:border-kg-accentDark dark:bg-kg-accentDark'
-                      : 'border-kg-lightBorder bg-kg-lightSubtle text-slate-700 hover:bg-slate-200/70 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-200 dark:hover:bg-slate-700/70'
-                  }`}
-                >
-                  {preset}
-                </button>
-              );
-            })}
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSaveRole(parentRole);
-            }}
-            className="flex items-center gap-2"
-          >
-            <input
-              type="text"
-              value={parentRole}
-              onChange={(e) => setParentRole(e.target.value)}
-              placeholder="Hoặc nhập vai trò khác (VD: Ông nội, Cô giáo)..."
-              className="min-w-0 flex-1 rounded-xl border border-kg-lightBorder bg-kg-lightBg px-3.5 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-kg-accent focus:outline-none focus:ring-2 focus:ring-kg-accent/20 dark:border-kg-darkBorder dark:bg-kg-darkBg dark:text-slate-100 dark:focus:border-kg-accentDark"
+          <SettingsGroup>
+            <SettingsRow
+              icon={<UserCheck className="h-5 w-5" />}
+              title="Tài khoản"
+              subtitle={userEmail || 'Chưa có email'}
+              showChevron={false}
             />
-            <button
-              type="submit"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
-            >
-              <Check className="h-4 w-4" />
-              <span>Lưu</span>
-            </button>
-          </form>
-        </section>
+            <SettingsRow
+              icon={<ShieldCheck className="h-5 w-5" />}
+              title="Tên hiển thị"
+              value={parentRole}
+              onClick={() => {
+                setCustomRoleMode(false);
+                setCustomRoleDraft(parentRole);
+                setRoleSheetOpen(true);
+              }}
+            />
+            <SettingsRow
+              icon={
+                theme === 'dark' ? (
+                  <Moon className="h-5 w-5" />
+                ) : theme === 'light' ? (
+                  <Sun className="h-5 w-5" />
+                ) : (
+                  <Monitor className="h-5 w-5" />
+                )
+              }
+              title="Giao diện"
+              value={
+                theme === 'dark'
+                  ? 'Tối'
+                  : theme === 'light'
+                    ? 'Sáng'
+                    : 'Theo hệ thống'
+              }
+              onClick={() => setThemeSheetOpen(true)}
+            />
+          </SettingsGroup>
 
-        {/* 2. Theme */}
-        <section className="rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            Giao diện hiển thị
-          </p>
-          <div className="grid grid-cols-3 gap-2">
-            {(
-              [
-                { id: 'light', label: 'Sáng', Icon: Sun },
-                { id: 'dark', label: 'Tối', Icon: Moon },
-                { id: 'system', label: 'Hệ thống', Icon: Monitor },
-              ] as const
-            ).map(({ id, label, Icon }) => {
-              const active = theme === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => handleSelectTheme(id)}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition sm:text-sm ${
-                    active
-                      ? 'border-kg-accent bg-indigo-50 text-kg-accent dark:border-kg-accentDark dark:bg-indigo-950/50 dark:text-kg-accentDark'
-                      : 'border-kg-lightBorder bg-kg-lightSubtle text-slate-700 hover:bg-slate-200/70 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-300 dark:hover:bg-slate-700/70'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Sign Out */}
-        <section className="rounded-2xl border border-red-200 bg-white p-4 shadow-sm dark:border-red-500/30 dark:bg-kg-darkSurface">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-bold text-red-600 dark:text-red-400">Đăng xuất tài khoản</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Hủy đăng ký Web Push trên trình duyệt này và đăng xuất khỏi KidGuard
-              </p>
-            </div>
-            <button
-              type="button"
+          <SettingsGroup>
+            <SettingsRow
+              icon={<LogOut className="h-5 w-5 text-red-600 dark:text-red-400" />}
+              title="Đăng xuất"
+              titleClassName="text-red-600 dark:text-red-400"
               onClick={() => setConfirmSignOutOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700"
-            >
-              <LogOut className="h-4 w-4" />
-              <span>Đăng xuất</span>
-            </button>
-          </div>
-        </section>
+            />
+          </SettingsGroup>
+
+          <SelectionSheet
+            open={roleSheetOpen}
+            title="Tên hiển thị"
+            subtitle="Dùng cho thông báo và nhật ký trên thiết bị này"
+            options={[
+              { value: 'Bố', label: 'Bố' },
+              { value: 'Mẹ', label: 'Mẹ' },
+              { value: 'Ông', label: 'Ông' },
+              { value: 'Bà', label: 'Bà' },
+              { value: '__custom__', label: 'Tùy chỉnh...' },
+            ]}
+            value={
+              (['Bố', 'Mẹ', 'Ông', 'Bà'] as const).includes(parentRole as 'Bố' | 'Mẹ' | 'Ông' | 'Bà')
+                ? parentRole
+                : '__custom__'
+            }
+            onSelect={(val) => {
+              if (val === '__custom__') {
+                setCustomRoleDraft(parentRole);
+                setCustomRoleMode(true);
+                return;
+              }
+              handleSaveRole(val);
+              setRoleSheetOpen(false);
+              setCustomRoleMode(false);
+            }}
+            onClose={() => {
+              setRoleSheetOpen(false);
+              setCustomRoleMode(false);
+            }}
+            footer={
+              customRoleMode ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const trimmed = customRoleDraft.trim();
+                    if (!trimmed) {
+                      onShowToast('Tên hiển thị không được để trống.');
+                      return;
+                    }
+                    handleSaveRole(trimmed.slice(0, 32));
+                    setRoleSheetOpen(false);
+                    setCustomRoleMode(false);
+                  }}
+                  className="space-y-3 rounded-2xl border border-kg-lightBorder bg-white p-3.5 dark:border-kg-darkBorder dark:bg-kg-darkSurface"
+                >
+                  <input
+                    type="text"
+                    maxLength={32}
+                    value={customRoleDraft}
+                    onChange={(e) => setCustomRoleDraft(e.target.value)}
+                    placeholder="VD: Ông nội, Cô giáo..."
+                    autoFocus
+                    className="w-full rounded-xl border border-kg-lightBorder bg-kg-lightBg px-3.5 py-2.5 text-base text-slate-900 focus:border-kg-accent focus:outline-none dark:border-kg-darkBorder dark:bg-kg-darkBg dark:text-slate-100"
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCustomRoleMode(false)}
+                      className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="submit"
+                      className="rounded-xl bg-kg-accent px-4 py-2 text-sm font-semibold text-white dark:bg-kg-accentDark"
+                    >
+                      Lưu
+                    </button>
+                  </div>
+                </form>
+              ) : undefined
+            }
+          />
+
+          <SelectionSheet
+            open={themeSheetOpen}
+            title="Giao diện"
+            options={[
+              { value: 'light', label: 'Sáng' },
+              { value: 'dark', label: 'Tối' },
+              { value: 'system', label: 'Theo hệ thống' },
+            ]}
+            value={theme}
+            onSelect={(next) => {
+              handleSelectTheme(next as ThemePreference);
+              setThemeSheetOpen(false);
+            }}
+            onClose={() => setThemeSheetOpen(false)}
+          />
+          <CompactSectionHeader title="Phiên đăng nhập cục bộ" />
         </>
         )}
 
@@ -1277,7 +1296,7 @@ export function SettingsScreen({
               <div>
                 <h2 className="text-sm font-bold sm:text-base">Sao lưu & Khôi phục cấu hình (.json)</h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Xuất toàn bộ giới hạn, bộ lọc và tùy chọn bảo vệ để lưu trữ hoặc chuyển máy
+                  Xuất bộ lọc và quy định. Khôi phục cấu hình KHÔNG ghi đè kho lịch sử sử dụng.
                 </p>
               </div>
             </div>
@@ -1301,6 +1320,50 @@ export function SettingsScreen({
               <Copy className="h-4 w-4 text-kg-accent dark:text-kg-accentDark" />
               <span>Sao chép JSON</span>
             </button>
+          </div>
+
+          <div className="border-t border-kg-lightBorder pt-3 dark:border-kg-darkBorder">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+              Sao lưu lịch sử sử dụng (.json) — Tách riêng khỏi cấu hình
+            </h3>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Xuất lịch sử bền vững theo từng máy tính (kèm mã kiểm tra SHA-256).
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {devices.length === 0 ? (
+                <span className="text-xs text-slate-400">Chưa có máy tính nào được liên kết.</span>
+              ) : (
+                devices.map((d) => (
+                  <button
+                    key={d.deviceId}
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const doc = await firestoreService.exportHistoryBackupJson(d);
+                        const blob = new Blob([JSON.stringify(doc, null, 2)], {
+                          type: 'application/json',
+                        });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `kidguard_history_${d.deviceId}_${new Date().toISOString().slice(0, 10)}.json`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        onShowToast(
+                          `Đã tải sao lưu lịch sử ${d.deviceName} (${String(doc.recordCount ?? 0)} ngày).`,
+                        );
+                      } catch (err) {
+                        onShowToast(formatFirebaseError(err, 'Không thể xuất lịch sử máy tính.'));
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-kg-lightBorder bg-kg-lightSubtle px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-200/70 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-100"
+                  >
+                    <Download className="h-3.5 w-3.5 text-kg-accent dark:text-kg-accentDark" />
+                    <span>Xuất lịch sử: {d.deviceName}</span>
+                  </button>
+                ))
+              )}
+            </div>
           </div>
 
           <div className="border-t border-kg-lightBorder pt-3 dark:border-kg-darkBorder">

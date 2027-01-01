@@ -473,12 +473,17 @@ export function App() {
               </div>
             ) : activeTab === 'rules' ? (
               <div key="tab-rules" className="kg-tab-enter">
-                <RulesScreen globalConfig={globalConfig} onShowToast={showToast} />
+                <RulesScreen
+                  globalConfig={globalConfig}
+                  onOpenBlockedLogs={() => setActiveTab('logs')}
+                  onShowToast={showToast}
+                />
               </div>
             ) : (
               <div key="tab-settings" className="kg-tab-enter">
                 <SettingsScreen
                   globalConfig={globalConfig}
+                  devices={devices}
                   userEmail={currentUser.email || ''}
                   onConnectionModeChanged={handleConnectionModeChanged}
                   onSignedOut={handleSignedOut}

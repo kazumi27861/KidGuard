@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../widgets/compact_settings_widgets.dart';
 import '../models/global_config.dart';
 import '../services/app_lock_service.dart';
 import '../services/fcm_service.dart';
@@ -155,6 +156,102 @@ class _SettingsScreenState extends State<SettingsScreen>
           _activeSheet == 'security') {
         setState(() {});
       }
+    }
+  }
+
+  Future<void> _openRoleSelectionSheet(String currentRole) async {
+    final presets = ParentRoleService.presetRoles;
+    final currentKey = presets.contains(currentRole) ? currentRole : '__custom__';
+    final picked = await showSettingsSelectionSheet<String>(
+      context: context,
+      title: 'Tên hiển thị',
+      subtitle: 'Dùng cho thông báo và nhật ký trên thiết bị này',
+      currentValue: currentKey,
+      options: const [
+        SettingsSelectionOption(value: 'Bố', label: 'Bố'),
+        SettingsSelectionOption(value: 'Mẹ', label: 'Mẹ'),
+        SettingsSelectionOption(value: 'Ông', label: 'Ông'),
+        SettingsSelectionOption(value: 'Bà', label: 'Bà'),
+        SettingsSelectionOption(value: '__custom__', label: 'Tùy chỉnh...'),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    if (picked != '__custom__') {
+      await _saveParentRole(picked);
+      return;
+    }
+
+    _customRoleController.text = currentRole;
+    final custom = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: const Text('Tên hiển thị tùy chỉnh'),
+          content: TextField(
+            controller: _customRoleController,
+            autofocus: true,
+            maxLength: 32,
+            decoration: const InputDecoration(hintText: 'VD: Ông nội, Cô giáo...'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final val = _customRoleController.text.trim();
+                if (val.isNotEmpty) Navigator.of(ctx).pop(val);
+              },
+              child: const Text('Lưu'),
+            ),
+          ],
+        );
+      },
+    );
+    if (custom != null && custom.trim().isNotEmpty && mounted) {
+      await _saveParentRole(custom.trim());
+    }
+  }
+
+  Future<void> _openThemeSelectionSheet(ThemeMode currentMode) async {
+    final picked = await showSettingsSelectionSheet<ThemeMode>(
+      context: context,
+      title: 'Giao diện',
+      currentValue: currentMode,
+      options: const [
+        SettingsSelectionOption(value: ThemeMode.light, label: 'Sáng'),
+        SettingsSelectionOption(value: ThemeMode.dark, label: 'Tối'),
+        SettingsSelectionOption(value: ThemeMode.system, label: 'Theo hệ thống'),
+      ],
+    );
+    if (picked != null && mounted) {
+      await ThemeService.instance.setThemeMode(picked);
+    }
+  }
+
+  Future<void> _confirmAndSignOut() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Đăng xuất tài khoản?'),
+        content: const Text(
+          'Thiết bị này sẽ ngừng nhận thông báo đẩy cho tới khi bạn đăng nhập lại.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Đăng xuất'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _signOut();
     }
   }
 
@@ -966,36 +1063,96 @@ class _SettingsScreenState extends State<SettingsScreen>
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
           children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final entry in const [
-                    ('account', 'Tài khoản'),
-                    ('security', 'Bảo mật'),
-                    ('limits', 'Hạn mức & Sao lưu'),
-                    ('system', 'Hệ thống'),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(entry.$2),
-                        selected: _activeSheet == entry.$1,
-                        onSelected: (_) {
-                          HapticFeedback.selectionClick();
-                          setState(() {
-                            _activeSheet = entry.$1;
-                          });
-                          _syncTotpTimer();
-                        },
-                      ),
-                    ),
-                ],
-              ),
+            AdaptiveFourTabBar(
+              items: const <AdaptiveTabItem>[
+                AdaptiveTabItem(
+                  key: 'account',
+                  label: 'Tài khoản',
+                  icon: Icons.person_outline_rounded,
+                ),
+                AdaptiveTabItem(
+                  key: 'security',
+                  label: 'Bảo mật',
+                  icon: Icons.shield_outlined,
+                ),
+                AdaptiveTabItem(
+                  key: 'limits',
+                  label: 'Dữ liệu',
+                  icon: Icons.storage_outlined,
+                ),
+                AdaptiveTabItem(
+                  key: 'system',
+                  label: 'Hệ thống',
+                  icon: Icons.tune_rounded,
+                ),
+              ],
+              selectedKey: _activeSheet,
+              onSelected: (key) {
+                HapticFeedback.selectionClick();
+                setState(() {
+                  _activeSheet = key;
+                });
+                _syncTotpTimer();
+              },
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
 
             if (_activeSheet == 'account') ...[
+              SettingsGroup(
+                children: [
+                  SettingsRow(
+                    icon: Icons.mail_outline_rounded,
+                    title: 'Tài khoản',
+                    subtitle: userEmail,
+                    showChevron: false,
+                  ),
+                  ValueListenableBuilder<String>(
+                    valueListenable: ParentRoleService.instance.roleNotifier,
+                    builder: (context, currentRole, _) {
+                      return SettingsRow(
+                        icon: Icons.badge_outlined,
+                        title: 'Tên hiển thị',
+                        value: currentRole,
+                        onTap: () => _openRoleSelectionSheet(currentRole),
+                      );
+                    },
+                  ),
+                  ValueListenableBuilder<ThemeMode>(
+                    valueListenable: ThemeService.instance.themeModeNotifier,
+                    builder: (context, mode, _) {
+                      final label = switch (mode) {
+                        ThemeMode.light => 'Sáng',
+                        ThemeMode.dark => 'Tối',
+                        ThemeMode.system => 'Theo hệ thống',
+                      };
+                      final icon = switch (mode) {
+                        ThemeMode.light => Icons.light_mode_outlined,
+                        ThemeMode.dark => Icons.dark_mode_outlined,
+                        ThemeMode.system => Icons.brightness_auto_outlined,
+                      };
+                      return SettingsRow(
+                        icon: icon,
+                        title: 'Giao diện',
+                        value: label,
+                        onTap: () => _openThemeSelectionSheet(mode),
+                      );
+                    },
+                  ),
+                ],
+              ),
+              SettingsGroup(
+                children: [
+                  SettingsRow(
+                    icon: Icons.logout_rounded,
+                    iconColor: AppColors.coral,
+                    title: 'Đăng xuất',
+                    titleColor: AppColors.coral,
+                    onTap: _isSigningOut ? null : _confirmAndSignOut,
+                  ),
+                ],
+              ),
+            ],
+            if (false) ...[
             // Khối 1: Tài khoản phụ huynh (Google Avatar + Đăng xuất)
             Container(
               decoration: appColors.cardDecoration(),
@@ -2050,7 +2207,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Xuất toàn bộ bộ lọc từ khóa, hạn mức và lịch Giờ học bài ra tệp .json để dự phòng hoặc chuyển sang gia đình mới.',
+                    'Xuất toàn bộ bộ lọc từ khóa, hạn mức và lịch Giờ học bài ra tệp .json để dự phòng. Khôi phục cấu hình KHÔNG ghi đè kho lịch sử sử dụng.',
                     style: textTheme.bodySmall?.copyWith(
                       color: appColors.secondaryText,
                     ),
@@ -2105,6 +2262,66 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ],
               ),
             ),
+            ),
+            const SizedBox(height: 12),
+            // Khối 5.6: Sao lưu & Khôi phục lịch sử sử dụng (.json) — tách biệt hoàn toàn khỏi sao lưu cấu hình
+            _SettingsAccordionCard(
+              icon: Icons.history_rounded,
+              title: 'Sao lưu & Khôi phục lịch sử (.json)',
+              subtitle: 'Xuất hoặc khôi phục lịch sử theo từng máy, không ảnh hưởng quy định',
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Tách riêng khỏi sao lưu cấu hình. Kiểm tra đúng gia đình, thiết bị, phạm vi ngày và bản ghi trùng trước khi khôi phục.',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: appColors.secondaryText,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton.tonalIcon(
+                      onPressed: () async {
+                        final devices = await FirestoreService.instance
+                            .watchDevices()
+                            .first;
+                        if (!context.mounted) return;
+                        if (devices.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Chưa có máy tính nào để xuất lịch sử.',
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+                        final target = devices.first;
+                        final payload = await FirestoreService.instance
+                            .exportHistoryBackupJson(target);
+                        final encoded = const JsonEncoder.withIndent(
+                          '  ',
+                        ).convert(payload);
+                        await Clipboard.setData(ClipboardData(text: encoded));
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Đã sao chép bản sao lưu lịch sử ${target.deviceName} (${payload['recordCount']} ngày) vào bộ nhớ tạm.',
+                            ),
+                          ),
+                        );
+                      },
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(44),
+                      ),
+                      icon: const Icon(Icons.download_rounded),
+                      label: const Text('Xuất lịch sử máy tính (.json)'),
+                    ),
+                  ],
+                ),
+              ),
             ),
             ],
 

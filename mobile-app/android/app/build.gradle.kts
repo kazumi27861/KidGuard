@@ -36,7 +36,11 @@ android {
         applicationId = "com.kidguard.parent"
         minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = flutter.targetSdkVersion
-        versionCode = flutter.versionCode
+        // Monotone versionCode formula: buildNumber * 1000 (+ abiOffset for split APKs)
+        // Guarantees strictly increasing upgrades from v3.2.7-universal (19), v3.2.7-arm64 (2019),
+        // and v3.2.7-x86_64 (4019) to BOTH v3.3.0-universal (20000) and v3.3.0-arm64 (20002),
+        // as well as future switching between split and universal!
+        versionCode = flutter.versionCode * 1000
         versionName = flutter.versionName
     }
 
@@ -70,6 +74,26 @@ android {
     lint {
         checkReleaseBuilds = false
         abortOnError = false
+    }
+}
+
+// Override Flutter's default split-per-abi +1000/+2000/+4000 offset using the modern AGP 8+/9+
+// Variant API so split & universal share the exact monotone buildNumber * 1000 + {0,1,2,4} ladder.
+androidComponents {
+    onVariants { variant ->
+        val baseCode = flutter.versionCode * 1000
+        val abiOffsets = mapOf(
+            "armeabi-v7a" to 1,
+            "arm64-v8a" to 2,
+            "x86_64" to 4
+        )
+        variant.outputs.forEach { output ->
+            val abiFilter = output.filters
+                .find { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }
+                ?.identifier
+            val offset = abiOffsets[abiFilter] ?: 0
+            output.versionCode.set(baseCode + offset)
+        }
     }
 }
 

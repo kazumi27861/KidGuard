@@ -202,7 +202,11 @@ public sealed class FirebaseBridge : IAsyncDisposable
 
     public bool IsStudyExamAiBlockActive { get; private set; }
 
+    public StudyProtectionSnapshotDto? LatestStudyProtection { get; private set; }
+
     public event Action<bool>? StudyExamAiBlockStateChanged;
+
+    public event Action<StudyProtectionSnapshotDto>? StudyProtectionSnapshotUpdated;
 
     public event System.Action? Initialized;
 
@@ -895,7 +899,10 @@ public sealed class FirebaseBridge : IAsyncDisposable
                     ["deviceName"] = safeName,
                     ["isOnline"] = true,
                     ["lastHeartbeat"] = nowTs,
-                    ["isAlertShowing"] = false
+                    ["isAlertShowing"] = false,
+                    ["pcVersion"] = KidGuardConstants.AppVersion,
+                    ["deviceTimezone"] = TimeZoneInfo.Local.Id,
+                    ["dailyStatsSchemaVersion"] = DurableDailyStatRecord.CurrentSchemaVersion
                 };
 
                 await ExecuteWithRestTokenAsync(
@@ -953,14 +960,17 @@ public sealed class FirebaseBridge : IAsyncDisposable
 
         if (snapshot.Exists)
         {
-            var updates = new Dictionary<string, object>
-            {
-                ["deviceId"] = _localConfig.DeviceId,
-                ["deviceName"] = _localConfig.DeviceName,
-                ["isOnline"] = true,
-                ["lastHeartbeat"] = now,
-                ["isAlertShowing"] = false
-            };
+                var updates = new Dictionary<string, object>
+                {
+                    ["deviceId"] = _localConfig.DeviceId,
+                    ["deviceName"] = _localConfig.DeviceName,
+                    ["isOnline"] = true,
+                    ["lastHeartbeat"] = now,
+                    ["isAlertShowing"] = false,
+                    ["pcVersion"] = KidGuardConstants.AppVersion,
+                    ["deviceTimezone"] = TimeZoneInfo.Local.Id,
+                    ["dailyStatsSchemaVersion"] = DurableDailyStatRecord.CurrentSchemaVersion
+                };
 
             await docRef.SetAsync(updates, SetOptions.MergeAll, cancellationToken).ConfigureAwait(false);
         }
@@ -1196,7 +1206,10 @@ public sealed class FirebaseBridge : IAsyncDisposable
                 ["activeSeconds"] = Math.Max(0, activeSeconds),
                 ["breakSeconds"] = Math.Max(0, breakSeconds),
                 ["bonusSeconds"] = Math.Max(0, bonusSeconds),
-                ["isAlertShowing"] = isAlertShowing
+                ["isAlertShowing"] = isAlertShowing,
+                ["pcVersion"] = KidGuardConstants.AppVersion,
+                ["deviceTimezone"] = TimeZoneInfo.Local.Id,
+                ["dailyStatsSchemaVersion"] = DurableDailyStatRecord.CurrentSchemaVersion
             };
 
             if (!string.IsNullOrWhiteSpace(dailyDate))
@@ -1214,14 +1227,16 @@ public sealed class FirebaseBridge : IAsyncDisposable
                 restActivityUpdates["dailyAppUsage"] = dailyAppUsage;
             }
 
-            if (weeklyUsage is not null)
+            Dictionary<string, int>? safeWeeklyUsage = MergeWeeklyUsageNonDestructively(weeklyUsage, LatestDeviceStatus?.WeeklyUsage);
+            if (safeWeeklyUsage is { Count: > 0 })
             {
-                restActivityUpdates["weeklyUsage"] = weeklyUsage;
+                restActivityUpdates["weeklyUsage"] = safeWeeklyUsage;
             }
 
-            if (weeklyHistory is not null)
+            Dictionary<string, DailyHistoryEntry>? safeWeeklyHistory = MergeWeeklyHistoryNonDestructively(weeklyHistory, LatestDeviceStatus?.WeeklyHistory);
+            if (safeWeeklyHistory is { Count: > 0 })
             {
-                restActivityUpdates["weeklyHistory"] = weeklyHistory;
+                restActivityUpdates["weeklyHistory"] = safeWeeklyHistory;
             }
 
             bool updated = await ExecuteWithRestTokenAsync(
@@ -1258,7 +1273,10 @@ public sealed class FirebaseBridge : IAsyncDisposable
             ["activeSeconds"] = activeSeconds,
             ["breakSeconds"] = breakSeconds,
             ["bonusSeconds"] = bonusSeconds,
-            ["isAlertShowing"] = isAlertShowing
+            ["isAlertShowing"] = isAlertShowing,
+            ["pcVersion"] = KidGuardConstants.AppVersion,
+            ["deviceTimezone"] = TimeZoneInfo.Local.Id,
+            ["dailyStatsSchemaVersion"] = DurableDailyStatRecord.CurrentSchemaVersion
         };
 
         if (!string.IsNullOrWhiteSpace(dailyDate))
@@ -1276,14 +1294,16 @@ public sealed class FirebaseBridge : IAsyncDisposable
             updates["dailyAppUsage"] = dailyAppUsage;
         }
 
-        if (weeklyUsage is not null)
+        Dictionary<string, int>? mergedWeeklyUsage = MergeWeeklyUsageNonDestructively(weeklyUsage, LatestDeviceStatus?.WeeklyUsage);
+        if (mergedWeeklyUsage is { Count: > 0 })
         {
-            updates["weeklyUsage"] = weeklyUsage;
+            updates["weeklyUsage"] = mergedWeeklyUsage;
         }
 
-        if (weeklyHistory is not null)
+        Dictionary<string, DailyHistoryEntry>? mergedWeeklyHistory = MergeWeeklyHistoryNonDestructively(weeklyHistory, LatestDeviceStatus?.WeeklyHistory);
+        if (mergedWeeklyHistory is { Count: > 0 })
         {
-            updates["weeklyHistory"] = weeklyHistory;
+            updates["weeklyHistory"] = mergedWeeklyHistory;
         }
 
         try
@@ -1294,6 +1314,420 @@ public sealed class FirebaseBridge : IAsyncDisposable
         {
             NotifyRemoteDeviceDeleted();
         }
+    }
+
+    /// <summary>
+    /// Non-destructively merges local rolling weekly usage with the last known Cloud snapshot so
+    /// an unhydrated or empty local cache NEVER wipes prior historical days on Firestore.
+    /// </summary>
+    public static Dictionary<string, int>? MergeWeeklyUsageNonDestructively(
+        Dictionary<string, int>? localUsage,
+        Dictionary<string, int>? existingCloudUsage)
+    {
+        bool localHasAnyData = localUsage is not null && localUsage.Values.Any(v => v > 0);
+        if (!localHasAnyData && existingCloudUsage is { Count: > 0 } && existingCloudUsage.Values.Any(v => v > 0))
+        {
+            // Never push an all-zero/empty map over a populated Cloud map!
+            return null;
+        }
+
+        if (localUsage is null && existingCloudUsage is null)
+        {
+            return null;
+        }
+
+        var merged = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (existingCloudUsage is not null)
+        {
+            foreach ((string dateKey, int secs) in existingCloudUsage)
+            {
+                if (DurableDailyHistoryStore.IsValidDateKey(dateKey) && secs >= 0)
+                {
+                    merged[dateKey] = secs;
+                }
+            }
+        }
+
+        if (localUsage is not null)
+        {
+            foreach ((string dateKey, int secs) in localUsage)
+            {
+                if (!DurableDailyHistoryStore.IsValidDateKey(dateKey) || secs < 0)
+                {
+                    continue;
+                }
+
+                if (merged.TryGetValue(dateKey, out int cloudSecs))
+                {
+                    merged[dateKey] = Math.Max(cloudSecs, secs);
+                }
+                else
+                {
+                    merged[dateKey] = secs;
+                }
+            }
+        }
+
+        // Keep the most recent 14 days in the legacy rolling map on the device doc (full history lives in dailyStats/{date}).
+        return merged
+            .OrderByDescending(kv => kv.Key, StringComparer.Ordinal)
+            .Take(14)
+            .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Non-destructively merges local rolling weeklyHistory with the last known Cloud snapshot so
+    /// an unhydrated or empty local cache NEVER wipes yesterday or prior days on Firestore.
+    /// </summary>
+    public static Dictionary<string, DailyHistoryEntry>? MergeWeeklyHistoryNonDestructively(
+        Dictionary<string, DailyHistoryEntry>? localHistory,
+        Dictionary<string, DailyHistoryEntry>? existingCloudHistory)
+    {
+        bool localHasAnyData = localHistory is not null
+            && localHistory.Values.Any(e => e is not null && (e.ActiveSeconds > 0 || e.BlockedCount > 0 || (e.AppUsage?.Count ?? 0) > 0));
+        bool cloudHasAnyData = existingCloudHistory is not null
+            && existingCloudHistory.Values.Any(e => e is not null && (e.ActiveSeconds > 0 || e.BlockedCount > 0 || (e.AppUsage?.Count ?? 0) > 0));
+
+        if (!localHasAnyData && cloudHasAnyData)
+        {
+            return null;
+        }
+
+        if (localHistory is null && existingCloudHistory is null)
+        {
+            return null;
+        }
+
+        var merged = new Dictionary<string, DailyHistoryEntry>(StringComparer.Ordinal);
+        if (existingCloudHistory is not null)
+        {
+            foreach ((string dateKey, DailyHistoryEntry entry) in existingCloudHistory)
+            {
+                if (!DurableDailyHistoryStore.IsValidDateKey(dateKey) || entry is null)
+                {
+                    continue;
+                }
+
+                merged[dateKey] = new DailyHistoryEntry
+                {
+                    ActiveSeconds = Math.Max(0, entry.ActiveSeconds),
+                    BlockedCount = Math.Max(0, entry.BlockedCount),
+                    AppUsage = new Dictionary<string, int>(entry.AppUsage ?? new Dictionary<string, int>(), StringComparer.OrdinalIgnoreCase)
+                };
+            }
+        }
+
+        if (localHistory is not null)
+        {
+            foreach ((string dateKey, DailyHistoryEntry entry) in localHistory)
+            {
+                if (!DurableDailyHistoryStore.IsValidDateKey(dateKey) || entry is null)
+                {
+                    continue;
+                }
+
+                if (merged.TryGetValue(dateKey, out DailyHistoryEntry? existing))
+                {
+                    var mergedApps = new Dictionary<string, int>(existing.AppUsage ?? new Dictionary<string, int>(), StringComparer.OrdinalIgnoreCase);
+                    if (entry.AppUsage is not null)
+                    {
+                        foreach ((string app, int secs) in entry.AppUsage)
+                        {
+                            if (!string.IsNullOrWhiteSpace(app) && secs > 0)
+                            {
+                                mergedApps.TryGetValue(app, out int cur);
+                                mergedApps[app] = Math.Max(cur, secs);
+                            }
+                        }
+                    }
+
+                    merged[dateKey] = new DailyHistoryEntry
+                    {
+                        ActiveSeconds = Math.Max(existing.ActiveSeconds, Math.Max(0, entry.ActiveSeconds)),
+                        BlockedCount = Math.Max(existing.BlockedCount, Math.Max(0, entry.BlockedCount)),
+                        AppUsage = mergedApps
+                    };
+                }
+                else
+                {
+                    merged[dateKey] = new DailyHistoryEntry
+                    {
+                        ActiveSeconds = Math.Max(0, entry.ActiveSeconds),
+                        BlockedCount = Math.Max(0, entry.BlockedCount),
+                        AppUsage = new Dictionary<string, int>(entry.AppUsage ?? new Dictionary<string, int>(), StringComparer.OrdinalIgnoreCase)
+                    };
+                }
+            }
+        }
+
+        return merged
+            .OrderByDescending(kv => kv.Key, StringComparer.Ordinal)
+            .Take(14)
+            .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Upserts a durable per-day stat record to <c>devices/{deviceId}/dailyStats/{date}</c>.
+    /// </summary>
+    public async Task<bool> UpsertDailyStatAsync(
+        DurableDailyStatRecord record,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (!_localConfig.IsDeviceLinked || string.IsNullOrWhiteSpace(_localConfig.DeviceId))
+        {
+            return false;
+        }
+
+        if (_useServicePipeProxy)
+        {
+            FirebasePipeResponse response = await SendRequiredPipeRequestAsync(
+                new FirebasePipeRequest
+                {
+                    Op = FirebasePipeOp.UpsertDailyStat,
+                    DeviceId = _localConfig.DeviceId,
+                    DailyStatRecord = record
+                },
+                cancellationToken).ConfigureAwait(false);
+            return response.Success && response.BoolResult;
+        }
+
+        if (_isCloudRestMode)
+        {
+            return await ExecuteWithRestTokenAsync(
+                (projectId, idToken, pathProvider, ct) =>
+                    _firestoreRestClient.UpsertDailyStatAsync(
+                        projectId,
+                        idToken,
+                        pathProvider,
+                        _localConfig.DeviceId,
+                        record,
+                        ct),
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        FirestoreDb db = RequireFirestoreDb();
+        DocumentReference docRef = PathProvider.GetDeviceDailyStatDoc(db, _localConfig.DeviceId, record.Date);
+        Dictionary<string, object?> rawFields = FirestoreRestClient.ToDailyStatFields(record);
+        var adminFields = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach ((string k, object? v) in rawFields)
+        {
+            if (v is not null)
+            {
+                adminFields[k] = v;
+            }
+        }
+
+        await docRef.SetAsync(adminFields, SetOptions.MergeAll, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>
+    /// Reads durable per-day stat records from <c>devices/{deviceId}/dailyStats</c>.
+    /// </summary>
+    public async Task<List<DurableDailyStatRecord>> GetDailyStatsRangeAsync(
+        string? fromDate = null,
+        string? toDate = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_localConfig.IsDeviceLinked || string.IsNullOrWhiteSpace(_localConfig.DeviceId))
+        {
+            return [];
+        }
+
+        if (_useServicePipeProxy)
+        {
+            FirebasePipeResponse response = await SendRequiredPipeRequestAsync(
+                new FirebasePipeRequest
+                {
+                    Op = FirebasePipeOp.GetDailyStatsRange,
+                    DeviceId = _localConfig.DeviceId,
+                    FromDate = fromDate,
+                    ToDate = toDate
+                },
+                cancellationToken).ConfigureAwait(false);
+            return response.DailyStatRecords ?? [];
+        }
+
+        if (_isCloudRestMode)
+        {
+            return await ExecuteWithRestTokenAsync(
+                (projectId, idToken, pathProvider, ct) =>
+                    _firestoreRestClient.GetDailyStatsRangeAsync(
+                        projectId,
+                        idToken,
+                        pathProvider,
+                        _localConfig.DeviceId,
+                        fromDate,
+                        toDate,
+                        ct),
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        FirestoreDb db = RequireFirestoreDb();
+        CollectionReference col = PathProvider.GetDeviceDailyStatsCollection(db, _localConfig.DeviceId);
+        QuerySnapshot snap = await col.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
+        var results = new List<DurableDailyStatRecord>();
+        foreach (DocumentSnapshot doc in snap.Documents)
+        {
+            if (!doc.Exists)
+            {
+                continue;
+            }
+
+            Dictionary<string, object?> raw = doc.ToDictionary().ToDictionary(kv => kv.Key, kv => (object?)kv.Value, StringComparer.Ordinal);
+            DurableDailyStatRecord rec = FirestoreRestClient.MapToDurableDailyStat(_localConfig.DeviceId, PathProvider.CloudFamilyUid, doc.Id, raw);
+            if (!DurableDailyHistoryStore.IsValidDateKey(rec.Date))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(fromDate) && string.CompareOrdinal(rec.Date, fromDate) < 0)
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(toDate) && string.CompareOrdinal(rec.Date, toDate) > 0)
+            {
+                continue;
+            }
+
+            results.Add(rec);
+        }
+
+        results.Sort((a, b) => string.CompareOrdinal(a.Date, b.Date));
+        return results;
+    }
+
+    /// <summary>
+    /// Reports the actual <c>configRevision</c> applied by this PC to Firestore so Mobile/Web show
+    /// real confirmation ("2/3 máy đã áp dụng • 1 máy chờ đồng bộ").
+    /// </summary>
+    public async Task AcknowledgeAppliedConfigAsync(
+        long configRevision,
+        string? error = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_localConfig.IsDeviceLinked || string.IsNullOrWhiteSpace(_localConfig.DeviceId))
+        {
+            return;
+        }
+
+        if (_useServicePipeProxy)
+        {
+            await SendRequiredPipeRequestAsync(
+                new FirebasePipeRequest
+                {
+                    Op = FirebasePipeOp.AcknowledgeAppliedConfig,
+                    DeviceId = _localConfig.DeviceId,
+                    ConfigRevision = configRevision,
+                    ConfigError = error
+                },
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        Timestamp nowTs = Timestamp.GetCurrentTimestamp();
+        if (_isCloudRestMode)
+        {
+            var fields = new Dictionary<string, object?>
+            {
+                ["pcVersion"] = KidGuardConstants.AppVersion,
+                ["appliedConfigRevision"] = configRevision,
+                ["appliedConfigAt"] = nowTs,
+                ["appliedConfigError"] = string.IsNullOrWhiteSpace(error) ? string.Empty : error.Trim()
+            };
+
+            await ExecuteWithRestTokenAsync(
+                (projectId, idToken, pathProvider, ct) =>
+                    _firestoreRestClient.UpsertDeviceAsync(
+                        projectId,
+                        idToken,
+                        pathProvider,
+                        _localConfig.DeviceId,
+                        fields,
+                        requireExisting: true,
+                        updateMaskFieldPaths: fields.Keys.ToArray(),
+                        cancellationToken: ct),
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        FirestoreDb db = RequireFirestoreDb();
+        DocumentReference docRef = PathProvider.GetDeviceDoc(db, _localConfig.DeviceId);
+        var updates = new Dictionary<string, object>
+        {
+            ["pcVersion"] = KidGuardConstants.AppVersion,
+            ["appliedConfigRevision"] = configRevision,
+            ["appliedConfigAt"] = nowTs,
+            ["appliedConfigError"] = string.IsNullOrWhiteSpace(error) ? string.Empty : error.Trim()
+        };
+
+        try
+        {
+            await docRef.UpdateAsync(updates, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (RpcException ex) when (ex.StatusCode == StatusCode.NotFound)
+        {
+            NotifyRemoteDeviceDeleted();
+        }
+    }
+
+    /// <summary>
+    /// Marks a command as <c>EXPIRED</c> (with reason) so expired instant commands never run on later boot.
+    /// </summary>
+    public async Task MarkCommandExpiredAsync(
+        string commandId,
+        string? reason = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_localConfig.IsDeviceLinked
+            || string.IsNullOrWhiteSpace(_localConfig.DeviceId)
+            || string.IsNullOrWhiteSpace(commandId))
+        {
+            return;
+        }
+
+        if (_useServicePipeProxy)
+        {
+            await SendRequiredPipeRequestAsync(
+                new FirebasePipeRequest
+                {
+                    Op = FirebasePipeOp.MarkCommandExpired,
+                    DeviceId = _localConfig.DeviceId,
+                    CommandId = commandId,
+                    CommandResult = reason
+                },
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (_isCloudRestMode)
+        {
+            await ExecuteWithRestTokenAsync(
+                (projectId, idToken, pathProvider, ct) =>
+                    _firestoreRestClient.UpdateCommandStatusAsync(
+                        projectId,
+                        idToken,
+                        pathProvider,
+                        _localConfig.DeviceId,
+                        commandId,
+                        KidGuardConstants.CommandStatusExpired,
+                        reason ?? "expired",
+                        ct),
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        FirestoreDb db = RequireFirestoreDb();
+        DocumentReference cmdRef = PathProvider.GetDeviceCommandDoc(db, _localConfig.DeviceId, commandId);
+        var updates = new Dictionary<string, object>
+        {
+            ["status"] = KidGuardConstants.CommandStatusExpired,
+            ["executedAt"] = Timestamp.GetCurrentTimestamp(),
+            ["result"] = string.IsNullOrWhiteSpace(reason) ? "expired" : reason.Trim()
+        };
+        await cmdRef.SetAsync(updates, SetOptions.MergeAll, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -3267,6 +3701,12 @@ public sealed class FirebaseBridge : IAsyncDisposable
                     throw new InvalidDataException("Invalid JSON response received from KidGuard Firebase proxy pipe.");
                 }
 
+                if (response.StudyProtection is not null)
+                {
+                    LatestStudyProtection = response.StudyProtection;
+                    StudyProtectionSnapshotUpdated?.Invoke(response.StudyProtection);
+                }
+
                 if (response.StudyExamAiBlockActive.HasValue)
                 {
                     bool nextActive = response.StudyExamAiBlockActive.Value;
@@ -4230,6 +4670,42 @@ public sealed class FirebaseBridge : IAsyncDisposable
         catch
         {
             // Transient REST poll failure; retry on next 3s tick
+        }
+    }
+
+    /// <summary>
+    /// Delegates durable daily history and legacy daily_stats.json persistence to KidGuard.Service (SYSTEM)
+    /// over the authenticated Named Pipe so Standard Users never require NTFS Modify/Write access to history.
+    /// </summary>
+    public bool PersistProtectedHistoryViaService(
+        DurableDailyStatRecord record,
+        string? legacyDailyStatsJson,
+        bool isAuthorizedParentReset = false)
+    {
+        if (!_useServicePipeProxy || record is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            FirebasePipeResponse? response = SendPipeRequestAsync(
+                new FirebasePipeRequest
+                {
+                    Op = FirebasePipeOp.PersistProtectedHistory,
+                    DeviceId = _localConfig.DeviceId,
+                    DailyStatRecord = record,
+                    LegacyDailyStatsJson = legacyDailyStatsJson,
+                    IsAuthorizedParentReset = isAuthorizedParentReset
+                },
+                cts.Token).GetAwaiter().GetResult();
+
+            return response?.Success == true;
+        }
+        catch
+        {
+            return false;
         }
     }
 

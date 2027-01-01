@@ -23,7 +23,6 @@ import {
   Save,
   ShieldAlert,
   ShieldOff,
-  Sliders,
   Sparkles,
   SunMedium,
   Trash2,
@@ -59,6 +58,7 @@ import { preferencesService } from '../services/preferencesService';
 import { shutdownRegistry } from '../services/shutdownRegistry';
 import type {
   DeviceStatus,
+  DurableDailyStatRecord,
   FocusScheduleItem,
   GlobalConfig,
   TodayOverride,
@@ -91,7 +91,8 @@ interface DeviceDetailScreenProps {
   onShowToast: (msg: string) => void;
 }
 
-type DetailTab = 'controls' | 'stats' | 'schedule';
+type DetailTab = 'stats' | 'schedule';
+type HistoryRangePreset = '7d' | '30d' | 'prev_month' | 'custom';
 type AppCategory = 'video' | 'browser' | 'game' | 'other';
 
 const DONUT_COLORS = ['#4338CA', '#0EA5E9', '#10B981', '#F59E0B', '#8B5CF6', '#94A3B8'] as const;
@@ -272,7 +273,12 @@ export function DeviceDetailScreen({
 }: DeviceDetailScreenProps) {
   const [device, setDevice] = useState<DeviceStatus | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<DetailTab>('controls');
+  const [activeTab, setActiveTab] = useState<DetailTab>('stats');
+  const [historyRangePreset, setHistoryRangePreset] = useState<HistoryRangePreset>('7d');
+  const [customHistoryDate, setCustomHistoryDate] = useState<string>(() => toLocalDateKey(new Date()));
+  const [durableHistoryMap, setDurableHistoryMap] = useState<Record<string, DurableDailyStatRecord>>({});
+  const [loadingDurableHistory, setLoadingDurableHistory] = useState(false);
+  const [showAllRangeApps, setShowAllRangeApps] = useState(false);
   const [now, setNow] = useState<Date>(() => new Date());
   const [shutdownTargetMs, setShutdownTargetMs] = useState<number | null>(() =>
     shutdownRegistry.get(deviceId),
@@ -356,6 +362,48 @@ export function DeviceDetailScreen({
     );
     return unsubscribe;
   }, [deviceId, onShowToast]);
+
+  // Fetch durable multi-range history from devices/{deviceId}/dailyStats (with legacy weeklyHistory fallback)
+  useEffect(() => {
+    if (!device) return;
+    let cancelled = false;
+    const today = new Date();
+    let fromDate = toLocalDateKey(today);
+    let toDate = toLocalDateKey(today);
+
+    if (historyRangePreset === 'custom') {
+      fromDate = customHistoryDate;
+      toDate = customHistoryDate;
+    } else if (historyRangePreset === 'prev_month') {
+      const firstThisMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+      const lastPrev = new Date(firstThisMonth.getTime() - 24 * 60 * 60 * 1000);
+      const firstPrev = new Date(lastPrev.getFullYear(), lastPrev.getMonth(), 1);
+      fromDate = toLocalDateKey(firstPrev);
+      toDate = toLocalDateKey(lastPrev);
+    } else {
+      const days = historyRangePreset === '30d' ? 30 : 7;
+      const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1));
+      fromDate = toLocalDateKey(start);
+      toDate = toLocalDateKey(today);
+    }
+
+    setLoadingDurableHistory(true);
+    void firestoreService
+      .getDailyStatsRange(device, fromDate, toDate)
+      .then((res) => {
+        if (!cancelled) {
+          setDurableHistoryMap(res);
+          setLoadingDurableHistory(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoadingDurableHistory(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [device, historyRangePreset, customHistoryDate]);
 
   // Sync per-device settings form when device loads or when not dirty
   useEffect(() => {
@@ -1022,14 +1070,13 @@ export function DeviceDetailScreen({
             </button>
           </div>
 
-          {/* 3-Tab Segmented Switcher */}
+          {/* Plan B 2-Tab Segmented Switcher (Thống kê mặc định, Lịch trình) */}
           <div className="pb-3">
-            <div className="grid grid-cols-3 gap-1 rounded-2xl bg-kg-lightSubtle p-1 dark:bg-kg-darkSubtle">
+            <div className="grid grid-cols-2 gap-1 rounded-2xl bg-kg-lightSubtle p-1 dark:bg-kg-darkSubtle">
               {(
                 [
-                  { id: 'controls', label: 'Điều khiển', Icon: Sliders },
                   { id: 'stats', label: 'Thống kê', Icon: BarChart3 },
-                  { id: 'schedule', label: 'Lịch & Giới hạn', Icon: CalendarClock },
+                  { id: 'schedule', label: 'Lịch trình', Icon: CalendarClock },
                 ] as const
               ).map(({ id, label, Icon }) => {
                 const isActive = activeTab === id;
@@ -1056,8 +1103,8 @@ export function DeviceDetailScreen({
       </header>
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-4">
-        {/* ==================== TAB 0: ĐIỀU KHIỂN ==================== */}
-        {activeTab === 'controls' && (
+        {/* Legacy controls block removed from default tabs per Plan B */}
+        {activeTab === ('__legacy_controls__' as DetailTab) && device && (
           <>
             {/* Live Status Card */}
             <section className="rounded-3xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
@@ -1689,6 +1736,122 @@ export function DeviceDetailScreen({
         {/* ==================== TAB 1: THỐNG KÊ ==================== */}
         {activeTab === 'stats' && (
           <>
+            {/* Durable Multi-Range History Card (7d / 30d / Tháng trước / Chọn ngày) */}
+            <section className="rounded-3xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Lịch sử sử dụng bền vững
+                </h2>
+                {loadingDurableHistory && (
+                  <span className="text-xs text-slate-400">Đang tải...</span>
+                )}
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: '7d', label: '7 ngày' },
+                    { id: '30d', label: '30 ngày' },
+                    { id: 'prev_month', label: 'Tháng trước' },
+                    { id: 'custom', label: 'Chọn ngày' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setHistoryRangePreset(item.id);
+                      setShowAllRangeApps(false);
+                    }}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      historyRangePreset === item.id
+                        ? 'bg-kg-accent text-white dark:bg-kg-accentDark'
+                        : 'border border-kg-lightBorder bg-kg-lightSubtle text-slate-700 dark:border-kg-darkBorder dark:bg-kg-darkSubtle dark:text-slate-200'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+                {historyRangePreset === 'custom' && (
+                  <input
+                    type="date"
+                    value={customHistoryDate}
+                    max={toLocalDateKey(now)}
+                    onChange={(e) => {
+                      if (e.target.value) setCustomHistoryDate(e.target.value);
+                    }}
+                    className="rounded-xl border border-kg-lightBorder bg-white px-2.5 py-1 text-xs dark:border-kg-darkBorder dark:bg-kg-darkBg"
+                  />
+                )}
+              </div>
+              {(() => {
+                const entries = Object.values(durableHistoryMap);
+                const totalSec = entries.reduce((s, r) => s + r.activeSeconds, 0);
+                const totalMin = Math.round(totalSec / 60);
+                const totalBlocked = entries.reduce((s, r) => s + r.blockedCount, 0);
+                const hasLegacyOnly = entries.some((r) => r.isFromLegacyWeeklyHistory);
+                const appTotals: Record<string, number> = {};
+                for (const rec of entries) {
+                  for (const [k, v] of Object.entries(rec.appUsage ?? {})) {
+                    if (v > 0) appTotals[k] = (appTotals[k] ?? 0) + v;
+                  }
+                }
+                const sortedApps = Object.entries(appTotals).sort((a, b) => b[1] - a[1]);
+                const visibleApps = showAllRangeApps ? sortedApps : sortedApps.slice(0, 5);
+
+                let statusSummary = `${entries.length} ngày có dữ liệu • Tổng ${totalMin}p • ${totalBlocked} lượt chặn`;
+                if (historyRangePreset === 'custom') {
+                  const rec = durableHistoryMap[customHistoryDate];
+                  if (rec) {
+                    statusSummary =
+                      rec.activeSeconds === 0
+                        ? '0 phút (đã xác nhận)'
+                        : `${Math.round(rec.activeSeconds / 60)} phút • ${rec.blockedCount} lượt chặn`;
+                  } else {
+                    statusSummary = !online ? 'Chưa đồng bộ' : 'Không có dữ liệu';
+                  }
+                } else if (entries.length === 0) {
+                  statusSummary = !online ? 'Chưa đồng bộ' : 'Không có dữ liệu';
+                }
+
+                return (
+                  <div className="mt-3 space-y-2">
+                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      {statusSummary}
+                    </p>
+                    {hasLegacyOnly && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Lưu ý: Dữ liệu từ PC phiên bản cũ chỉ lưu tối đa 12 ứng dụng/ngày.
+                      </p>
+                    )}
+                    {visibleApps.length > 0 && (
+                      <div className="space-y-1 pt-1">
+                        {visibleApps.map(([app, sec]) => (
+                          <div
+                            key={app}
+                            className="flex items-center justify-between text-xs text-slate-700 dark:text-slate-300"
+                          >
+                            <span className="truncate pr-2">{app}</span>
+                            <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
+                              {Math.round(sec / 60)}p ({totalSec > 0 ? Math.round((sec * 100) / totalSec) : 0}% / {totalMin}p)
+                            </span>
+                          </div>
+                        ))}
+                        {sortedApps.length > 5 && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAllRangeApps((v) => !v)}
+                            className="pt-1 text-xs font-semibold text-kg-accent dark:text-kg-accentDark"
+                          >
+                            {showAllRangeApps ? 'Thu gọn' : `Xem thêm (${sortedApps.length - 5} ứng dụng)`}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </section>
+
             {/* Weekly Digest Bento Card */}
             {device.latestWeeklyDigest && (
               <section className="rounded-3xl border border-kg-lightBorder bg-white p-5 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
@@ -2041,9 +2204,23 @@ export function DeviceDetailScreen({
           </>
         )}
 
-        {/* ==================== TAB 2: LỊCH & GIỚI HẠN ==================== */}
+        {/* ==================== TAB 2: LỊCH TRÌNH ==================== */}
         {activeTab === 'schedule' && (
           <>
+            <section className="rounded-2xl border border-kg-lightBorder bg-white p-4 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                {device.customMaxContinuousMinutes !== null ||
+                device.customResetBreakMinutes !== null ||
+                device.curfewEnabled ||
+                device.focusSchedules.length > 0 ||
+                Object.keys(device.perAppLimits).length > 0
+                  ? 'Đang dùng cấu hình riêng cho máy này'
+                  : 'Kế thừa quy định chung của gia đình'}
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Chỉnh quy định chung ở tab Bảo vệ sẽ không tự ghi đè cấu hình riêng của máy này.
+              </p>
+            </section>
             {/* Focus Schedules Card */}
             <section className="rounded-3xl border border-kg-lightBorder bg-white p-5 shadow-sm dark:border-kg-darkBorder dark:bg-kg-darkSurface">
               <div className="flex items-start justify-between gap-3">

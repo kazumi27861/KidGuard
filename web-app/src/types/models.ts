@@ -46,7 +46,41 @@ export interface GlobalConfig {
   weekendDailyQuotaMinutes: number;
   experimentalAuditOnlyMode?: boolean;
   experimentalAgreementMode?: boolean;
+  configRevision?: number;
+  youtubeMode?: 'allow' | 'educational_only' | 'block' | '';
+  gameMode?: 'allow' | 'quota' | 'block_list' | '';
+  aiMode?: 'allow' | 'block_in_study' | 'block_in_exam' | 'block_listed' | '';
+  protectionPreset?: 'basic' | 'strict' | 'custom' | '';
+  globalCurfewEnabled?: boolean;
+  globalCurfewStart?: string;
+  globalCurfewEnd?: string;
+  globalWeekendCurfewStart?: string;
+  globalWeekendCurfewEnd?: string;
+  globalCurfewAction?: 'LOCK_SCREEN' | 'SHUTDOWN';
 }
+
+export interface DurableDailyStatRecord {
+  date: string;
+  deviceId: string;
+  familyUid?: string;
+  schemaVersion: number;
+  timeZoneId: string;
+  revision: number;
+  authoritativeSource: string;
+  activeSeconds: number;
+  entertainmentSeconds: number;
+  bonusSeconds: number;
+  blockedCount: number;
+  securityAlertCount: number;
+  rewardMinutes: number;
+  appUsage: Record<string, number>;
+  updatedAtUtc: Date | null;
+  deletedAtUtc: Date | null;
+  deletedBy?: string;
+  isFromLegacyWeeklyHistory?: boolean;
+}
+
+export type ConfigApplyState = 'applied' | 'pending' | 'unconfirmed' | 'error';
 
 export interface DailyHistoryEntry {
   activeSeconds: number;
@@ -148,6 +182,13 @@ export interface DeviceStatus {
   examAllowlistMode: boolean;
   examModeUntilUtc: Date | null;
   pendingApprovalRequests: ApprovalRequest[];
+  pcVersion?: string;
+  appliedConfigRevision?: number | null;
+  appliedConfigAt?: Date | null;
+  appliedConfigError?: string;
+  deviceTimezone?: string;
+  dailyStatsSchemaVersion?: number | null;
+  inheritGlobalSchedule?: boolean | null;
 }
 
 export type BlockedCategoryFilter =
@@ -178,6 +219,7 @@ export type CommandType =
   | 'GRANT_15'
   | 'GRANT_30'
   | 'GRANT_TIME'
+  | 'ADD_TODAY_QUOTA'
   | 'DENY'
   | 'SEND_MESSAGE'
   | 'SHUTDOWN'

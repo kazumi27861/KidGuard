@@ -49,4 +49,46 @@ public sealed class DeviceCommand
 
     [FirestoreProperty("target")]
     public string? Target { get; set; }
+
+    /// <summary>
+    /// Client-generated idempotency key for deduplicating duplicate command sends/executions.
+    /// Falls back to <see cref="Id"/> when omitted by older clients.
+    /// </summary>
+    [FirestoreProperty("commandId")]
+    public string? CommandId { get; set; }
+
+    /// <summary>
+    /// Optional UTC expiration timestamp. Instant commands whose expiration has passed must be
+    /// marked <c>EXPIRED</c> and never executed when a device wakes up later.
+    /// </summary>
+    [FirestoreProperty("expiresAt")]
+    public Timestamp? ExpiresAt { get; set; }
+
+    /// <summary>
+    /// Optional target scope for GRANT_TIME: <c>use_now</c> (default) or <c>today_quota</c>.
+    /// </summary>
+    [FirestoreProperty("grantTarget")]
+    public string? GrantTarget { get; set; }
+
+    [FirestoreProperty("result")]
+    public string? Result { get; set; }
+
+    [FirestoreProperty("executedAt")]
+    public Timestamp? ExecutedAt { get; set; }
+
+    public string EffectiveCommandId =>
+        !string.IsNullOrWhiteSpace(CommandId) ? CommandId.Trim() : Id;
+
+    public bool IsExpiredAt(DateTime utcNow)
+    {
+        if (!ExpiresAt.HasValue)
+        {
+            return false;
+        }
+
+        DateTime normalized = utcNow.Kind == DateTimeKind.Local
+            ? utcNow.ToUniversalTime()
+            : DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        return normalized > ExpiresAt.Value.ToDateTime();
+    }
 }

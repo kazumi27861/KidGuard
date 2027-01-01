@@ -1,0 +1,6 @@
+# Copy this file to mobile-app/android/key.properties (gitignored)
+# and place your official release keystore at mobile-app/android/app/kidguard-release.jks
+storePassword=REPLACE_WITH_KEYSTORE_PASSWORD
+keyPassword=REPLACE_WITH_KEY_PASSWORD
+keyAlias=kidguard
+storeFile=kidguard-release.jks
