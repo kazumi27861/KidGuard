@@ -25,6 +25,7 @@ public sealed class AgreementRequestViewModel
 {
     public const int MaxNoteLength = 500;
     public const int DoubleClickLockSeconds = 60;
+    public const int MaxDailyRequests = 5;
 
     public static readonly IReadOnlyList<string> ValidRequestTypes =
     [
@@ -38,6 +39,8 @@ public sealed class AgreementRequestViewModel
     private bool _isSending;
     private DateTimeOffset? _sendLockUntilUtc;
     private DateTimeOffset? _rateLimitUntilUtc;
+    private string _sentDateLocal = string.Empty;
+    private int _sentTodayCount;
 
     public AgreementRequestViewModel(
         HttpClient? httpClient = null,
@@ -68,6 +71,36 @@ public sealed class AgreementRequestViewModel
 
     public int NoteLength => (Note ?? string.Empty).Trim().Length;
     public bool IsNoteTooLong => NoteLength > MaxNoteLength;
+
+    private void RolloverDailyCounterIfNeeded()
+    {
+        string today = _utcNow().ToLocalTime().ToString("yyyy-MM-dd");
+        if (!string.Equals(_sentDateLocal, today, StringComparison.Ordinal))
+        {
+            _sentDateLocal = today;
+            _sentTodayCount = 0;
+        }
+    }
+
+    public int RemainingDailyRequests
+    {
+        get
+        {
+            RolloverDailyCounterIfNeeded();
+            return Math.Max(0, MaxDailyRequests - _sentTodayCount);
+        }
+    }
+
+    public string DailyQuotaDisplayText
+    {
+        get
+        {
+            int left = RemainingDailyRequests;
+            return left > 0
+                ? $"Còn {left}/{MaxDailyRequests} lượt hôm nay"
+                : $"Đã dùng hết {MaxDailyRequests}/{MaxDailyRequests} lượt hôm nay";
+        }
+    }
 
     public int CooldownRemainingSeconds
     {
@@ -101,7 +134,7 @@ public sealed class AgreementRequestViewModel
     {
         get
         {
-            if (!IsAgreementSectionVisible || _isSending || IsNoteTooLong)
+            if (!IsAgreementSectionVisible || _isSending || IsNoteTooLong || RemainingDailyRequests <= 0)
             {
                 return false;
             }
@@ -210,6 +243,8 @@ public sealed class AgreementRequestViewModel
 
             if (response.StatusCode == HttpStatusCode.OK)
             {
+                RolloverDailyCounterIfNeeded();
+                _sentTodayCount++;
                 StatusMessage = "Đã gửi, bố/mẹ sẽ nhận được thông báo.";
                 IsFormOpen = false;
                 return new AgreementSubmitResult(true, 200, StatusMessage);

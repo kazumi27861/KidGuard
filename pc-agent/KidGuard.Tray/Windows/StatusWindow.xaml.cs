@@ -325,6 +325,12 @@ public partial class StatusWindow : Window
         }
         AddStatusRow("Bảo vệ nội dung", "Đang bật", "#059669");
 
+        // Show "Xin thêm giờ" only when out of time or locked by parent (even if alert popup was closed)
+        bool showRequestMoreTime = isExhausted || isLocked;
+        RequestMoreTimeButton.Visibility = showRequestMoreTime ? Visibility.Visible : Visibility.Collapsed;
+        RequestMoreTimeCol.Width = showRequestMoreTime ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        ActionSpacerCol.Width = showRequestMoreTime ? new GridLength(8) : new GridLength(0);
+
         if (localConfig is not null && globalConfig is not null)
         {
             bool isCloudShared = _lastAuthState?.IsCloudSharedMode
@@ -510,6 +516,13 @@ public partial class StatusWindow : Window
 
     private void RefreshAgreementButtons()
     {
+        if (AgreementDailyQuotaText is not null)
+        {
+            AgreementDailyQuotaText.Text = _agreementVm.IsAgreementSectionVisible
+                ? _agreementVm.DailyQuotaDisplayText
+                : "Bố/mẹ chưa bật tính năng gửi yêu cầu";
+        }
+
         if (AgreementSendButton is not null)
         {
             AgreementSendButton.IsEnabled = _agreementVm.IsSendButtonEnabled;

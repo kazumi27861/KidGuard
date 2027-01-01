@@ -244,11 +244,11 @@
                     <StackPanel x:Name="StatusRowsPanel" />
                 </Border>
 
-                <!-- 2 quick action buttons -->
-                <Grid>
+                <!-- Quick action buttons: "Xin thêm giờ" shown only when exhausted/locked -->
+                <Grid x:Name="ActionButtonsGrid">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition x:Name="RequestMoreTimeCol" Width="*" />
+                        <ColumnDefinition x:Name="ActionSpacerCol" Width="8" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Button x:Name="RequestMoreTimeButton" Grid.Column="0" Content="Xin thêm giờ" Style="{StaticResource PanelPrimaryButton}" AutomationProperties.Name="Xin bố mẹ thêm giờ" Click="RequestMoreTimeButton_Click" />
@@ -261,15 +261,17 @@
                 <StackPanel>
                     <TextBlock Text="Gửi đề xuất tới bố/mẹ" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TrayTextPrimary}" Margin="0,0,0,8" />
                     <ComboBox x:Name="AgreementTypeComboBox" Height="32" FontSize="12" Margin="0,0,0,8" SelectedIndex="0" SelectionChanged="AgreementTypeComboBox_SelectionChanged">
-                        <ComboBoxItem Content="Xin thêm thời gian hôm nay" Tag="extend_daily_quota" />
-                        <ComboBoxItem Content="Xin nới giờ đi ngủ" Tag="extend_curfew" />
+                        <ComboBoxItem Content="Xin thêm thời gian hôm nay" Tag="extend_screen_time" />
+                        <ComboBoxItem Content="Xin nới giờ đi ngủ" Tag="extend_sleep_time" />
                         <ComboBoxItem Content="Xin mở 1 ứng dụng" Tag="open_one_app" />
-                        <ComboBoxItem Content="Xin điều chỉnh hạn mức" Tag="adjust_limit" />
                     </ComboBox>
                     <TextBox x:Name="AgreementTargetTextBox" Height="30" FontSize="12" Padding="7,4" Margin="0,0,0,8" Visibility="Collapsed" ToolTip="Tên ứng dụng cần mở" />
                     <TextBox x:Name="AgreementNoteTextBox" Height="82" FontSize="12" Padding="7,5" TextWrapping="Wrap" AcceptsReturn="True" MaxLength="200" TextChanged="AgreementNoteTextBox_TextChanged" />
                     <Grid Margin="0,8,0,0">
-                        <TextBlock x:Name="AgreementNoteCountText" Text="0/200" FontSize="11" Foreground="{DynamicResource TrayTextSecondary}" VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="AgreementDailyQuotaText" Text="Còn 5/5 lượt hôm nay" FontSize="10.8" FontWeight="SemiBold" Foreground="{DynamicResource TrayTextSecondary}" />
+                            <TextBlock x:Name="AgreementNoteCountText" Text="0/200" FontSize="10.2" Foreground="{DynamicResource TrayTextSecondary}" />
+                        </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Content="Quay lại" Height="30" Padding="12,0" FontSize="12" Margin="0,0,6,0" Style="{StaticResource PanelSecondaryButton}" Click="CancelProposalButton_Click" />
                             <Button x:Name="AgreementSendButton" Content="Gửi đề xuất" Height="30" Padding="14,0" FontSize="12" Style="{StaticResource PanelPrimaryButton}" Click="AgreementSendButton_Click" />
