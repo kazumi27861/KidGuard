@@ -13,8 +13,8 @@ using WinForms = System.Windows.Forms;
 namespace KidGuard.Tray.Windows;
 
 /// <summary>
-/// Compact Windows 11 Fluent Quick Status Panel anchored near the system tray icon.
-/// Keeps details collapsed and runs its 1-second UI countdown timer only while visible.
+/// Compact Windows 11 Fluent Quick Status Panel with 3 horizontal non-scrolling tabs
+/// (Tổng quan, Yêu cầu, Chi tiết), anchored near the system tray icon.
 /// </summary>
 public partial class StatusWindow : Window
 {
@@ -32,8 +32,7 @@ public partial class StatusWindow : Window
     private string _lastConnectionStatus = string.Empty;
     private DateTime? _lastSyncUtc;
     private bool _hasLoadedSnapshot;
-    private bool _isDetailsExpanded;
-    private bool _diagnosticsLoaded;
+    private int _activeTabIndex;
     private bool _isModalDialogOpen;
     private bool _allowClose;
 
@@ -44,6 +43,7 @@ public partial class StatusWindow : Window
         InitializeComponent();
         TrayThemeHelper.ApplyToWindow(this);
         FooterVersionText.Text = $"KidGuard v{KidGuardConstants.AppVersion}";
+        SelectTab(0);
 
         _countdownTimer = new DispatcherTimer
         {
@@ -87,8 +87,9 @@ public partial class StatusWindow : Window
         _hasLoadedSnapshot = true;
 
         TrayThemeHelper.ApplyToWindow(this);
+        ApplyTabStyles();
         RenderSummary();
-        if (_isDetailsExpanded)
+        if (_activeTabIndex == 2)
         {
             RenderDetails();
         }
@@ -118,13 +119,12 @@ public partial class StatusWindow : Window
 
             UpdateLayout();
             double width = ActualWidth > 0 ? ActualWidth : Width;
-            double height = ActualHeight > 0 ? ActualHeight : 460;
+            double height = ActualHeight > 0 ? ActualHeight : 380;
             const double margin = 10;
 
             double left = workRight - width - margin;
             double top = workBottom - height - margin;
 
-            // Respect taskbar on left or top edges
             if (cursor.X < screen.Bounds.Left + screen.Bounds.Width / 2 && work.Left > screen.Bounds.Left)
             {
                 left = workLeft + margin;
@@ -148,6 +148,53 @@ public partial class StatusWindow : Window
         _allowClose = true;
         _countdownTimer.Stop();
         Close();
+    }
+
+    private void SelectTab(int index)
+    {
+        _activeTabIndex = index;
+        OverviewTabPanel.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
+        RequestTabPanel.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
+        DetailsTabPanel.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
+        _agreementVm.IsFormOpen = index == 1;
+
+        ApplyTabStyles();
+
+        if (index == 1)
+        {
+            AgreementNoteTextBox.Focus();
+            RefreshAgreementButtons();
+        }
+        else if (index == 2)
+        {
+            RenderDetails();
+        }
+
+        if (IsVisible)
+        {
+            PositionNearTray();
+        }
+    }
+
+    private void ApplyTabStyles()
+    {
+        ApplySingleTabStyle(TabOverviewButton, _activeTabIndex == 0);
+        ApplySingleTabStyle(TabRequestButton, _activeTabIndex == 1);
+        ApplySingleTabStyle(TabDetailsButton, _activeTabIndex == 2);
+    }
+
+    private static void ApplySingleTabStyle(System.Windows.Controls.Button button, bool isActive)
+    {
+        if (isActive)
+        {
+            button.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "TraySurface");
+            button.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TrayTextPrimary");
+        }
+        else
+        {
+            button.Background = System.Windows.Media.Brushes.Transparent;
+            button.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TrayTextSecondary");
+        }
     }
 
     private void RenderSummary()
@@ -190,29 +237,21 @@ public partial class StatusWindow : Window
         bool isBreak = snapshot is not null && snapshot.BreakSeconds > 0 && snapshot.ActiveSeconds > 0;
 
         TrayVisualState state = TrayIconFactory.ResolveVisualState(
-            isLinked,
-            !isOffline,
-            isParentMode,
-            isLocked,
-            isStudy,
-            isExhausted,
-            isLowTime,
-            snapshot is not null && snapshot.ActiveSeconds > 0 && !isBreak,
-            isBreak);
+            isLinked, !isOffline, isParentMode, isLocked, isStudy, isExhausted, isLowTime,
+            snapshot is not null && snapshot.ActiveSeconds > 0 && !isBreak, isBreak);
 
         System.Drawing.Color dotColor = TrayIconFactory.GetStateColor(state);
         HeaderStatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(dotColor.R, dotColor.G, dotColor.B));
         HeaderStatusLabel.Text = TrayIconFactory.GetStateShortLabel(state);
+        FooterSyncHintText.Text = isOffline ? "Ngoại tuyến • Bảo vệ cục bộ chạy" : "Đã đồng bộ";
 
-        // Hero countdown
         RemainingTimeText.Text = TrayIconFactory.FormatRemainingDisplay(remainingSeconds, isUnlimited, _hasLoadedSnapshot);
         RemainingSubLabel.Text = !_hasLoadedSnapshot
             ? string.Empty
             : (isUnlimited ? "Không giới hạn phiên" : (isExhausted ? "Hết thời gian" : "Còn lại"));
 
         EntertainmentProgressBar.Value = progressPercent;
-        string band = TrayIconFactory.GetProgressBand(progressPercent);
-        string barHex = band switch
+        string barHex = TrayIconFactory.GetProgressBand(progressPercent) switch
         {
             "red" => "#DC2626",
             "orange" => "#EA580C",
@@ -224,16 +263,13 @@ public partial class StatusWindow : Window
             ? TrayIconFactory.FormatUsedLimitDisplay(usedSeconds, limitSeconds > 0 ? limitSeconds : null, bonusSeconds)
             : "Đang đồng bộ dữ liệu...";
 
-        // 3 compact metrics
         MetricTodayText.Text = dailyStats is not null
             ? TrayIconFactory.FormatCompactDuration(dailyStats.DailyTotalActiveSeconds)
             : "--";
         MetricBreakText.Text = snapshot is not null
             ? TrayIconFactory.FormatCompactDuration(snapshot.BreakSeconds)
             : "00:00";
-
-        int rewardMinutes = deviceStatus?.RewardBankMinutes ?? 0;
-        MetricRewardText.Text = $"{Math.Max(0, rewardMinutes)} phút";
+        MetricRewardText.Text = $"{Math.Max(0, deviceStatus?.RewardBankMinutes ?? 0)} phút";
 
         int resetTargetMinutes = Math.Max(1, deviceStatus?.CustomResetBreakMinutes ?? globalConfig?.ResetBreakMinutes ?? 20);
         int breakElapsedMinutes = (snapshot?.BreakSeconds ?? 0) / 60;
@@ -247,7 +283,7 @@ public partial class StatusWindow : Window
             ResetBreakHintText.Visibility = Visibility.Collapsed;
         }
 
-        // Compact active-only status rows
+        // Compact active-only status rows (kept lean so tab never overflows)
         StatusRowsPanel.Children.Clear();
         if (isParentMode && deviceStatus?.ParentModeUntil.HasValue == true)
         {
@@ -259,13 +295,13 @@ public partial class StatusWindow : Window
         }
         if (isPauseInternet)
         {
-            AddStatusRow("Tạm ngắt Internet", "Đang áp dụng", "#DC2626");
+            AddStatusRow("Tạm ngắt Internet", "Đang bật", "#DC2626");
         }
         if (isExamActive)
         {
             AddStatusRow("Chế độ mùa thi", "Đang bật", "#2563EB");
         }
-        if (isManualFocus || isAutoFocus)
+        else if (isManualFocus || isAutoFocus)
         {
             AddStatusRow("Chế độ học tập", "Đang bật", "#2563EB");
         }
@@ -282,22 +318,13 @@ public partial class StatusWindow : Window
                 : deviceStatus.CurfewEnd;
             EffectiveCurfewResult curfew = AppQuotaEvaluator.ComputeEffectiveCurfew(
                 rawStart, rawEnd, deviceStatus.TodayOverride, trustedLocalNow);
-            if (curfew.IsDisabledToday)
-            {
-                AddStatusRow("Miễn giờ ngủ hôm nay", "Đang áp dụng", "#0D9488");
-            }
-            else
-            {
-                AddStatusRow("Giờ đi ngủ", curfew.EffectiveStartHHmm ?? deviceStatus.CurfewStart, null);
-            }
-        }
-        if (isOffline)
-        {
-            AddStatusRow("Mất kết nối máy chủ", "Bảo vệ cục bộ vẫn chạy", "#64748B");
+            AddStatusRow(
+                curfew.IsDisabledToday ? "Miễn giờ ngủ hôm nay" : "Giờ đi ngủ",
+                curfew.IsDisabledToday ? "Đang áp dụng" : (curfew.EffectiveStartHHmm ?? deviceStatus.CurfewStart),
+                curfew.IsDisabledToday ? "#0D9488" : null);
         }
         AddStatusRow("Bảo vệ nội dung", "Đang bật", "#059669");
 
-        // Configure proposal VM
         if (localConfig is not null && globalConfig is not null)
         {
             bool isCloudShared = _lastAuthState?.IsCloudSharedMode
@@ -337,23 +364,14 @@ public partial class StatusWindow : Window
 
     private void AddStatusRow(string label, string value, string? valueHexColor)
     {
-        var row = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+        var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var left = new TextBlock
-        {
-            Text = label,
-            FontSize = 12.5
-        };
+        var left = new TextBlock { Text = label, FontSize = 12 };
         left.SetResourceReference(TextBlock.ForegroundProperty, "TrayTextSecondary");
 
-        var right = new TextBlock
-        {
-            Text = value,
-            FontSize = 12.5,
-            FontWeight = FontWeights.SemiBold
-        };
+        var right = new TextBlock { Text = value, FontSize = 12, FontWeight = FontWeights.SemiBold };
         if (!string.IsNullOrWhiteSpace(valueHexColor))
         {
             right.Foreground = TrayThemeHelper.CreateFrozen(valueHexColor);
@@ -377,7 +395,7 @@ public partial class StatusWindow : Window
             return;
         }
 
-        if (_agreementVm.CooldownRemainingSeconds > 0)
+        if (_activeTabIndex == 1 && _agreementVm.CooldownRemainingSeconds > 0)
         {
             AgreementStatusText.Text = _agreementVm.CooldownDisplayText;
             AgreementStatusText.Visibility = Visibility.Visible;
@@ -397,9 +415,7 @@ public partial class StatusWindow : Window
 
         bool isCloudShared = _lastAuthState?.IsCloudSharedMode
             ?? string.Equals(localConfig?.ConnectionMode?.Trim(), KidGuardConstants.ConnectionModeCloudShared, StringComparison.OrdinalIgnoreCase);
-        DetailConnectionModeText.Text = isCloudShared
-            ? "Chế độ: Cloud gia đình"
-            : "Chế độ: Tự chủ Firebase riêng";
+        DetailConnectionModeText.Text = isCloudShared ? "Chế độ: Cloud gia đình" : "Chế độ: Tự chủ Firebase riêng";
 
         string rawEmail = _lastAuthState?.Email ?? localConfig?.LinkedParentEmail ?? string.Empty;
         DetailParentEmailText.Text = $"Phụ huynh: {TrayIconFactory.MaskEmail(rawEmail)}";
@@ -408,79 +424,43 @@ public partial class StatusWindow : Window
             ? "Trạng thái: Đang kết nối..."
             : $"Trạng thái: {_lastConnectionStatus}";
         DetailLastSyncText.Text = _lastSyncUtc.HasValue
-            ? $"Đồng bộ cuối: {_lastSyncUtc.Value.ToLocalTime():dd/MM/yyyy HH:mm:ss}"
-            : "Đồng bộ cuối: Chưa có";
+            ? $"Đồng bộ: {_lastSyncUtc.Value.ToLocalTime():dd/MM/yyyy HH:mm:ss}"
+            : "Đồng bộ: Chưa có";
 
         int maxCont = Math.Max(1, deviceStatus?.CustomMaxContinuousMinutes ?? globalConfig?.MaxContinuousMinutes ?? 20);
         int resetMin = Math.Max(1, deviceStatus?.CustomResetBreakMinutes ?? globalConfig?.ResetBreakMinutes ?? 20);
-        DetailMaxContinuousText.Text = $"Giới hạn phiên: {maxCont} phút";
-        DetailResetBreakText.Text = $"Thời gian nghỉ đặt lại: {resetMin} phút";
-        DetailFocusText.Text = $"Chế độ học tập: {(deviceStatus?.FocusModeUntil.HasValue == true ? "Đang bật" : "Tự động theo lịch")}";
+        DetailMaxContinuousText.Text = $"Giới hạn phiên: {maxCont}p";
+        DetailResetBreakText.Text = $"Nghỉ đặt lại: {resetMin}p";
+        DetailFocusText.Text = $"Học tập: {(deviceStatus?.FocusModeUntil.HasValue == true ? "Đang bật" : "Theo lịch")}";
 
         DetailDailyTotalText.Text = _lastDailyStats is not null
-            ? $"Tổng hôm nay ({_lastDailyStats.DailyDate}): {TrayIconFactory.FormatCompactDuration(_lastDailyStats.DailyTotalActiveSeconds)}"
-            : "Tổng hôm nay: Chưa có";
+            ? $"Hôm nay: {TrayIconFactory.FormatCompactDuration(_lastDailyStats.DailyTotalActiveSeconds)}"
+            : "Hôm nay: --";
         DetailSessionActiveText.Text = _lastSnapshot is not null
-            ? $"Phiên hiện tại: {TrayIconFactory.FormatCompactDuration(_lastSnapshot.ActiveSeconds)}"
-            : "Phiên hiện tại: 00:00";
+            ? $"Phiên này: {TrayIconFactory.FormatCompactDuration(_lastSnapshot.ActiveSeconds)}"
+            : "Phiên này: 00:00";
+
+        int games = globalConfig?.MonitoredGames?.Count ?? 0;
+        int keywords = globalConfig?.MonitoredWebKeywords?.Count ?? 0;
+        DetailDiagnosticsText.Text = $"Theo dõi: {games} game / {keywords} từ";
+
         DetailActivityText.Text = _lastSnapshot is not null && !string.IsNullOrWhiteSpace(_lastSnapshot.CurrentApp)
-            ? $"Ứng dụng hiện tại: {_lastSnapshot.CurrentApp}"
-            : "Ứng dụng hiện tại: (Không có)";
+            ? $"Đang mở: {_lastSnapshot.CurrentApp}"
+            : "Đang mở: (Không có)";
     }
 
-    private void DiagnosticsExpander_Expanded(object sender, RoutedEventArgs e)
-    {
-        if (_diagnosticsLoaded)
-        {
-            return;
-        }
-
-        _diagnosticsLoaded = true;
-        int games = _lastGlobalConfig?.MonitoredGames?.Count ?? 0;
-        int keywords = _lastGlobalConfig?.MonitoredWebKeywords?.Count ?? 0;
-        int sources = _lastGlobalConfig?.BlocklistSources?.Count ?? 0;
-        DetailDiagnosticsText.Text =
-            $"Phiên bản: v{KidGuardConstants.AppVersion}\n" +
-            $"Danh sách theo dõi: {games} game / {keywords} từ khóa\n" +
-            $"Nguồn chặn: {sources} nguồn";
-    }
-
-    private void DetailsToggleButton_Click(object sender, RoutedEventArgs e)
-    {
-        _isDetailsExpanded = !_isDetailsExpanded;
-        DetailsPanel.Visibility = _isDetailsExpanded ? Visibility.Visible : Visibility.Collapsed;
-        DetailsToggleButton.Content = _isDetailsExpanded ? "Thu gọn ▴" : "Chi tiết ▾";
-        if (_isDetailsExpanded)
-        {
-            RenderDetails();
-        }
-    }
+    private void TabOverviewButton_Click(object sender, RoutedEventArgs e) => SelectTab(0);
+    private void TabRequestButton_Click(object sender, RoutedEventArgs e) => SelectTab(1);
+    private void TabDetailsButton_Click(object sender, RoutedEventArgs e) => SelectTab(2);
 
     private void RequestMoreTimeButton_Click(object sender, RoutedEventArgs e)
     {
         AgreementTypeComboBox.SelectedIndex = 0;
-        AgreementFormPanel.Visibility = Visibility.Visible;
-        _agreementVm.IsFormOpen = true;
-        AgreementNoteTextBox.Focus();
-        RefreshAgreementButtons();
+        SelectTab(1);
     }
 
-    private void OpenProposalButton_Click(object sender, RoutedEventArgs e)
-    {
-        _agreementVm.IsFormOpen = !_agreementVm.IsFormOpen;
-        AgreementFormPanel.Visibility = _agreementVm.IsFormOpen ? Visibility.Visible : Visibility.Collapsed;
-        if (_agreementVm.IsFormOpen)
-        {
-            AgreementNoteTextBox.Focus();
-        }
-        RefreshAgreementButtons();
-    }
-
-    private void CancelProposalButton_Click(object sender, RoutedEventArgs e)
-    {
-        _agreementVm.IsFormOpen = false;
-        AgreementFormPanel.Visibility = Visibility.Collapsed;
-    }
+    private void OpenProposalButton_Click(object sender, RoutedEventArgs e) => SelectTab(1);
+    private void CancelProposalButton_Click(object sender, RoutedEventArgs e) => SelectTab(0);
 
     private void AgreementTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -521,9 +501,8 @@ public partial class StatusWindow : Window
 
         if (result.Succeeded)
         {
-            _agreementVm.IsFormOpen = false;
-            AgreementFormPanel.Visibility = Visibility.Collapsed;
             AgreementNoteTextBox.Text = string.Empty;
+            SelectTab(0);
         }
 
         RefreshAgreementButtons();
@@ -573,19 +552,15 @@ public partial class StatusWindow : Window
         }
     }
 
-    private void CloseButton_Click(object sender, RoutedEventArgs e)
-    {
-        Hide();
-    }
+    private void CloseButton_Click(object sender, RoutedEventArgs e) => Hide();
 
     private void Window_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == Key.Escape)
         {
-            if (AgreementFormPanel.Visibility == Visibility.Visible)
+            if (_activeTabIndex != 0)
             {
-                _agreementVm.IsFormOpen = false;
-                AgreementFormPanel.Visibility = Visibility.Collapsed;
+                SelectTab(0);
             }
             else
             {
@@ -597,7 +572,7 @@ public partial class StatusWindow : Window
 
     private void Window_Deactivated(object? sender, EventArgs e)
     {
-        if (_isModalDialogOpen || AgreementFormPanel.Visibility == Visibility.Visible)
+        if (_isModalDialogOpen || _activeTabIndex == 1)
         {
             return;
         }

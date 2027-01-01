@@ -2,8 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="KidGuard"
-        Width="416"
-        MaxHeight="680"
+        Width="430"
         SizeToContent="Height"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -16,7 +15,6 @@
         IsVisibleChanged="Window_IsVisibleChanged"
         FontFamily="Segoe UI Variable Text, Segoe UI Variable, Segoe UI">
     <Window.Resources>
-        <!-- Dynamic theme brushes replaced at runtime by TrayThemeHelper -->
         <SolidColorBrush x:Key="TrayBg" Color="#F5F7FB" />
         <SolidColorBrush x:Key="TraySurface" Color="#FFFFFF" />
         <SolidColorBrush x:Key="TraySubtle" Color="#EEF2F8" />
@@ -33,8 +31,8 @@
         <Geometry x:Key="GiftGeometry">M4,10 H20 V13 H4 Z M5,13 H19 V20 H5 Z M12,10 V20 M12,10 C12,7.5 9.5,6 8,7.2 C6.8,8.2 7.8,10 12,10 Z M12,10 C12,7.5 14.5,6 16,7.2 C17.2,8.2 16.2,10 12,10 Z</Geometry>
 
         <Style x:Key="PanelPrimaryButton" TargetType="Button">
-            <Setter Property="Height" Value="38" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="FontSize" Value="12.5" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TrayAccentText}" />
             <Setter Property="Background" Value="{DynamicResource TrayAccent}" />
@@ -43,10 +41,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="10"
-                                Padding="12,0">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9" Padding="12,0">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -66,8 +61,8 @@
         </Style>
 
         <Style x:Key="PanelSecondaryButton" TargetType="Button">
-            <Setter Property="Height" Value="38" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="FontSize" Value="12.5" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TrayTextPrimary}" />
             <Setter Property="Background" Value="{DynamicResource TraySubtle}" />
@@ -77,12 +72,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="10"
-                                Padding="12,0">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="12,0">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -101,12 +91,28 @@
             </Setter>
         </Style>
 
-        <Style x:Key="DetailExpanderStyle" TargetType="Expander">
-            <Setter Property="Foreground" Value="{DynamicResource TrayTextPrimary}" />
+        <Style x:Key="TrayTabButton" TargetType="Button">
+            <Setter Property="Height" Value="30" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Margin" Value="0,4,0,0" />
-            <Setter Property="Padding" Value="0,4" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TrayTextSecondary}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="TabBd" Background="{TemplateBinding Background}" CornerRadius="7" Padding="6,0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBd" Property="Opacity" Value="0.88" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
 
@@ -114,156 +120,88 @@
             Background="{DynamicResource TrayBg}"
             BorderBrush="{DynamicResource TrayBorder}"
             BorderThickness="1"
-            CornerRadius="18"
-            Padding="16">
+            CornerRadius="16"
+            Padding="14">
         <Border.Effect>
-            <DropShadowEffect Color="#0F172A" BlurRadius="18" ShadowDepth="4" Opacity="0.16" />
+            <DropShadowEffect Color="#0F172A" BlurRadius="16" ShadowDepth="4" Opacity="0.16" />
         </Border.Effect>
 
-        <ScrollViewer MaxHeight="620" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel>
-                <!-- 01. HEADER -->
-                <Grid Margin="0,0,0,12" MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown" Background="Transparent">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+        <StackPanel>
+            <!-- HEADER -->
+            <Grid Margin="0,0,0,10" MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown" Background="Transparent">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
 
-                    <Border Width="34"
-                            Height="34"
-                            CornerRadius="10"
-                            Background="{StaticResource KgHeroGradient}"
-                            Margin="0,0,10,0"
-                            VerticalAlignment="Center">
-                        <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Path Data="{StaticResource KgShieldGeometry}" Fill="White" />
+                <Border Width="30" Height="30" CornerRadius="8" Background="{StaticResource KgHeroGradient}" Margin="0,0,9,0" VerticalAlignment="Center">
+                    <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Path Data="{StaticResource KgShieldGeometry}" Fill="White" />
+                    </Viewbox>
+                </Border>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="KidGuard" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TrayTextPrimary}" />
+                    <TextBlock x:Name="DeviceNameText" Text="PC" FontSize="11" Foreground="{DynamicResource TrayTextSecondary}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="HeaderStatusDot" Width="8" Height="8" Fill="#10B981" Margin="0,0,5,0" VerticalAlignment="Center" />
+                    <TextBlock x:Name="HeaderStatusLabel" Text="Đang bảo vệ" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TrayTextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <Button Width="24" Height="24" Cursor="Hand" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Đóng cửa sổ KidGuard" Click="CloseButton_Click">
+                        <Viewbox Width="10" Height="10">
+                            <Path Data="{StaticResource KgCloseGeometry}" Stroke="{DynamicResource TrayTextSecondary}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                         </Viewbox>
-                    </Border>
+                    </Button>
+                </StackPanel>
+            </Grid>
 
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="KidGuard"
-                                   FontSize="15"
-                                   FontWeight="Bold"
-                                   Foreground="{DynamicResource TrayTextPrimary}" />
-                        <TextBlock x:Name="DeviceNameText"
-                                   Text="PC"
-                                   FontSize="11.5"
-                                   Foreground="{DynamicResource TrayTextSecondary}"
-                                   TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Ellipse x:Name="HeaderStatusDot"
-                                 Width="8"
-                                 Height="8"
-                                 Fill="#10B981"
-                                 Margin="0,0,6,0"
-                                 VerticalAlignment="Center" />
-                        <TextBlock x:Name="HeaderStatusLabel"
-                                   Text="Đang bảo vệ"
-                                   FontSize="11.5"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TrayTextSecondary}"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,8,0" />
-                        <Button Width="26"
-                                Height="26"
-                                Cursor="Hand"
-                                Background="Transparent"
-                                BorderThickness="0"
-                                AutomationProperties.Name="Đóng cửa sổ KidGuard"
-                                Click="CloseButton_Click">
-                            <Viewbox Width="10" Height="10">
-                                <Path Data="{StaticResource KgCloseGeometry}"
-                                      Stroke="{DynamicResource TrayTextSecondary}"
-                                      StrokeThickness="2.2"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round" />
-                            </Viewbox>
-                        </Button>
-                    </StackPanel>
+            <!-- HORIZONTAL TAB BAR (3 equal tabs, zero scrolling) -->
+            <Border Background="{DynamicResource TraySubtle}" BorderBrush="{DynamicResource TrayBorder}" BorderThickness="1" CornerRadius="9" Padding="3" Margin="0,0,0,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="TabOverviewButton" Grid.Column="0" Content="Tổng quan" Style="{StaticResource TrayTabButton}" AutomationProperties.Name="Tab Tổng quan" Click="TabOverviewButton_Click" />
+                    <Button x:Name="TabRequestButton" Grid.Column="1" Content="Yêu cầu" Style="{StaticResource TrayTabButton}" AutomationProperties.Name="Tab Yêu cầu" Click="TabRequestButton_Click" />
+                    <Button x:Name="TabDetailsButton" Grid.Column="2" Content="Chi tiết" Style="{StaticResource TrayTabButton}" AutomationProperties.Name="Tab Chi tiết" Click="TabDetailsButton_Click" />
                 </Grid>
+            </Border>
 
-                <!-- 02. HERO: THỜI GIAN GIẢI TRÍ -->
-                <Border Background="{DynamicResource TraySurface}"
-                        BorderBrush="{DynamicResource TrayBorder}"
-                        BorderThickness="1"
-                        CornerRadius="14"
-                        Padding="14,12"
-                        Margin="0,0,0,12">
+            <!-- TAB 1: TỔNG QUAN -->
+            <StackPanel x:Name="OverviewTabPanel">
+                <!-- Hero -->
+                <Border Background="{DynamicResource TraySurface}" BorderBrush="{DynamicResource TrayBorder}" BorderThickness="1" CornerRadius="12" Padding="12,10" Margin="0,0,0,8">
                     <StackPanel>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,4">
-                            <Viewbox Width="15" Height="15" Margin="0,0,6,0" VerticalAlignment="Center">
-                                <Path Data="{StaticResource GamepadGeometry}"
-                                      Stroke="{DynamicResource TrayTextSecondary}"
-                                      StrokeThickness="1.7"
-                                      StrokeLineJoin="Round"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,2">
+                            <Viewbox Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center">
+                                <Path Data="{StaticResource GamepadGeometry}" Stroke="{DynamicResource TrayTextSecondary}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                             </Viewbox>
-                            <TextBlock Text="THỜI GIAN GIẢI TRÍ"
-                                       FontSize="11"
-                                       FontWeight="Bold"
-                                       Foreground="{DynamicResource TrayTextSecondary}" />
+                            <TextBlock Text="THỜI GIAN GIẢI TRÍ" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TrayTextSecondary}" />
                         </StackPanel>
 
-                        <TextBlock x:Name="RemainingTimeText"
-                                   Text="Đang cập nhật"
-                                   FontSize="34"
-                                   FontWeight="Bold"
-                                   Foreground="{DynamicResource TrayTextPrimary}"
-                                   HorizontalAlignment="Center"
-                                   AutomationProperties.Name="Thời gian giải trí còn lại" />
+                        <TextBlock x:Name="RemainingTimeText" Text="Đang cập nhật" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource TrayTextPrimary}" HorizontalAlignment="Center" AutomationProperties.Name="Thời gian giải trí còn lại" />
+                        <TextBlock x:Name="RemainingSubLabel" Text="Còn lại" FontSize="11" Foreground="{DynamicResource TrayTextSecondary}" HorizontalAlignment="Center" Margin="0,0,0,8" />
 
-                        <TextBlock x:Name="RemainingSubLabel"
-                                   Text="Còn lại"
-                                   FontSize="11.5"
-                                   Foreground="{DynamicResource TrayTextSecondary}"
-                                   HorizontalAlignment="Center"
-                                   Margin="0,0,0,10" />
-
-                        <!-- Rounded Progress Bar (Height 9 DIP, capped at 100%) -->
-                        <ProgressBar x:Name="EntertainmentProgressBar"
-                                     Minimum="0"
-                                     Maximum="100"
-                                     Value="0"
-                                     Height="9"
-                                     BorderThickness="0"
-                                     Foreground="#2563EB"
-                                     Background="{DynamicResource TrayTrack}"
-                                     AutomationProperties.Name="Tiến độ thời gian giải trí đã dùng">
+                        <ProgressBar x:Name="EntertainmentProgressBar" Minimum="0" Maximum="100" Value="0" Height="8" BorderThickness="0" Foreground="#2563EB" Background="{DynamicResource TrayTrack}" AutomationProperties.Name="Tiến độ thời gian giải trí đã dùng">
                             <ProgressBar.Template>
                                 <ControlTemplate TargetType="ProgressBar">
-                                    <Border x:Name="PART_Track"
-                                            Background="{TemplateBinding Background}"
-                                            CornerRadius="4.5"
-                                            ClipToBounds="True">
-                                        <Border x:Name="PART_Indicator"
-                                                Background="{TemplateBinding Foreground}"
-                                                CornerRadius="4.5"
-                                                HorizontalAlignment="Left" />
+                                    <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="4" ClipToBounds="True">
+                                        <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="4" HorizontalAlignment="Left" />
                                     </Border>
                                 </ControlTemplate>
                             </ProgressBar.Template>
                         </ProgressBar>
 
-                        <TextBlock x:Name="UsedLimitText"
-                                   Text="Đang đồng bộ dữ liệu..."
-                                   FontSize="12"
-                                   Foreground="{DynamicResource TrayTextSecondary}"
-                                   HorizontalAlignment="Center"
-                                   Margin="0,8,0,0" />
+                        <TextBlock x:Name="UsedLimitText" Text="Đang đồng bộ dữ liệu..." FontSize="11.5" Foreground="{DynamicResource TrayTextSecondary}" HorizontalAlignment="Center" Margin="0,6,0,0" />
                     </StackPanel>
                 </Border>
 
-                <!-- 03. BA CHỈ SỐ THU GỌN (1 hàng) -->
-                <Border Background="{DynamicResource TraySurface}"
-                        BorderBrush="{DynamicResource TrayBorder}"
-                        BorderThickness="1"
-                        CornerRadius="12"
-                        Padding="8,10"
-                        Margin="0,0,0,12">
+                <!-- 3 compact metrics -->
+                <Border Background="{DynamicResource TraySurface}" BorderBrush="{DynamicResource TrayBorder}" BorderThickness="1" CornerRadius="10" Padding="6,8" Margin="0,0,0,8">
                     <StackPanel>
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -273,233 +211,122 @@
                                 <ColumnDefinition Width="1" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-
-                            <!-- Hôm nay -->
                             <StackPanel Grid.Column="0" HorizontalAlignment="Center">
-                                <Viewbox Width="14" Height="14" HorizontalAlignment="Center" Margin="0,0,0,3">
+                                <Viewbox Width="13" Height="13" HorizontalAlignment="Center" Margin="0,0,0,2">
                                     <Path Data="{StaticResource ClockGeometry}" Stroke="#2563EB" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                                 </Viewbox>
-                                <TextBlock Text="Hôm nay" FontSize="11" Foreground="{DynamicResource TrayTextSecondary}" HorizontalAlignment="Center" />
-                                <TextBlock x:Name="MetricTodayText" Text="--" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TrayTextPrimary}" HorizontalAlignment="Center" />
+                                <TextBlock Text="Hôm nay" FontSize="10.5" Foreground="{DynamicResource TrayTextSecondary}" HorizontalAlignment="Center" />
+                                <TextBlock x:Name="MetricTodayText" Text="--" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TrayTextPrimary}" HorizontalAlignment="Center" />
                             </StackPanel>
-
-                            <Rectangle Grid.Column="1" Fill="{DynamicResource TrayBorder}" Margin="0,4" />
-
-                            <!-- Đang nghỉ -->
+                            <Rectangle Grid.Column="1" Fill="{DynamicResource TrayBorder}" Margin="0,3" />
                             <StackPanel Grid.Column="2" HorizontalAlignment="Center">
-                                <Viewbox Width="14" Height="14" HorizontalAlignment="Center" Margin="0,0,0,3">
+                                <Viewbox Width="13" Height="13" HorizontalAlignment="Center" Margin="0,0,0,2">
                                     <Path Data="{StaticResource BreakGeometry}" Stroke="#0D9488" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                                 </Viewbox>
-                                <TextBlock Text="Đang nghỉ" FontSize="11" Foreground="{DynamicResource TrayTextSecondary}" HorizontalAlignment="Center" />
-                                <TextBlock x:Name="MetricBreakText" Text="00:00" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TrayTextPrimary}" HorizontalAlignment="Center" />
+                                <TextBlock Text="Đang nghỉ" FontSize="10.5" Foreground="{DynamicResource TrayTextSecondary}" HorizontalAlignment="Center" />
+                                <TextBlock x:Name="MetricBreakText" Text="00:00" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TrayTextPrimary}" HorizontalAlignment="Center" />
                             </StackPanel>
-
-                            <Rectangle Grid.Column="3" Fill="{DynamicResource TrayBorder}" Margin="0,4" />
-
-                            <!-- Phút thưởng -->
+                            <Rectangle Grid.Column="3" Fill="{DynamicResource TrayBorder}" Margin="0,3" />
                             <StackPanel Grid.Column="4" HorizontalAlignment="Center">
-                                <Viewbox Width="14" Height="14" HorizontalAlignment="Center" Margin="0,0,0,3">
+                                <Viewbox Width="13" Height="13" HorizontalAlignment="Center" Margin="0,0,0,2">
                                     <Path Data="{StaticResource GiftGeometry}" Stroke="#D97706" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                                 </Viewbox>
-                                <TextBlock Text="Phút thưởng" FontSize="11" Foreground="{DynamicResource TrayTextSecondary}" HorizontalAlignment="Center" />
-                                <TextBlock x:Name="MetricRewardText" Text="0 phút" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TrayTextPrimary}" HorizontalAlignment="Center" />
+                                <TextBlock Text="Phút thưởng" FontSize="10.5" Foreground="{DynamicResource TrayTextSecondary}" HorizontalAlignment="Center" />
+                                <TextBlock x:Name="MetricRewardText" Text="0 phút" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TrayTextPrimary}" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Grid>
-
-                        <TextBlock x:Name="ResetBreakHintText"
-                                   Text=""
-                                   FontSize="11"
-                                   Foreground="#0D9488"
-                                   FontWeight="SemiBold"
-                                   HorizontalAlignment="Center"
-                                   Margin="0,8,0,0"
-                                   Visibility="Collapsed" />
+                        <TextBlock x:Name="ResetBreakHintText" Text="" FontSize="10.5" Foreground="#0D9488" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,5,0,0" Visibility="Collapsed" />
                     </StackPanel>
                 </Border>
 
-                <!-- 04. TRẠNG THÁI BẢO VỆ (Chỉ hiện mục có hiệu lực) -->
-                <Border x:Name="StatusListCard"
-                        Background="{DynamicResource TraySurface}"
-                        BorderBrush="{DynamicResource TrayBorder}"
-                        BorderThickness="1"
-                        CornerRadius="12"
-                        Padding="12,8"
-                        Margin="0,0,0,12">
+                <!-- Active-only status rows -->
+                <Border Background="{DynamicResource TraySurface}" BorderBrush="{DynamicResource TrayBorder}" BorderThickness="1" CornerRadius="10" Padding="10,6" Margin="0,0,0,8">
                     <StackPanel x:Name="StatusRowsPanel" />
                 </Border>
 
-                <!-- 05. NÚT THAO TÁC DÀNH CHO TRẺ (Tối đa 2 nút) -->
-                <Grid Margin="0,0,0,10">
+                <!-- 2 quick action buttons -->
+                <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="8" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Button x:Name="RequestMoreTimeButton"
-                            Grid.Column="0"
-                            Content="Xin thêm giờ"
-                            Style="{StaticResource PanelPrimaryButton}"
-                            AutomationProperties.Name="Xin bố mẹ thêm giờ"
-                            Click="RequestMoreTimeButton_Click" />
-                    <Button x:Name="OpenProposalButton"
-                            Grid.Column="2"
-                            Content="Gửi đề xuất"
-                            Style="{StaticResource PanelSecondaryButton}"
-                            AutomationProperties.Name="Gửi đề xuất cho phụ huynh"
-                            Click="OpenProposalButton_Click" />
+                    <Button x:Name="RequestMoreTimeButton" Grid.Column="0" Content="Xin thêm giờ" Style="{StaticResource PanelPrimaryButton}" AutomationProperties.Name="Xin bố mẹ thêm giờ" Click="RequestMoreTimeButton_Click" />
+                    <Button x:Name="OpenProposalButton" Grid.Column="2" Content="Gửi đề xuất" Style="{StaticResource PanelSecondaryButton}" AutomationProperties.Name="Gửi đề xuất cho phụ huynh" Click="OpenProposalButton_Click" />
                 </Grid>
-
-                <!-- Biểu mẫu gửi đề xuất (ẩn mặc định) -->
-                <Border x:Name="AgreementFormPanel"
-                        Background="{DynamicResource TraySurface}"
-                        BorderBrush="{DynamicResource TrayBorder}"
-                        BorderThickness="1"
-                        CornerRadius="12"
-                        Padding="12"
-                        Margin="0,0,0,10"
-                        Visibility="Collapsed">
-                    <StackPanel>
-                        <TextBlock Text="Gửi đề xuất tới bố/mẹ"
-                                   FontSize="12.5"
-                                   FontWeight="Bold"
-                                   Foreground="{DynamicResource TrayTextPrimary}"
-                                   Margin="0,0,0,6" />
-                        <ComboBox x:Name="AgreementTypeComboBox"
-                                  Height="32"
-                                  FontSize="12"
-                                  Margin="0,0,0,6"
-                                  SelectedIndex="0"
-                                  SelectionChanged="AgreementTypeComboBox_SelectionChanged">
-                            <ComboBoxItem Content="Xin thêm thời gian hôm nay" Tag="extend_daily_quota" />
-                            <ComboBoxItem Content="Xin nới giờ đi ngủ" Tag="extend_curfew" />
-                            <ComboBoxItem Content="Xin mở 1 ứng dụng" Tag="open_one_app" />
-                            <ComboBoxItem Content="Xin điều chỉnh hạn mức" Tag="adjust_limit" />
-                        </ComboBox>
-                        <TextBox x:Name="AgreementTargetTextBox"
-                                 Height="30"
-                                 FontSize="12"
-                                 Padding="6,3"
-                                 Margin="0,0,0,6"
-                                 Visibility="Collapsed"
-                                 ToolTip="Tên ứng dụng cần mở" />
-                        <TextBox x:Name="AgreementNoteTextBox"
-                                 Height="54"
-                                 FontSize="12"
-                                 Padding="6,4"
-                                 TextWrapping="Wrap"
-                                 AcceptsReturn="True"
-                                 MaxLength="200"
-                                 TextChanged="AgreementNoteTextBox_TextChanged" />
-                        <Grid Margin="0,6,0,0">
-                            <TextBlock x:Name="AgreementNoteCountText"
-                                       Text="0/200"
-                                       FontSize="11"
-                                       Foreground="{DynamicResource TrayTextSecondary}"
-                                       VerticalAlignment="Center" />
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Button Content="Hủy"
-                                        Height="28"
-                                        Padding="10,0"
-                                        FontSize="12"
-                                        Margin="0,0,6,0"
-                                        Style="{StaticResource PanelSecondaryButton}"
-                                        Click="CancelProposalButton_Click" />
-                                <Button x:Name="AgreementSendButton"
-                                        Content="Gửi"
-                                        Height="28"
-                                        Padding="14,0"
-                                        FontSize="12"
-                                        Style="{StaticResource PanelPrimaryButton}"
-                                        Click="AgreementSendButton_Click" />
-                            </StackPanel>
-                        </Grid>
-                    </StackPanel>
-                </Border>
-
-                <TextBlock x:Name="AgreementStatusText"
-                           Text=""
-                           FontSize="11.5"
-                           Foreground="{DynamicResource TrayTextSecondary}"
-                           TextWrapping="Wrap"
-                           HorizontalAlignment="Center"
-                           Margin="0,0,0,6"
-                           Visibility="Collapsed" />
-
-                <!-- 06. FOOTER (1 dòng duy nhất) -->
-                <Grid Margin="0,2,0,0">
-                    <Button x:Name="DetailsToggleButton"
-                            Content="Chi tiết ▾"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Padding="0"
-                            FontSize="12"
-                            FontWeight="SemiBold"
-                            Foreground="{DynamicResource TrayAccent}"
-                            Cursor="Hand"
-                            HorizontalAlignment="Left"
-                            AutomationProperties.Name="Xem chi tiết kỹ thuật và thống kê"
-                            Click="DetailsToggleButton_Click" />
-                    <TextBlock x:Name="FooterVersionText"
-                               Text="KidGuard"
-                               FontSize="11.5"
-                               Foreground="{DynamicResource TrayTextSecondary}"
-                               HorizontalAlignment="Right"
-                               VerticalAlignment="Center" />
-                </Grid>
-
-                <!-- 07. BẢNG CHI TIẾT THU GỌN (5 nhóm, lazy-load khi mở) -->
-                <Border x:Name="DetailsPanel"
-                        Background="{DynamicResource TraySurface}"
-                        BorderBrush="{DynamicResource TrayBorder}"
-                        BorderThickness="1"
-                        CornerRadius="12"
-                        Padding="12,8"
-                        Margin="0,10,0,0"
-                        Visibility="Collapsed">
-                    <StackPanel>
-                        <Expander Header="1. Thông tin thiết bị" Style="{StaticResource DetailExpanderStyle}" IsExpanded="True">
-                            <StackPanel Margin="8,4,0,4">
-                                <TextBlock x:Name="DetailDeviceIdText" FontSize="11.5" Foreground="{DynamicResource TrayTextSecondary}" TextWrapping="Wrap" />
-                                <TextBlock x:Name="DetailConnectionModeText" FontSize="11.5" Foreground="{DynamicResource TrayTextSecondary}" Margin="0,2,0,0" />
-                                <TextBlock x:Name="DetailParentEmailText" FontSize="11.5" Foreground="{DynamicResource TrayTextSecondary}" Margin="0,2,0,0" />
-                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                    <Button Content="Liên kết tài khoản" Height="28" Padding="10,0" FontSize="11.5" Style="{StaticResource PanelSecondaryButton}" Margin="0,0,6,0" Click="LoginLinkButton_Click" />
-                                    <Button Content="Mã QR ghép đôi" Height="28" Padding="10,0" FontSize="11.5" Style="{StaticResource PanelSecondaryButton}" Click="QrPairingButton_Click" />
-                                </StackPanel>
-                            </StackPanel>
-                        </Expander>
-
-                        <Expander Header="2. Kết nối và đồng bộ" Style="{StaticResource DetailExpanderStyle}">
-                            <StackPanel Margin="8,4,0,4">
-                                <TextBlock x:Name="DetailSyncStatusText" FontSize="11.5" Foreground="{DynamicResource TrayTextSecondary}" TextWrapping="Wrap" />
-                                <TextBlock x:Name="DetailLastSyncText" FontSize="11.5" Foreground="{DynamicResource TrayTextSecondary}" Margin="0,2,0,0" />
-                            </StackPanel>
-                        </Expander>
-
-                        <Expander Header="3. Quy tắc đang áp dụng" Style="{StaticResource DetailExpanderStyle}">
-                            <StackPanel Margin="8,4,0,4">
-                                <TextBlock x:Name="DetailMaxContinuousText" FontSize="11.5" Foreground="{DynamicResource TrayTextSecondary}" />
-                                <TextBlock x:Name="DetailResetBreakText" FontSize="11.5" Foreground="{DynamicResource TrayTextSecondary}" Margin="0,2,0,0" />
-                                <TextBlock x:Name="DetailFocusText" FontSize="11.5" Foreground="{DynamicResource TrayTextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                            </StackPanel>
-                        </Expander>
-
-                        <Expander Header="4. Thống kê sử dụng" Style="{StaticResource DetailExpanderStyle}">
-                            <StackPanel Margin="8,4,0,4">
-                                <TextBlock x:Name="DetailDailyTotalText" FontSize="11.5" Foreground="{DynamicResource TrayTextSecondary}" />
-                                <TextBlock x:Name="DetailSessionActiveText" FontSize="11.5" Foreground="{DynamicResource TrayTextSecondary}" Margin="0,2,0,0" />
-                                <TextBlock x:Name="DetailActivityText" FontSize="11.5" Foreground="{DynamicResource TrayTextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                            </StackPanel>
-                        </Expander>
-
-                        <Expander Header="5. Chẩn đoán kỹ thuật" Style="{StaticResource DetailExpanderStyle}" Expanded="DiagnosticsExpander_Expanded">
-                            <StackPanel Margin="8,4,0,4">
-                                <TextBlock x:Name="DetailDiagnosticsText" Text="Mở mục này để tải thông tin chẩn đoán." FontSize="11.5" Foreground="{DynamicResource TrayTextSecondary}" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Expander>
-                    </StackPanel>
-                </Border>
             </StackPanel>
-        </ScrollViewer>
+
+            <!-- TAB 2: YÊU CẦU -->
+            <Border x:Name="RequestTabPanel" Visibility="Collapsed" Background="{DynamicResource TraySurface}" BorderBrush="{DynamicResource TrayBorder}" BorderThickness="1" CornerRadius="12" Padding="12">
+                <StackPanel>
+                    <TextBlock Text="Gửi đề xuất tới bố/mẹ" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TrayTextPrimary}" Margin="0,0,0,8" />
+                    <ComboBox x:Name="AgreementTypeComboBox" Height="32" FontSize="12" Margin="0,0,0,8" SelectedIndex="0" SelectionChanged="AgreementTypeComboBox_SelectionChanged">
+                        <ComboBoxItem Content="Xin thêm thời gian hôm nay" Tag="extend_daily_quota" />
+                        <ComboBoxItem Content="Xin nới giờ đi ngủ" Tag="extend_curfew" />
+                        <ComboBoxItem Content="Xin mở 1 ứng dụng" Tag="open_one_app" />
+                        <ComboBoxItem Content="Xin điều chỉnh hạn mức" Tag="adjust_limit" />
+                    </ComboBox>
+                    <TextBox x:Name="AgreementTargetTextBox" Height="30" FontSize="12" Padding="7,4" Margin="0,0,0,8" Visibility="Collapsed" ToolTip="Tên ứng dụng cần mở" />
+                    <TextBox x:Name="AgreementNoteTextBox" Height="82" FontSize="12" Padding="7,5" TextWrapping="Wrap" AcceptsReturn="True" MaxLength="200" TextChanged="AgreementNoteTextBox_TextChanged" />
+                    <Grid Margin="0,8,0,0">
+                        <TextBlock x:Name="AgreementNoteCountText" Text="0/200" FontSize="11" Foreground="{DynamicResource TrayTextSecondary}" VerticalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="Quay lại" Height="30" Padding="12,0" FontSize="12" Margin="0,0,6,0" Style="{StaticResource PanelSecondaryButton}" Click="CancelProposalButton_Click" />
+                            <Button x:Name="AgreementSendButton" Content="Gửi đề xuất" Height="30" Padding="14,0" FontSize="12" Style="{StaticResource PanelPrimaryButton}" Click="AgreementSendButton_Click" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="AgreementStatusText" Text="" FontSize="11.5" Foreground="{DynamicResource TrayTextSecondary}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed" />
+                </StackPanel>
+            </Border>
+
+            <!-- TAB 3: CHI TIẾT (Gọn 2 cột, không cần cuộn) -->
+            <Border x:Name="DetailsTabPanel" Visibility="Collapsed" Background="{DynamicResource TraySurface}" BorderBrush="{DynamicResource TrayBorder}" BorderThickness="1" CornerRadius="12" Padding="12,10">
+                <StackPanel>
+                    <TextBlock Text="Thiết bị &amp; Kết nối" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TrayTextPrimary}" Margin="0,0,0,4" />
+                    <TextBlock x:Name="DetailDeviceIdText" FontSize="11.2" Foreground="{DynamicResource TrayTextSecondary}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="DetailConnectionModeText" FontSize="11.2" Foreground="{DynamicResource TrayTextSecondary}" Margin="0,2,0,0" />
+                    <TextBlock x:Name="DetailParentEmailText" FontSize="11.2" Foreground="{DynamicResource TrayTextSecondary}" Margin="0,2,0,0" />
+                    <TextBlock x:Name="DetailSyncStatusText" FontSize="11.2" Foreground="{DynamicResource TrayTextSecondary}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                    <TextBlock x:Name="DetailLastSyncText" FontSize="11.2" Foreground="{DynamicResource TrayTextSecondary}" Margin="0,2,0,0" />
+
+                    <Rectangle Height="1" Fill="{DynamicResource TrayBorder}" Margin="0,8" />
+
+                    <TextBlock Text="Quy tắc &amp; Thống kê" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TrayTextPrimary}" Margin="0,0,0,4" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock x:Name="DetailMaxContinuousText" FontSize="11.2" Foreground="{DynamicResource TrayTextSecondary}" />
+                            <TextBlock x:Name="DetailResetBreakText" FontSize="11.2" Foreground="{DynamicResource TrayTextSecondary}" Margin="0,2,0,0" />
+                            <TextBlock x:Name="DetailFocusText" FontSize="11.2" Foreground="{DynamicResource TrayTextSecondary}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock x:Name="DetailDailyTotalText" FontSize="11.2" Foreground="{DynamicResource TrayTextSecondary}" />
+                            <TextBlock x:Name="DetailSessionActiveText" FontSize="11.2" Foreground="{DynamicResource TrayTextSecondary}" Margin="0,2,0,0" />
+                            <TextBlock x:Name="DetailDiagnosticsText" FontSize="11.2" Foreground="{DynamicResource TrayTextSecondary}" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="DetailActivityText" FontSize="11" Foreground="{DynamicResource TrayTextSecondary}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0" Content="Liên kết tài khoản" Height="30" Padding="8,0" FontSize="11.5" Style="{StaticResource PanelSecondaryButton}" Click="LoginLinkButton_Click" />
+                        <Button Grid.Column="2" Content="Mã QR ghép đôi" Height="30" Padding="8,0" FontSize="11.5" Style="{StaticResource PanelSecondaryButton}" Click="QrPairingButton_Click" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- FOOTER -->
+            <Grid Margin="2,8,2,0">
+                <TextBlock x:Name="FooterSyncHintText" Text="Bảo vệ cục bộ" FontSize="10.5" Foreground="{DynamicResource TrayTextSecondary}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                <TextBlock x:Name="FooterVersionText" Text="KidGuard" FontSize="10.5" Foreground="{DynamicResource TrayTextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+        </StackPanel>
     </Border>
 </Window>
