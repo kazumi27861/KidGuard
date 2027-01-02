@@ -715,7 +715,7 @@ export function RulesScreen({ globalConfig, onOpenBlockedLogs, onShowToast }: Ru
             <SelectionSheet
               open={openModal === 'ai'}
               title="Trợ lý AI"
-              subtitle="Không chặn nhầm KidStudy; giữ bảo vệ khi thi"
+              subtitle="Kiểm soát dịch vụ AI khi học và làm bài"
               options={[
                 { value: 'allow', label: 'Cho phép' },
                 { value: 'block_in_study', label: 'Chặn khi học' },

@@ -422,7 +422,7 @@ class _RulesScreenState extends State<RulesScreen> {
     final picked = await showSettingsSelectionSheet<String>(
       context: context,
       title: 'Trợ lý AI',
-      subtitle: 'Không chặn nhầm KidStudy; giữ bảo vệ khi thi',
+      subtitle: 'Kiểm soát dịch vụ AI khi học và làm bài',
       currentValue: config.effectiveAiMode,
       options: const [
         SettingsSelectionOption(value: 'allow', label: 'Cho phép'),
