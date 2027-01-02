@@ -1346,36 +1346,6 @@ public partial class App : System.Windows.Application
             return;
         }
 
-#if KIDGUARD_INTERNAL_ONLY
-        if (string.Equals(kind, "STUDY_REWARD_GRANTED", StringComparison.Ordinal))
-        {
-            int grantedMinutes = StudyRewardLedger.DefaultRewardMinutesPerPerfectRun;
-            if (!string.IsNullOrWhiteSpace(notification.Target)
-                && int.TryParse(notification.Target.Trim(), out int parsedMinutes))
-            {
-                grantedMinutes = Math.Clamp(parsedMinutes, 1, StudyRewardLedger.DefaultRewardMinutesPerPerfectRun);
-            }
-
-            int grantSeconds = grantedMinutes * 60;
-            _dailyStatsManager?.AddDailyBonusSeconds(grantSeconds);
-            _activityMonitor?.AddBonusSeconds(grantSeconds);
-
-            string summary = string.IsNullOrWhiteSpace(notification.SourceLabel)
-                ? $"KidStudy thưởng +{grantedMinutes} phút (10/10)"
-                : $"KidStudy thưởng +{grantedMinutes}p ({notification.SourceLabel.Trim()})";
-            if (_firebaseBridge is { IsInitialized: true })
-            {
-                _ = _firebaseBridge.UpdateLastActionSummaryAsync(summary);
-            }
-
-            Dispatcher.BeginInvoke(() =>
-            {
-                _notifyIcon?.ShowBalloonTip(7000, safeTitle, safeBody, WinForms.ToolTipIcon.Info);
-            });
-            return;
-        }
-#endif
-
         if (string.Equals(kind, "PAUSE_INTERNET", StringComparison.Ordinal)
             || string.Equals(kind, "EXAM_MODE", StringComparison.Ordinal)
             || string.Equals(kind, "INFO", StringComparison.Ordinal))

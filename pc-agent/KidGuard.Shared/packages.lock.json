@@ -25,12 +25,6 @@
           "System.Linq.AsyncEnumerable": "10.0.15"
         }
       },
-      "Microsoft.NET.ILLink.Tasks": {
-        "type": "Direct",
-        "requested": "[8.0.34, )",
-        "resolved": "8.0.34",
-        "contentHash": "AoMGwI/388svzARQ2NYC25vFOQGcf13FgQWv61TwPAdPUMOejXpQxBQHrQpXfqM7vqxxj1E3SAkX/OkE2cuChw=="
-      },
       "System.Management": {
         "type": "Direct",
         "requested": "[8.0.0, )",
@@ -215,17 +209,6 @@
         "type": "Transitive",
         "resolved": "10.0.15",
         "contentHash": "jH5UAIg7U8H14RDfSPr/8/QKmpaLAmhE/MW9lOfxAONpHERPkVNo3ZyY0bb6E0D1Zefo3VootKn9egiUlog1wg=="
-      }
-    },
-    "net8.0/win-x64": {
-      "System.Management": {
-        "type": "Direct",
-        "requested": "[8.0.0, )",
-        "resolved": "8.0.0",
-        "contentHash": "jrK22i5LRzxZCfGb+tGmke2VH7oE0DvcDlJ1HAKYU8cPmD8XnpUT0bYn2Gy98GEhGjtfbR/sxKTVb+dE770pfA==",
-        "dependencies": {
-          "System.CodeDom": "8.0.0"
-        }
       }
     }
   }

@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using KidGuard.Shared.Helpers;
@@ -172,11 +172,6 @@ public sealed class ActivityMonitor : IDisposable
 
     private DateTime _lastSyncedUtc = DateTime.MinValue;
     private DateTime _lastTitleShieldLogUtc = DateTime.MinValue;
-#if KIDGUARD_INTERNAL_ONLY
-    private DateTime _lastStudyAiBlockNotifyUtc = DateTime.MinValue;
-    private volatile bool _studyExamAiBlockActive;
-    private StudyProtectionSnapshotDto? _studyProtectionSnapshot;
-#endif
     private string _lastSyncedApp = string.Empty;
     private bool _lastSyncedEntertainmentOpen;
     private IntPtr _pendingNonEduYoutubeHwnd;
@@ -219,23 +214,6 @@ public sealed class ActivityMonitor : IDisposable
 
     public event Action<PerAppLimitExceededEvent>? PerAppLimitExceeded;
 
-#if KIDGUARD_INTERNAL_ONLY
-    public event Action<string>? StudyExamAiTabBlocked;
-
-    public void SetStudyExamAiBlockActive(bool active)
-    {
-        _studyExamAiBlockActive = active;
-    }
-
-    public void UpdateStudyProtectionSnapshot(StudyProtectionSnapshotDto? snapshot)
-    {
-        Volatile.Write(ref _studyProtectionSnapshot, snapshot);
-        if (snapshot is not null)
-        {
-            _studyExamAiBlockActive = snapshot.AiBlockActive;
-        }
-    }
-#endif
 
     public void Start()
     {
@@ -480,31 +458,9 @@ public sealed class ActivityMonitor : IDisposable
         }
 
         bool isBrowser = Win32WindowHelper.IsBrowserProcess(processName);
-#if KIDGUARD_INTERNAL_ONLY
-        StudyProtectionSnapshotDto? studySnap = Volatile.Read(ref _studyProtectionSnapshot);
-        int currentWindowsSessionId = Process.GetCurrentProcess().SessionId;
-        bool hasVerifiedKidStudyInSession = studySnap is not null
-            && studySnap.VerifiedBackendActive
-            && (studySnap.VerifiedWindowsSessionId < 0 || studySnap.VerifiedWindowsSessionId == currentWindowsSessionId);
-        string? activeBrowserUrl = isBrowser
-            ? _getActiveBrowserUrl(windowInfo.WindowHandle, $"{processName}\0{windowTitle}")
-            : null;
-        bool isKidStudy = KidStudyIdentityVerifier.IsVerifiedKidStudyForeground(new KidStudyForegroundContext(
-            ProcessName: processName,
-            ProcessId: windowInfo.ProcessId,
-            WindowsSessionId: currentWindowsSessionId,
-            WindowTitle: windowTitle,
-            ActiveBrowserUrl: activeBrowserUrl,
-            IsBrowserProcess: isBrowser,
-            HasVerifiedBackendInSameSession: hasVerifiedKidStudyInSession,
-            VerifiedBackendPids: studySnap?.VerifiedBackendPids));
-#else
-        bool isKidStudy = false;
-#endif
-
-        bool isAlwaysAllowed = isKidStudy
-            || (!string.IsNullOrWhiteSpace(processName)
-                && AppQuotaEvaluator.IsAlwaysAllowed(processName, config.AlwaysAllowedApps));
+        
+        bool isAlwaysAllowed = !string.IsNullOrWhiteSpace(processName)
+            && AppQuotaEvaluator.IsAlwaysAllowed(processName, config.AlwaysAllowedApps);
 
         string gameMode = (config.GameMode ?? string.Empty).Trim().ToLowerInvariant();
         string youtubeMode = (config.YoutubeMode ?? string.Empty).Trim().ToLowerInvariant();
@@ -542,72 +498,10 @@ public sealed class ActivityMonitor : IDisposable
         bool isMonitoredGame = matchesMonitoredGameList
             && !string.Equals(gameMode, "allow", StringComparison.Ordinal);
 
-        bool isWhitelistedTitle = isKidStudy
-            || (isBrowser
-                && !string.IsNullOrWhiteSpace(windowTitle)
-                && FindMatchedTitleKeyword(windowTitle, config.WhitelistTitleKeywords, minLength: 2) is not null);
+        bool isWhitelistedTitle = isBrowser
+            && !string.IsNullOrWhiteSpace(windowTitle)
+            && FindMatchedTitleKeyword(windowTitle, config.WhitelistTitleKeywords, minLength: 2) is not null;
 
-#if KIDGUARD_INTERNAL_ONLY
-        // KidStudy AI shield (Internal build only): closes ONLY the active AI tab (never the entire browser) or supported AI desktop app
-        if (_studyExamAiBlockActive
-            && !parentModeActive
-            && !isKidStudy
-            && ServiceBlockCatalog.IsAiAssistantTabOrApp(
-                processName,
-                windowTitle,
-                activeBrowserUrl,
-                isVerifiedKidStudy: false,
-                out string matchedAiLabel,
-                out _))
-        {
-            ResetPendingNonEduYoutube();
-            bool blocked = false;
-            if (isBrowser)
-            {
-                blocked = Win32WindowHelper.CloseActiveBrowserTab(windowInfo.WindowHandle);
-            }
-            else if (windowInfo.ProcessId > 0)
-            {
-                try
-                {
-                    using Process proc = Process.GetProcessById(windowInfo.ProcessId);
-                    if (!proc.HasExited)
-                    {
-                        if (!proc.CloseMainWindow())
-                        {
-                            proc.Kill(entireProcessTree: true);
-                        }
-                        blocked = true;
-                    }
-                }
-                catch
-                {
-                    // Best-effort close for AI desktop app
-                }
-            }
-
-            if (blocked)
-            {
-                bool shouldNotify = false;
-                lock (_stateLock)
-                {
-                    DateTime nowUtc = DateTime.UtcNow;
-                    if ((nowUtc - _lastStudyAiBlockNotifyUtc).TotalSeconds >= 20)
-                    {
-                        _lastStudyAiBlockNotifyUtc = nowUtc;
-                        shouldNotify = true;
-                    }
-                }
-
-                if (shouldNotify)
-                {
-                    StudyExamAiTabBlocked?.Invoke(matchedAiLabel);
-                }
-            }
-
-            return;
-        }
-#endif
 
         // Layer 4: Browser tab title shield (catches randomized/unlisted domains) — bypassed in Parent Mode and Whitelist
         if (!parentModeActive && isBrowser && !string.IsNullOrWhiteSpace(windowTitle) && !isWhitelistedTitle)
@@ -640,11 +534,9 @@ public sealed class ActivityMonitor : IDisposable
             }
         }
 
-#if !KIDGUARD_INTERNAL_ONLY
         string? activeBrowserUrl = isBrowser && !isAlwaysAllowed
             ? _getActiveBrowserUrl(windowInfo.WindowHandle, $"{processName}\0{windowTitle}")
             : null;
-#endif
         string? matchedShortVideo = isBrowser && !isAlwaysAllowed
             ? ShortVideoUrlClassifier.Classify(activeBrowserUrl)
             : null;
@@ -661,8 +553,8 @@ public sealed class ActivityMonitor : IDisposable
             && deviceStatus?.IsExamAllowlistModeActive(trustedNowUtc) == true;
         bool allowEducationalYoutubeInFocus = deviceStatus?.AllowEducationalYoutubeInFocus == true;
 
-        // Global AiMode enforcement (works on both Public & Internal; independent of KidStudy)
-        bool globalAiBlockActive = !parentModeActive && !isKidStudy && (
+        // Global AiMode enforcement
+        bool globalAiBlockActive = !parentModeActive && (
             string.Equals(aiMode, "block_listed", StringComparison.Ordinal)
             || (string.Equals(aiMode, "block_in_study", StringComparison.Ordinal) && (isFocusModeActive || isExamModeActive))
             || (string.Equals(aiMode, "block_in_exam", StringComparison.Ordinal) && isExamModeActive));
@@ -672,7 +564,6 @@ public sealed class ActivityMonitor : IDisposable
                 processName,
                 windowTitle,
                 activeBrowserUrl,
-                isVerifiedKidStudy: false,
                 out _,
                 out _))
         {

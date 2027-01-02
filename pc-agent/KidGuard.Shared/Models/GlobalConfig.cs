@@ -74,9 +74,6 @@ public sealed class GlobalConfig
 
     public static readonly IReadOnlyList<string> DefaultWhitelistTitleKeywords =
     [
-#if KIDGUARD_INTERNAL_ONLY
-        "kidstudy",
-#endif
         "olm.vn", "vio.edu.vn", "hocmai", "wikipedia", "khan academy",
         "google docs", "google classroom", "microsoft teams", "zoom"
     ];
@@ -90,9 +87,6 @@ public sealed class GlobalConfig
 
     public static readonly IReadOnlyList<string> DefaultAlwaysAllowedApps =
     [
-#if KIDGUARD_INTERNAL_ONLY
-        "kidstudy",
-#endif
         "winword", "excel", "powerpnt", "onenote", "zoom", "teams",
         "code", "scratch", "mspaint", "calc", "notepad"
     ];

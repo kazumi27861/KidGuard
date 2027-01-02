@@ -1,4 +1,4 @@
-# KidGuard v3.3.0 — Hướng dẫn Nâng cấp, Phục hồi Dữ liệu & Rollback
+﻿# KidGuard v3.3.0 — Hướng dẫn Nâng cấp, Phục hồi Dữ liệu & Rollback
 
 > Áp dụng cho đợt hoàn thiện `v3.3.0` (nhánh `fix/v3.3.0-final-audit`, `dataSchemaVersion = 2`).
 > Mọi quy trình đều tuân thủ nguyên tắc: **không tự xóa dữ liệu cũ, không tự sinh `DeviceId` mới khi cấu hình hỏng, không cài đè nếu bản sao lưu chưa xác minh 100%.**
@@ -13,7 +13,7 @@
    - Ghi nhận trạng thái đang chạy của `KidGuardService` và `KidGuard.Tray`.
    - Gửi tín hiệu `Global\KidGuardTray_GracefulFlush` **khi `KidGuardService` vẫn đang chạy** (chờ tối đa 5 giây nhận `Global\KidGuardTray_GracefulFlushAck`) để Tray xả bộ đếm thông qua Named Pipe IPC.
    - Dừng êm `KidGuardService` và tiến trình còn sót.
-   - Lập danh sách đầy đủ tệp nguồn trong `%ProgramData%\KidGuard` (`local_config.json`, `daily_stats.json`, `daily_stats.json.bak`, `kidstudy_rewards.json`, `approved_files.json`, `config_cache.json`, `runtime_state.json`, `offline_queue_*.json`, toàn bộ `history/` và `quarantine/` — **loại trừ hoàn toàn** `firebase-admin.json`, `cloud_session.dat`, `totp_secret.dat`, `uninstall_unlock.token`).
+   - Lập danh sách đầy đủ tệp nguồn trong `%ProgramData%\KidGuard` (`local_config.json`, `daily_stats.json`, `daily_stats.json.bak`, `approved_files.json`, `config_cache.json`, `runtime_state.json`, `offline_queue_*.json`, toàn bộ `history/` và `quarantine/` — **loại trừ hoàn toàn** `firebase-admin.json`, `cloud_session.dat`, `totp_secret.dat`, `uninstall_unlock.token`).
    - Sao chép sang `%ProgramData%\KidGuard_Backups\pre_upgrade_yyyyMMdd_HHmmss_fff` (có khóa ACL chỉ `SYSTEM` + `Administrators`), xác minh **100% số lượng tệp, kích thước byte và SHA-256 từng tệp**, ghi `backup_manifest.json` (`completed: true`) và `SHA256SUMS.txt`.
 3. **Nếu bất kỳ lỗi nào xảy ra** (PowerShell không chạy được, ổ đĩa đầy, thiếu quyền, thư mục dữ liệu không truy cập được, thiếu 1 tệp hoặc sai SHA-256):
    - `PreInstall` tự khôi phục trạng thái hoạt động trước đó của `KidGuardService` và `KidGuard.Tray`.

@@ -55,7 +55,6 @@ $ProtectedDataFileNames = @(
     'local_config.json',
     'daily_stats.json',
     'daily_stats.json.bak',
-    'kidstudy_rewards.json',
     'approved_files.json',
     'config_cache.json',
     'runtime_state.json',
@@ -584,7 +583,7 @@ function Invoke-PostUpgradeVerify {
         }
     }
 
-    foreach ($optJson in @('kidstudy_rewards.json', 'approved_files.json', 'daily_stats.json')) {
+    foreach ($optJson in @('approved_files.json', 'daily_stats.json')) {
         $p = Join-Path $DataDir $optJson
         if ([System.IO.File]::Exists($p)) {
             $null = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json

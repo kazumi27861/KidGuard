@@ -26,7 +26,7 @@
   2. `Nội dung độc hại` (công tắc thực tế đang hỗ trợ: `SafeSearch`, `Chế độ hạn chế YouTube`)
   3. `YouTube` (`Cho phép` / `Chỉ học tập` / `Chặn`)
   4. `Trò chơi` (`Cho phép` / `Theo hạn mức` / `Chặn theo danh sách`, hiển thị rõ `Theo hạn mức · N dịch vụ bị chặn` khi Roblox/Steam bị chặn riêng; không lặp ở nơi khác)
-  5. `Trợ lý AI` (`Cho phép` / `Chặn khi học` / `Chặn khi làm bài` / `Chặn các dịch vụ AI đã liệt kê` — không chặn nhầm KidStudy)
+  5. `Trợ lý AI` (`Cho phép` / `Chặn khi học` / `Chặn khi làm bài` / `Chặn các dịch vụ AI đã liệt kê`)
   6. `Mạng xã hội` (`Chặn X/4` -> sheet `TikTok`, `Facebook`, `Discord`, `Twitch`)
   7. `Website và từ khóa`, `Ứng dụng`, `Danh sách ngoại lệ`, `Lịch sử chặn`.
 

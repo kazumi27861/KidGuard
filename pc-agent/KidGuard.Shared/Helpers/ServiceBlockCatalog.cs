@@ -239,7 +239,7 @@ public static class ServiceBlockCatalog
     ];
 
     /// <summary>
-    /// Recognized local AI web UI ports (strictly distinct from KidStudy port 8756).
+    /// Recognized local AI web UI ports.
     /// </summary>
     public static readonly IReadOnlyDictionary<int, string> LocalAiApiPorts =
         new Dictionary<int, string>
@@ -299,29 +299,26 @@ public static class ServiceBlockCatalog
     ];
 
     /// <summary>
-    /// Checks strict loopback KidStudy URL or launcher process name.
-    /// Note: For security-sensitive exemptions in <c>ActivityMonitor</c>, ALWAYS prefer
-    /// <see cref="KidStudyIdentityVerifier.IsVerifiedKidStudyForeground"/> which requires a verified backend process.
+    /// Normalizes a Windows process name (lowercase, trimmed, without trailing ".exe").
     /// </summary>
-    public static bool IsKidStudyActivity(string? processName, string? windowTitle, string? activeUrl)
+    public static string NormalizeProcessName(string? processName)
     {
-        if (KidStudyIdentityVerifier.IsStrictKidStudyLoopbackUrl(activeUrl))
+        if (string.IsNullOrWhiteSpace(processName))
         {
-            return true;
+            return string.Empty;
         }
 
-        string normalizedProcess = KidStudyIdentityVerifier.NormalizeProcessName(processName);
-        if (string.Equals(normalizedProcess, "kidstudy", StringComparison.Ordinal))
+        string cleaned = processName.Trim().ToLowerInvariant();
+        if (cleaned.EndsWith(".exe", StringComparison.Ordinal))
         {
-            return true;
+            cleaned = cleaned[..^4];
         }
 
-        return false;
+        return cleaned;
     }
 
     /// <summary>
-    /// Returns true if a desktop process or active browser tab matches an AI assistant / homework-solver service
-    /// that must be blocked during a protected KidStudy session.
+    /// Returns true if a desktop process or active browser tab matches an AI assistant / homework-solver service.
     /// </summary>
     public static bool IsAiAssistantTabOrApp(
         string? processName,
@@ -332,7 +329,6 @@ public static class ServiceBlockCatalog
             processName,
             windowTitle,
             activeUrl,
-            isVerifiedKidStudy: KidStudyIdentityVerifier.IsStrictKidStudyLoopbackUrl(activeUrl),
             out matchedLabel,
             out _);
 
@@ -344,19 +340,13 @@ public static class ServiceBlockCatalog
         string? processName,
         string? windowTitle,
         string? activeUrl,
-        bool isVerifiedKidStudy,
         out string matchedLabel,
         out string matchCategory)
     {
         matchedLabel = string.Empty;
         matchCategory = string.Empty;
 
-        if (isVerifiedKidStudy)
-        {
-            return false;
-        }
-
-        string normalizedProcess = KidStudyIdentityVerifier.NormalizeProcessName(processName);
+        string normalizedProcess = NormalizeProcessName(processName);
         foreach (string aiProc in AiDesktopProcessNames)
         {
             if (string.Equals(normalizedProcess, aiProc, StringComparison.Ordinal))
@@ -378,12 +368,6 @@ public static class ServiceBlockCatalog
             if (Uri.TryCreate(rawUrl, UriKind.Absolute, out Uri? uri) && !string.IsNullOrWhiteSpace(uri.Host))
             {
                 string host = DnsPolicyEvaluator.NormalizeDomain(uri.Host);
-
-                // Never treat KidStudy loopback endpoint as a local AI UI
-                if (KidStudyIdentityVerifier.IsStrictKidStudyLoopbackUrl(activeUrl))
-                {
-                    return false;
-                }
 
                 // 1. Exact AI domain / subdomain match
                 if (TryMatchBlockedService(host, [ServiceAiChat], out _))

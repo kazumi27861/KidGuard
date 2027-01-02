@@ -1,4 +1,4 @@
-# KidGuard v3.3.0 — Báo cáo Kiểm thử & Bằng chứng Xác minh
+﻿# KidGuard v3.3.0 — Báo cáo Kiểm thử & Bằng chứng Xác minh
 
 > Báo cáo trung thực kết quả kiểm thử tự động, đóng gói cục bộ (`releases/v3.3.0-test/`), xác minh phiên bản nhị phân thực tế và danh sách rõ ràng các hạng mục **chưa chạy trên thiết bị thật / Emulator**.
 > Không có bất kỳ số liệu hiệu năng hay kết quả kiểm thử máy thật nào được tự bịa.
@@ -45,7 +45,7 @@
 - **PC Public (`KidGuardInternalOnly=false`):**
   - `KidGuard.Service.exe` -> `FileVersion = 3.3.0.0`
   - `KidGuard.Tray.exe` -> `FileVersion = 3.3.0.0`
-  - `KidGuard_Setup_Public_v3.3.0.exe` -> `ProductVersion = 3.3.0` (không nhúng `firebase-admin.json`, không biên dịch `KidStudy`)
+  - `KidGuard_Setup_Public_v3.3.0.exe` -> `ProductVersion = 3.3.0` (không nhúng `firebase-admin.json`)
 - **PC Internal (`KidGuardInternalOnly=true`):**
   - `KidGuard.Service.exe` -> `FileVersion = 3.3.0.0`
   - `KidGuard.Tray.exe` -> `FileVersion = 3.3.0.0`
@@ -68,7 +68,7 @@
 
 | Tệp | Dung lượng | SHA-256 | Ghi chú |
 |---|---:|---|---|
-| `KidGuard_Setup_Public_v3.3.0.exe` | 69.47 MB | `ce14d8bfd2cc0a4db844ea2c54ca0d3e9f572e9cf76e03ff75b95076597e7935` | PC Public (không có KidStudy/key nội bộ) |
+| `KidGuard_Setup_Public_v3.3.0.exe` | 69.47 MB | `ce14d8bfd2cc0a4db844ea2c54ca0d3e9f572e9cf76e03ff75b95076597e7935` | PC Public |
 | `KidGuard_Setup_v3.3.0.exe` | 69.47 MB | `c63f5828dc79f171539348f04e23643c50ffca9432cba862c969db369c1ea913` | PC Internal gia đình (`KIDGUARD_INTERNAL_ONLY`) |
 | `KidGuard-Parent-Public-v3.3.0-arm64.apk` | 28.63 MB | `bf2a54eca9d3bb9ab4b2f5fa660660e5d9f3820ee543e89524fd10856d4e8692` | Android Public ARM64 (`versionCode=20002`) |
 | `KidGuard-Parent-Public-arm64.apk` | 28.63 MB | `bf2a54eca9d3bb9ab4b2f5fa660660e5d9f3820ee543e89524fd10856d4e8692` | Compatibility alias (trùng byte 100%) |

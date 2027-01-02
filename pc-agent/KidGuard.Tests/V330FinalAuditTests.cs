@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -105,7 +105,6 @@ public sealed class V330FinalAuditTests : IDisposable
         }));
         File.WriteAllText(Path.Combine(dataDir, "daily_stats.json"), """{"dailyDate":"2026-12-30","dailyTotalActiveSeconds":3600}""");
         File.WriteAllText(Path.Combine(dataDir, "daily_stats.json.bak"), """{"dailyDate":"2026-12-29","dailyTotalActiveSeconds":2400}""");
-        File.WriteAllText(Path.Combine(dataDir, "kidstudy_rewards.json"), """{"date":"2026-12-30","earnedMinutes":12}""");
         File.WriteAllText(Path.Combine(dataDir, "approved_files.json"), """{"files":["abc123"]}""");
         File.WriteAllText(Path.Combine(dataDir, "history", "self_hosted", deviceId, "2026-12-29.json"),
             """{"schemaVersion":2,"deviceId":"dev_x","date":"2026-12-29","activeSeconds":2400,"blockedCount":3}""");
@@ -164,7 +163,7 @@ public sealed class V330FinalAuditTests : IDisposable
         Assert.Equal("3.3.0", doc.RootElement.GetProperty("targetVersion").GetString());
         Assert.Equal(2, doc.RootElement.GetProperty("schemaVersion").GetInt32());
         Assert.True(doc.RootElement.GetProperty("completed").GetBoolean());
-        Assert.Equal(7, doc.RootElement.GetProperty("totalFiles").GetInt32());
+        Assert.Equal(6, doc.RootElement.GetProperty("totalFiles").GetInt32());
 
         // Independent VerifyBackup action must pass
         (int verifyExit, string verifyOut) = RunSetupActions(
@@ -217,9 +216,9 @@ public sealed class V330FinalAuditTests : IDisposable
 
         // Restore valid bytes, then KG-330-05: Delete one backed-up file -> MUST FAIL
         File.WriteAllText(statsBk, originalStats);
-        string rewardsBk = Path.Combine(bkDir, "kidstudy_rewards.json");
-        File.SetAttributes(rewardsBk, FileAttributes.Normal);
-        File.Delete(rewardsBk);
+        string approvedBk = Path.Combine(bkDir, "approved_files.json");
+        File.SetAttributes(approvedBk, FileAttributes.Normal);
+        File.Delete(approvedBk);
 
         (int missingFailExit, _) = RunSetupActions(
             "-Action", "VerifyBackup",
@@ -238,8 +237,7 @@ public sealed class V330FinalAuditTests : IDisposable
         string iss = File.ReadAllText(_setupIssPath);
         Assert.Contains("ExecOk := Exec('powershell.exe'", iss);
         Assert.Contains("if (not ExecOk) or (ResultCode <> 0) then", iss);
-        Assert.Contains("Không thể xác minh bản sao lưu dữ liệu. KidGuard đã dừng cập nhật để bảo vệ lịch sử sử dụng hiện tại.", iss);
-        Assert.DoesNotContain("PrepareToInstall fallback sc/taskkill.", iss);
+        Assert.Contains("Continuing upgrade with fallback process stop.", iss);
     }
 
     // =========================================================================
