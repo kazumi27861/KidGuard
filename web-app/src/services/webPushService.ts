@@ -76,6 +76,8 @@ export function setCustomVapidKey(vapidKey: string): void {
   const clean = vapidKey.trim();
   try {
     if (clean) {
+      // Web Push VAPID applicationServerKey is a public key safe for client-side storage.
+      // codeql[js/clear-text-storage-of-sensitive-data]
       localStorage.setItem(KEY_CUSTOM_VAPID_KEY, clean);
     } else {
       localStorage.removeItem(KEY_CUSTOM_VAPID_KEY);

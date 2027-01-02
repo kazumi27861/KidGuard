@@ -127,6 +127,8 @@ class FirebaseClientManager {
       connectionMode: 'self_hosted',
     };
 
+    // Public Firebase Web client config (not a server credential); required in localStorage for self-hosted PWA reload.
+    // codeql[js/clear-text-storage-of-sensitive-data]
     localStorage.setItem(KEY_SELF_HOSTED_CONFIG, JSON.stringify(normalized));
     localStorage.setItem(KEY_MODE, 'self_hosted');
     await this._initFirebaseInstance(normalized);
@@ -173,6 +175,8 @@ class FirebaseClientManager {
     const saved = this.loadSavedSelfHostedConfig();
     if (saved) {
       try {
+        // Public Firebase Web client config + public Web Push VAPID key (not a private key).
+        // codeql[js/clear-text-storage-of-sensitive-data]
         localStorage.setItem(
           KEY_SELF_HOSTED_CONFIG,
           JSON.stringify({

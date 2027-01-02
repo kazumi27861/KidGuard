@@ -297,7 +297,7 @@ test('POST /send-push rejects invalid and oversized payloads with 400', async ()
   const env = buildTestEnv(pem);
 
   const authOnlyFetch = async (url) => {
-    if (String(url).includes('identitytoolkit.googleapis.com')) {
+    if (new URL(String(url)).hostname === 'identitytoolkit.googleapis.com') {
       return jsonHttpResponse({ users: [{ localId: 'uid_payload_check' }] }, 200);
     }
     throw new Error(`Unexpected upstream fetch: ${url}`);

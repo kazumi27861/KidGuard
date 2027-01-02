@@ -37,20 +37,20 @@ async function makeMockEnv() {
 
 function createMockFetch({ tokenUid = 'fam-123', tokens = ['tok_parent_1'], onDocCreate, onFcmSend }) {
   return async (url, init = {}) => {
-    const u = String(url);
-    if (u.includes('identitytoolkit.googleapis.com')) {
+    const parsed = new URL(String(url));
+    if (parsed.hostname === 'identitytoolkit.googleapis.com') {
       return new Response(
         JSON.stringify({ users: [{ localId: tokenUid }] }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
     }
-    if (u.includes('oauth2.googleapis.com/token')) {
+    if (parsed.hostname === 'oauth2.googleapis.com' && parsed.pathname === '/token') {
       return new Response(
         JSON.stringify({ access_token: 'mock-google-token', expires_in: 3600 }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
     }
-    if (u.includes('/agreementRequests') && init.method === 'POST') {
+    if (parsed.pathname.includes('/agreementRequests') && init.method === 'POST') {
       const body = init.body ? JSON.parse(init.body) : {};
       if (onDocCreate) onDocCreate(body);
       return new Response(
@@ -58,7 +58,7 @@ function createMockFetch({ tokenUid = 'fam-123', tokens = ['tok_parent_1'], onDo
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
     }
-    if (u.includes('/config/global')) {
+    if (parsed.pathname.includes('/config/global')) {
       return new Response(
         JSON.stringify({
           fields: {
@@ -72,7 +72,7 @@ function createMockFetch({ tokenUid = 'fam-123', tokens = ['tok_parent_1'], onDo
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
     }
-    if (u.includes('fcm.googleapis.com')) {
+    if (parsed.hostname === 'fcm.googleapis.com') {
       if (onFcmSend) onFcmSend(init.body ? JSON.parse(init.body) : {});
       return new Response(JSON.stringify({ name: 'projects/fake-test-project/messages/1' }), {
         status: 200,

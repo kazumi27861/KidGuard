@@ -4,8 +4,9 @@
 
 | Version | Supported |
 |---|---|
-| `3.2.x` | ✅ Supported (security & bug fixes) |
-| `< 3.2.0` | ❌ End of life — please upgrade to `3.2.x` |
+| `3.3.x` | ✅ Supported (security & bug fixes) |
+| `3.2.x` | ⚠️ Security fixes only — please upgrade to `3.3.x` |
+| `< 3.2.0` | ❌ End of life — please upgrade to `3.3.x` |
 
 ---
 
